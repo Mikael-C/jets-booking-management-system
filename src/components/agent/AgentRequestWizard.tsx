@@ -130,7 +130,7 @@ export default function AgentRequestWizard() {
       <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="pill blue font-mono text-[10px] uppercase font-bold">
+            <span className="pill blue font-mono text-[12px] uppercase font-bold">
               DIRECTION B · AGENT PORTAL
             </span>
             <span className="text-xs text-[var(--muted)]">6-Step Guided Charter Request Wizard</span>
@@ -144,10 +144,10 @@ export default function AgentRequestWizard() {
         <div className="flex items-center gap-3 bg-[var(--paper)] border border-[var(--line)] rounded-lg px-4 py-2 text-xs font-mono">
           <Coins className="w-4 h-4 text-[var(--amber)]" />
           <div>
-            <span className="text-[var(--muted)] block text-[10px] uppercase">Token Balance</span>
+            <span className="text-[var(--muted)] block text-[12px] uppercase">Token Balance</span>
             <span className="font-bold text-[var(--ink)]">{tokenBalance} Available</span>
           </div>
-          <span className="pill grey text-[10px]">Cost: 1 Token</span>
+          <span className="pill grey text-[12px]">Cost: 1 Token</span>
         </div>
       </div>
 
@@ -213,7 +213,7 @@ export default function AgentRequestWizard() {
               {/* Origin & Destination Selectors */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Origin Airport (ICAO / IATA):
                   </label>
                   <AirportSearchSelect
@@ -223,7 +223,7 @@ export default function AgentRequestWizard() {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Destination Airport (ICAO / IATA):
                   </label>
                   <AirportSearchSelect
@@ -245,7 +245,7 @@ export default function AgentRequestWizard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Departure Date:
                   </label>
                   <input
@@ -257,7 +257,7 @@ export default function AgentRequestWizard() {
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Departure Time (Local Station):
                   </label>
                   <input
@@ -270,7 +270,7 @@ export default function AgentRequestWizard() {
 
                 {tripType === "round_trip" && (
                   <div>
-                    <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                    <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                       Return Flight Date:
                     </label>
                     <input
@@ -307,9 +307,9 @@ export default function AgentRequestWizard() {
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-display font-bold text-sm text-[var(--ink)]">{cat.label}</span>
-                        <span className="pill grey text-[10px]">{cat.seats}</span>
+                        <span className="pill grey text-[12px]">{cat.seats}</span>
                       </div>
-                      <p className="text-[11px] text-[var(--muted)] m-0 font-sans">{cat.typical}</p>
+                      <p className="text-[12px] text-[var(--muted)] m-0 font-sans">{cat.typical}</p>
                     </div>
                   );
                 })}
@@ -326,7 +326,7 @@ export default function AgentRequestWizard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Passenger Count:
                   </label>
                   <input
@@ -340,7 +340,7 @@ export default function AgentRequestWizard() {
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Standard Suitcases:
                   </label>
                   <input
@@ -359,7 +359,7 @@ export default function AgentRequestWizard() {
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="font-bold text-xs text-[var(--ink)] block">Traveling with Animals / Pets?</span>
-                    <span className="text-[11px] text-[var(--muted)]">DEFRA / Pet Travel Scheme compliant</span>
+                    <span className="text-[12px] text-[var(--muted)]">DEFRA / Pet Travel Scheme compliant</span>
                   </div>
                   <input
                     type="checkbox"
@@ -389,7 +389,7 @@ export default function AgentRequestWizard() {
               </h3>
 
               <div>
-                <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                   In-Flight Catering Requests:
                 </label>
                 <textarea
@@ -403,7 +403,7 @@ export default function AgentRequestWizard() {
               <div className="flex items-center justify-between border border-[var(--line)] rounded-lg p-3 bg-[var(--paper)]">
                 <div>
                   <span className="font-bold text-xs text-[var(--ink)] block">VIP Tarmac Chauffeur Transfer</span>
-                  <span className="text-[11px] text-[var(--muted)]">Mercedes S-Class meeting aircraft on apron</span>
+                  <span className="text-[12px] text-[var(--muted)]">Mercedes S-Class meeting aircraft on apron</span>
                 </div>
                 <input
                   type="checkbox"
@@ -414,7 +414,7 @@ export default function AgentRequestWizard() {
               </div>
 
               <div>
-                <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                   Client Budget & Pricing Notes:
                 </label>
                 <input
@@ -507,10 +507,10 @@ export default function AgentRequestWizard() {
         <div className="space-y-4 text-xs font-sans">
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4 shadow-sm">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
-              <span className="font-display uppercase text-[10px] font-bold text-[var(--muted)] tracking-wider">
+              <span className="font-display uppercase text-[12px] font-bold text-[var(--muted)] tracking-wider">
                 LIVE REQUEST TICKET
               </span>
-              <span className="pill green text-[10px]">READY</span>
+              <span className="pill green text-[12px]">READY</span>
             </div>
 
             <div className="space-y-2">
@@ -534,7 +534,7 @@ export default function AgentRequestWizard() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[var(--line)] font-mono text-[11px] space-y-1">
+            <div className="pt-3 border-t border-[var(--line)] font-mono text-[12px] space-y-1">
               <div className="flex justify-between">
                 <span className="text-[var(--muted)]">Token Balance:</span>
                 <span>{tokenBalance}</span>

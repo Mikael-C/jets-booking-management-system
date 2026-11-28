@@ -12,12 +12,12 @@ const curatorTierSchema = new mongoose.Schema({
 }, { _id: false });
 
 const tokenRulesSchema = new mongoose.Schema({
-  pricePerToken: { type: Number, default: 15 },
+  pricePerToken: { type: Number, default: 10 }, // $10 per token (R-069)
   perRequest: { type: String, default: '1 token per leg' },
   afterSignature: { type: String, default: 'No further tokens, including changes' },
   earnedTokens: { type: String, default: '+1 per booking completed or cancelled with fee' },
   paidExpiry: { type: String, default: 'Never' },
-  bundles: { type: String, default: '15 · $200 / 25 · $310 / 50 · $560' },
+  bundles: { type: String, default: '15 · $135 / 25 · $210 / 50 · $375' },
   freeRevisions: { type: String, default: '2 before contract signature' },
   returnedConditions: { type: String, default: 'No aircraft found; booking cancelled for operational reasons' },
   orderOfUse: { type: String, default: 'Monthly → free → paid' },

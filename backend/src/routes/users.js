@@ -6,6 +6,7 @@ const User = require('../models/User');
 const { authorize } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { logAuthEvent, createAuditLog, createAuditEntry } = require('../services/auditService');
+const jwtConfig = require('../config/jwt');
 
 const VALID_ROLES = ['super_admin', 'admin', 'finance', 'operations', 'agent'];
 
@@ -78,7 +79,7 @@ router.get('/profile', async (req, res) => {
  * Update current authenticated user's profile
  */
 router.put('/profile', async (req, res) => {
-  const allowedFields = ['name', 'phone', 'avatar', 'title', 'company', 'location', 'bio', 'notificationPreferences'];
+  const allowedFields = ['name', 'phone', 'avatar', 'title', 'company', 'location', 'bio', 'notificationPreferences', 'notifyEmail'];
   const updates = {};
   allowedFields.forEach((f) => {
     if (req.body[f] !== undefined) updates[f] = req.body[f];
@@ -124,8 +125,17 @@ const handlePasswordChange = async (req, res) => {
     return res.status(401).json({ success: false, message: 'Current password is incorrect' });
   }
 
+  if (newPassword === currentPassword) {
+    return res.status(400).json({ success: false, message: 'Choose a new password that differs from the current one' });
+  }
+
+  // Other sessions end; this one continues with fresh tokens
+  const payload = { id: user._id, email: user.email, role: user.role };
+  const accessToken = jwtConfig.signAccessToken(payload);
+  const refreshToken = jwtConfig.signRefreshToken(payload);
   user.passwordHash = await User.hashPassword(newPassword);
-  user.refreshTokens = [];
+  user.mustChangePassword = false;
+  user.refreshTokens = [refreshToken];
   await user.save();
 
   createAuditEntry({
@@ -137,7 +147,7 @@ const handlePasswordChange = async (req, res) => {
     req,
   }).catch(() => {});
 
-  res.json({ success: true, message: 'Password updated successfully' });
+  res.json({ success: true, message: 'Password updated successfully', data: { accessToken, refreshToken } });
 };
 
 router.post('/change-password', handlePasswordChange);
@@ -190,6 +200,7 @@ router.post('/', authorize('super_admin', 'admin'), validate(createUserSchema), 
     name: name.trim(),
     email: normalizedEmail,
     passwordHash,
+    mustChangePassword: true,
     role,
     phone: phone || '',
     title: title || '',
@@ -252,6 +263,8 @@ router.patch('/:id', authorize('super_admin', 'admin'), validate(updateUserSchem
   if (req.body.password) {
     updates.passwordHash = await bcrypt.hash(req.body.password, 12);
     updates.refreshTokens = []; // Force re-login
+    // A password set by someone else must be changed by the user at the next sign-in
+    if (String(req.params.id) !== String(req.userId)) updates.mustChangePassword = true;
   }
 
   const updatedUser = await User.findByIdAndUpdate(req.params.id, updates, {

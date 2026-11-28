@@ -28,7 +28,7 @@ export default function Header() {
             >
               Orbelo
             </span>
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider font-bold bg-gold/15 text-gold border border-gold/30">
+            <span className="hidden sm:inline-block px-2 py-0.5 rounded text-[12px] font-mono uppercase tracking-wider font-bold bg-gold/15 text-gold border border-gold/30">
               OPS OPS-CENTER
             </span>
           </div>

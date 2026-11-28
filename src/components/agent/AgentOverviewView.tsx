@@ -58,16 +58,16 @@ export default function AgentOverviewView() {
       <div className="bg-[#0F1420] text-white border border-[#1C2436] rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-xl">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase">
               CHARTER BROKER DESK
             </span>
             <span className="text-gray-400 text-xs">Standard Brokerage Commission: 8.0%</span>
             <button
               onClick={() => openTokenModal("Refill your agent tokens")}
-              className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#141A29] text-[#C9A052] border border-[#C9A052]/40 flex items-center gap-1 hover:bg-[#1C2436] transition-colors"
+              className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#141A29] text-[#C9A052] border border-[#C9A052]/40 flex items-center gap-1 hover:bg-[#1C2436] transition-colors"
             >
               <Coins className="w-3 h-3 text-[#C9A052]" />
-              <span>{tokenBalance.toLocaleString()} Tokens</span>
+              <span>{tokenBalance.toLocaleString("en-GB")} Tokens</span>
             </button>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
@@ -103,23 +103,23 @@ export default function AgentOverviewView() {
         {/* Token Balance Card */}
         <div className="bg-gradient-to-br from-[#0F1420] to-[#1A2338] text-white border border-[#C9A052]/40 rounded-2xl p-5 shadow-sm space-y-2 relative overflow-hidden">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#C9A052] font-bold flex items-center gap-1">
+            <span className="text-[12px] font-mono uppercase tracking-wider text-[#C9A052] font-bold flex items-center gap-1">
               <Coins className="w-3.5 h-3.5" /> AVAILABLE TOKENS
             </span>
-            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+            <span className="text-[12px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
               {tokenTier.toUpperCase()}
             </span>
           </div>
           <div className="text-2xl font-black text-white font-mono">
-            {tokenBalance.toLocaleString()} <span className="text-xs font-normal text-gray-400">Tokens</span>
+            {tokenBalance.toLocaleString("en-GB")} <span className="text-xs font-normal text-gray-400">Tokens</span>
           </div>
           <div className="flex items-center justify-between pt-1">
-            <p className="text-[11px] text-gray-300 font-mono">
+            <p className="text-[12px] text-gray-300 font-mono">
               ~{Math.floor(tokenBalance / 100)} actions remaining
             </p>
             <button
               onClick={() => openTokenModal("Refill tokens for your broker account")}
-              className="text-[10px] font-bold text-[#C9A052] hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-[12px] font-bold text-[#C9A052] hover:underline flex items-center gap-1 cursor-pointer"
             >
               <PlusCircle className="w-3 h-3" /> Refill
             </button>
@@ -128,13 +128,13 @@ export default function AgentOverviewView() {
 
         {/* Commission Earned */}
         <div className="bg-white border border-[#E0DAD0] rounded-2xl p-5 shadow-sm space-y-2">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 font-bold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-gray-500 font-bold">
             EARNED BROKERAGE COMMISSION
           </span>
           <div className="text-2xl font-black text-[#C9A052] font-mono">
             {formatCurrency(totalEarnedCommission, "EUR")}
           </div>
-          <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
+          <p className="text-[12px] text-emerald-700 font-semibold flex items-center gap-1">
             <TrendingUp className="w-3.5 h-3.5" />
             <span>From {confirmedDeals.length} confirmed flights</span>
           </p>
@@ -142,13 +142,13 @@ export default function AgentOverviewView() {
 
         {/* Pipeline Potential */}
         <div className="bg-white border border-[#E0DAD0] rounded-2xl p-5 shadow-sm space-y-2">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 font-bold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-gray-500 font-bold">
             PIPELINE COMMISSION IN REVIEW
           </span>
           <div className="text-2xl font-black text-[#0F1420] font-mono">
             {formatCurrency(potentialCommission, "EUR")}
           </div>
-          <p className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
+          <p className="text-[12px] text-amber-700 font-semibold flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" />
             <span>Across {openQuotes.length} proposals</span>
           </p>
@@ -156,13 +156,13 @@ export default function AgentOverviewView() {
 
         {/* Closing Ratio */}
         <div className="bg-white border border-[#E0DAD0] rounded-2xl p-5 shadow-sm space-y-2">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 font-bold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-gray-500 font-bold">
             CLOSING CONVERSION RATE
           </span>
           <div className="text-2xl font-black text-[#0F1420] font-mono">
             {bookings.length > 0 ? Math.round((confirmedDeals.length / bookings.length) * 100) : 0}%
           </div>
-          <p className="text-[11px] text-gray-500 font-medium">
+          <p className="text-[12px] text-gray-500 font-medium">
             European & Global business jet charters
           </p>
         </div>
@@ -180,7 +180,7 @@ export default function AgentOverviewView() {
             </div>
             <div>
               <h3 className="font-extrabold text-sm text-[#0F1420]">Request for Quotes</h3>
-              <p className="text-[11px] text-gray-500">6-step guided wizard for routing & aircraft</p>
+              <p className="text-[12px] text-gray-500">6-step guided wizard for routing & aircraft</p>
             </div>
           </div>
           <span className="text-xs font-bold text-[#C9A052] flex items-center gap-1 group-hover:translate-x-1 transition-transform">
@@ -199,7 +199,7 @@ export default function AgentOverviewView() {
             </div>
             <div>
               <h3 className="font-extrabold text-sm text-[#0F1420]">Request for Flight Briefs</h3>
-              <p className="text-[11px] text-gray-500">Provide passenger manifest & FBO requests</p>
+              <p className="text-[12px] text-gray-500">Provide passenger manifest & FBO requests</p>
             </div>
           </div>
           <span className="text-xs font-bold text-[#C9A052] flex items-center gap-1 group-hover:translate-x-1 transition-transform">
@@ -218,7 +218,7 @@ export default function AgentOverviewView() {
             </div>
             <div>
               <h3 className="font-extrabold text-sm text-[#0F1420]">Request for Invoice</h3>
-              <p className="text-[11px] text-gray-500">Request formal commercial invoice</p>
+              <p className="text-[12px] text-gray-500">Request formal commercial invoice</p>
             </div>
           </div>
           <span className="text-xs font-bold text-[#C9A052] flex items-center gap-1 group-hover:translate-x-1 transition-transform">
@@ -270,7 +270,7 @@ export default function AgentOverviewView() {
                     <p className="text-xs text-[var(--ink)] font-semibold truncate mt-0.5">
                       {b.client?.fullName || "Client Confidential"} • {b.aircraft?.name || "Midsize Jet"}
                     </p>
-                    <p className="text-[11px] text-[var(--muted)] font-mono">
+                    <p className="text-[12px] text-[var(--muted)] font-mono">
                       {route}
                     </p>
                   </div>
@@ -279,12 +279,12 @@ export default function AgentOverviewView() {
                     <div className="font-mono font-bold text-xs text-[var(--ink)]">
                       {formatCurrency(b.pricing.totalFlightPrice, b.pricing.currency || "EUR")}
                     </div>
-                    <div className="font-mono text-[11px] text-[var(--accent)] font-semibold">
+                    <div className="font-mono text-[12px] text-[var(--accent)] font-semibold">
                       +{formatCurrency(comm, b.pricing.currency || "EUR")} comm
                     </div>
                     <Link
                       href={`/agent/quotes/${b.id}`}
-                      className="text-[10px] font-mono font-bold text-[var(--muted)] hover:text-[var(--ink)] inline-flex items-center gap-0.5 mt-1"
+                      className="text-[12px] font-mono font-bold text-[var(--muted)] hover:text-[var(--ink)] inline-flex items-center gap-0.5 mt-1"
                     >
                       <span>Detail</span>
                       <ExternalLink className="w-2.5 h-2.5" />
@@ -337,18 +337,18 @@ export default function AgentOverviewView() {
                   <p className="text-xs text-[var(--ink)] font-semibold truncate mt-0.5">
                     {req.clientName || "Private Client"}
                   </p>
-                  <p className="text-[11px] text-[var(--muted)] font-mono">
+                  <p className="text-[12px] text-[var(--muted)] font-mono">
                     {req.route || `${req.originIcao || "---"} → ${req.destIcao || "---"}`} • {req.aircraftPreference || "Any Category"}
                   </p>
                 </div>
 
                 <div className="text-right flex-shrink-0">
-                  <span className="text-[10px] font-mono text-[var(--muted)] block">
+                  <span className="text-[12px] font-mono text-[var(--muted)] block">
                     {req.flightDate || "Flexible"}
                   </span>
                   <Link
                     href="/agent/requests"
-                    className="text-[10px] font-mono font-bold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5 mt-1"
+                    className="text-[12px] font-mono font-bold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5 mt-1"
                   >
                     <span>Track</span>
                     <ArrowRight className="w-2.5 h-2.5" />

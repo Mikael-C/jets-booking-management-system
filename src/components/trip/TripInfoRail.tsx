@@ -15,7 +15,7 @@ interface TripInfoRailProps {
 }
 
 const cardCls = "bg-slate-50/80 border border-slate-100 rounded-xl px-4 py-3.5";
-const headCls = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1";
+const headCls = "text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1";
 
 /** Right-hand column on the trip page (Passengers, Sourcing and the other tabs). */
 export default function TripInfoRail({ trip, accounts, operators, users, missingPassports, onFullLog }: TripInfoRailProps) {

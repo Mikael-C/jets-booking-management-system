@@ -191,28 +191,28 @@ export default function UserManagementView() {
     switch (role) {
       case "super_admin":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-[#C9A052]/20 text-[#9A7A35] border border-[#C9A052]/40">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[12px] font-mono font-bold bg-[#C9A052]/20 text-[#9A7A35] border border-[#C9A052]/40">
             <Crown className="w-3 h-3 text-[#C9A052]" />
             SUPER ADMIN
           </span>
         );
       case "admin":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-200">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[12px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-200">
             <Shield className="w-3 h-3 text-blue-600" />
             ADMIN / SALES
           </span>
         );
       case "finance":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[12px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
             <CreditCard className="w-3 h-3 text-emerald-600" />
             FINANCE DESK
           </span>
         );
       case "operations":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-purple-100 text-purple-800 border border-purple-200">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[12px] font-mono font-bold bg-purple-100 text-purple-800 border border-purple-200">
             <Cog className="w-3 h-3 text-purple-600" />
             OPERATIONS
           </span>
@@ -220,7 +220,7 @@ export default function UserManagementView() {
       case "agent":
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-200">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[12px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-200">
             <Plane className="w-3 h-3 text-amber-600" />
             CHARTER AGENT
           </span>
@@ -234,7 +234,7 @@ export default function UserManagementView() {
       <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30 uppercase flex items-center gap-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30 uppercase flex items-center gap-1">
               <Crown className="w-3 h-3" />
               Role-Based Access Control (RBAC)
             </span>
@@ -273,7 +273,7 @@ export default function UserManagementView() {
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[10px] font-mono uppercase text-gray-500 font-bold">Total Accounts</p>
+            <p className="text-[12px] font-mono uppercase text-gray-500 font-bold">Total Accounts</p>
             <p className="text-xl font-black text-[#0F1420]">{totalUsers}</p>
           </div>
         </div>
@@ -283,7 +283,7 @@ export default function UserManagementView() {
             <UserCheck className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[10px] font-mono uppercase text-gray-500 font-bold">Active Accounts</p>
+            <p className="text-[12px] font-mono uppercase text-gray-500 font-bold">Active Accounts</p>
             <p className="text-xl font-black text-emerald-700">{activeCount}</p>
           </div>
         </div>
@@ -293,7 +293,7 @@ export default function UserManagementView() {
             <Shield className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[10px] font-mono uppercase text-gray-500 font-bold">Operations Staff</p>
+            <p className="text-[12px] font-mono uppercase text-gray-500 font-bold">Operations Staff</p>
             <p className="text-xl font-black text-blue-700">{staffCount}</p>
           </div>
         </div>
@@ -303,7 +303,7 @@ export default function UserManagementView() {
             <Plane className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[10px] font-mono uppercase text-gray-500 font-bold">Charter Brokers</p>
+            <p className="text-[12px] font-mono uppercase text-gray-500 font-bold">Curators</p>
             <p className="text-xl font-black text-amber-700">{agentCount}</p>
           </div>
         </div>
@@ -326,7 +326,7 @@ export default function UserManagementView() {
 
           {/* Status Filter */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            <span className="text-[10px] font-mono uppercase text-gray-400 font-bold">Status:</span>
+            <span className="text-[12px] font-mono uppercase text-gray-400 font-bold">Status:</span>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -341,19 +341,19 @@ export default function UserManagementView() {
 
         {/* Role Filter Tabs */}
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E0DAD0]/60">
-          <span className="text-[10px] font-mono uppercase text-gray-400 font-bold mr-1">Role:</span>
+          <span className="text-[12px] font-mono uppercase text-gray-400 font-bold mr-1">Role:</span>
           {[
             { id: "all", label: "All Roles" },
             { id: "super_admin", label: "Super Admin" },
             { id: "admin", label: "Admin / Sales" },
             { id: "finance", label: "Finance Desk" },
             { id: "operations", label: "Operations" },
-            { id: "agent", label: "Charter Agent" },
+            { id: "agent", label: "Curator" },
           ].map((r) => (
             <button
               key={r.id}
               onClick={() => setRoleFilter(r.id)}
-              className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all ${
+              className={`px-3 py-1 rounded-lg text-[12px] font-bold transition-all ${
                 roleFilter === r.id
                   ? "bg-[#0F1420] text-[#C9A052] shadow-sm"
                   : "bg-[#F5F2EC] text-[#0F1420]/70 hover:text-[#0F1420] hover:bg-[#EAE6DE]"
@@ -369,7 +369,7 @@ export default function UserManagementView() {
       <div className="bg-white border border-[#E0DAD0] rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F5F2EC] border-b border-[#E0DAD0] text-[#0F1420]/70 font-mono uppercase text-[10px] font-bold">
+            <thead className="bg-[#F5F2EC] border-b border-[#E0DAD0] text-[#0F1420]/70 font-mono uppercase text-[12px] font-bold">
               <tr>
                 <th className="py-3 px-4">User</th>
                 <th className="py-3 px-4">Role & Authority</th>
@@ -401,14 +401,14 @@ export default function UserManagementView() {
                             <div className="flex items-center gap-1.5">
                               <span className="font-bold text-[#0F1420]">{user.name}</span>
                               {isCurrentUser && (
-                                <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                <span className="px-1.5 py-0.2 rounded text-[12px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300">
                                   You
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-gray-500 font-mono">{user.email}</p>
+                            <p className="text-[12px] text-gray-500 font-mono">{user.email}</p>
                             {user.title && (
-                              <p className="text-[10px] text-gray-400 mt-0.5">{user.title}</p>
+                              <p className="text-[12px] text-gray-400 mt-0.5">{user.title}</p>
                             )}
                           </div>
                         </div>
@@ -422,7 +422,7 @@ export default function UserManagementView() {
                         <button
                           disabled={!canManage || isCurrentUser}
                           onClick={() => handleToggleStatus(user)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold transition-all ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-mono font-bold transition-all ${
                             user.isActive
                               ? "bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-200"
                               : "bg-red-100 text-red-800 border border-red-300 hover:bg-red-200"
@@ -438,7 +438,7 @@ export default function UserManagementView() {
                         </button>
                       </td>
 
-                      <td className="py-3 px-4 text-gray-500 font-mono text-[11px]">
+                      <td className="py-3 px-4 text-gray-500 font-mono text-[12px]">
                         {user.lastLogin || "2 hours ago"}
                       </td>
 
@@ -486,7 +486,7 @@ export default function UserManagementView() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#0F1420]">Provision New System User</h3>
-                  <p className="text-[11px] text-gray-500">Configure credentials and assign security permissions</p>
+                  <p className="text-[12px] text-gray-500">Configure credentials and assign security permissions</p>
                 </div>
               </div>
               <button
@@ -547,7 +547,7 @@ export default function UserManagementView() {
                     <option value="admin">Admin / Sales</option>
                     <option value="finance">Finance Desk</option>
                     <option value="operations">Flight Operations</option>
-                    <option value="agent">Charter Agent</option>
+                    <option value="agent">Curator</option>
                   </select>
                 </div>
 
@@ -587,7 +587,7 @@ export default function UserManagementView() {
                 </div>
               </div>
 
-              <div className="p-3 bg-[#F5F2EC] rounded-xl border border-[#E0DAD0] text-[11px] text-[#0F1420]/75 space-y-1">
+              <div className="p-3 bg-[#F5F2EC] rounded-xl border border-[#E0DAD0] text-[12px] text-[#0F1420]/75 space-y-1">
                 <span className="font-bold text-[#0F1420]">Role Permissions Summary:</span>
                 <p>
                   {newRole === "super_admin" && "Full administrative power, billing oversight, user provisioning, global margin config."}
@@ -631,7 +631,7 @@ export default function UserManagementView() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#0F1420]">Edit User: {selectedUser.name}</h3>
-                  <p className="text-[11px] text-gray-500">{selectedUser.email}</p>
+                  <p className="text-[12px] text-gray-500">{selectedUser.email}</p>
                 </div>
               </div>
               <button onClick={() => setIsEditModalOpen(false)} className="text-gray-400 hover:text-gray-600">
@@ -664,7 +664,7 @@ export default function UserManagementView() {
                     <option value="admin">Admin / Sales</option>
                     <option value="finance">Finance Desk</option>
                     <option value="operations">Flight Operations</option>
-                    <option value="agent">Charter Agent</option>
+                    <option value="agent">Curator</option>
                   </select>
                 </div>
 

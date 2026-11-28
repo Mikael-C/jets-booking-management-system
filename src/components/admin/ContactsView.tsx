@@ -242,11 +242,11 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                 {accountRoleSubtitle}
               </span>
               {hasDoc ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                   Passport ✓
                 </span>
               ) : (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                   ▲ No travel document
                 </span>
               )}
@@ -350,7 +350,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
                   {/* Row 1 */}
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       NUMBER
                     </label>
                     <input
@@ -363,7 +363,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       ISSUING COUNTRY
                     </label>
                     <select
@@ -384,7 +384,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       ISSUE DATE
                     </label>
                     <input
@@ -398,7 +398,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       EXPIRY
                     </label>
                     <input
@@ -413,7 +413,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
 
                   {/* Row 2 */}
                   <div className="sm:col-span-1">
-                    <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       DATE OF BIRTH
                     </label>
                     <input
@@ -427,7 +427,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       PLACE OF BIRTH
                     </label>
                     <input
@@ -440,7 +440,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                   </div>
 
                   <div className="sm:col-span-1">
-                    <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       NATIONALITY
                     </label>
                     <select
@@ -483,7 +483,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                         </>
                       )}
                     </div>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                       ID on file ✓
                     </span>
                   </div>
@@ -529,7 +529,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                         </>
                       )}
                     </div>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                       Visa valid ✓
                     </span>
                   </div>
@@ -566,7 +566,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
               <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-6">
                 {/* PROFILE */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                     PROFILE
                   </div>
                   <div className="space-y-1 text-xs text-gray-700">
@@ -578,7 +578,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
 
                 {/* ACCOUNTS & ROLES */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                     ACCOUNTS & ROLES
                   </div>
                   <div className="space-y-1 text-xs text-gray-700">
@@ -597,13 +597,13 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                         <span>Individual client · {activeContact.roleTitle || "Passenger"}</span>
                       )}
                     </div>
-                    <div>Agent: {activeContact.isAgent ? "yes" : "no"}</div>
+                    <div>Curator: {activeContact.isAgent ? "yes" : "no"}</div>
                   </div>
                 </div>
 
                 {/* UPCOMING TRIPS */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                     UPCOMING TRIPS
                   </div>
                   <div className="text-xs text-gray-700">
@@ -621,7 +621,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
               </div>
 
               {/* Bottom Note */}
-              <p className="text-[11px] text-gray-400 px-1 leading-relaxed">
+              <p className="text-[12px] text-gray-400 px-1 leading-relaxed">
                 A person exists only once. Every trip and account links here, so a passport added once updates every trip.
               </p>
             </div>
@@ -634,31 +634,31 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
             <h2 className="text-sm font-bold text-gray-900">Personal & Executive Information</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Full Name</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Full Name</span>
                 <span className="font-medium text-gray-900">{displayName}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Position / Title</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Position / Title</span>
                 <span className="font-medium text-gray-900">{activeContact.title || activeContact.roleTitle || "—"}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Email</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Email</span>
                 <span className="font-medium text-gray-900">{activeContact.email || "—"}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Telephone</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Telephone</span>
                 <span className="font-medium text-gray-900">{activeContact.phone || "—"}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Country of Residence</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Country of Residence</span>
                 <span className="font-medium text-gray-900">{activeContact.country || "—"}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Standard Passenger Weight</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Standard Passenger Weight</span>
                 <span className="font-medium text-gray-900">{activeContact.weightKg ? `${activeContact.weightKg} kg` : "—"}</span>
               </div>
               <div className="sm:col-span-2">
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Notes & Instructions</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Notes & Instructions</span>
                 <p className="text-gray-700 bg-gray-50 p-3 rounded-lg leading-relaxed">
                   {activeContact.notes || "No special instructions or notes on file."}
                 </p>
@@ -696,7 +696,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                    <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                       <th className="py-2.5 font-semibold">TRIP</th>
                       <th className="py-2.5 font-semibold">STATUS</th>
                     </tr>
@@ -705,7 +705,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     {upcomingTripsList.map((tripId, idx) => (
                       <tr key={idx} className="hover:bg-gray-50/50">
                         <td className="py-3 font-mono font-medium text-gray-900">{tripId}</td>
-                        <td className="py-3"><span className="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 font-medium">Scheduled</span></td>
+                        <td className="py-3"><span className="px-2 py-0.5 rounded-full text-[12px] bg-gray-100 font-medium">Scheduled</span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -750,7 +750,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
               <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">First Name</label>
+                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">First Name</label>
                     <input
                       type="text"
                       value={editFormData.firstName || ""}
@@ -760,7 +760,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">Last Name</label>
+                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">Last Name</label>
                     <input
                       type="text"
                       value={editFormData.lastName || ""}
@@ -773,7 +773,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">Email</label>
+                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">Email</label>
                     <input
                       type="email"
                       value={editFormData.email || ""}
@@ -783,7 +783,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">Phone</label>
+                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">Phone</label>
                     <input
                       type="text"
                       value={editFormData.phone || ""}
@@ -796,7 +796,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">Gender</label>
+                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">Gender</label>
                     <select
                       value={editFormData.gender || "Female"}
                       onChange={(e) => setEditFormData({ ...editFormData, gender: e.target.value as any })}
@@ -808,7 +808,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">Weight (kg)</label>
+                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">Weight (kg)</label>
                     <input
                       type="number"
                       value={editFormData.weightKg || 58}
@@ -819,7 +819,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">Role Title</label>
+                  <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">Role Title</label>
                   <input
                     type="text"
                     value={editFormData.roleTitle || ""}
@@ -953,7 +953,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                   : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
               }`}
             >
-              Agents {counts.agents}
+              Curators {counts.agents}
             </button>
           </div>
         </div>
@@ -981,22 +981,22 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
           <table id="contacts-table" className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-gray-100 bg-white">
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   NAME
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   ACCOUNT & ROLE
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   CONTACT
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   GENDER / WEIGHT
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   DOCUMENTS
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   UPCOMING TRIPS
                 </th>
                 <th className="py-3.5 px-4 text-right"></th>
@@ -1022,18 +1022,18 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     </td>
                     <td className="py-3.5 px-4 text-gray-600 whitespace-nowrap">
                       <div>{cnt.email}</div>
-                      <div className="text-[11px] text-gray-400">{cnt.phone}</div>
+                      <div className="text-[12px] text-gray-400">{cnt.phone}</div>
                     </td>
                     <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
                       {cnt.gender} · {cnt.weightKg} kg
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       {hasDoc ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                           Passport ✓
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                           ▲ No travel document
                         </span>
                       )}
@@ -1069,7 +1069,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
         <TablePager {...paged} label="contacts" scrollToId="contacts-table" />
 
         {/* Footer Note */}
-        <div className="py-3.5 px-4 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed bg-white">
+        <div className="py-3.5 px-4 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed bg-white">
           A person exists only once. Every trip and account links here, so a passport added once updates every trip.
         </div>
       </div>

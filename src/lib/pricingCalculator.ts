@@ -148,7 +148,8 @@ export function formatCurrency(amount: number, currency: "EUR" | "USD" | "GBP" |
     CHF: "CHF "
   };
   const sym = symbolMap[currency] || "€ ";
-  const parts = Math.abs(amount).toLocaleString("de-DE", {
+  // One number format everywhere: € 14,487.73 (build pack §11)
+  const parts = Math.abs(amount).toLocaleString("en-GB", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });

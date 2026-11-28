@@ -57,7 +57,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--body)", "IBM Plex Sans", "system-ui", "sans-serif"],
-        display: ["var(--display)", "IBM Plex Sans Condensed", "Arial Narrow", "sans-serif"],
+        display: ["var(--display)", "IBM Plex Sans", "system-ui", "sans-serif"],
         mono: ["var(--mono)", "IBM Plex Mono", "monospace"],
       },
       boxShadow: {

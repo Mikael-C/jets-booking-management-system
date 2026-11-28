@@ -300,7 +300,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
           <div className="bg-white border border-gray-200/80 rounded-xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[10px] font-bold text-gray-500 uppercase tracking-wider select-none">
+                <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[12px] font-bold text-gray-500 uppercase tracking-wider select-none">
                   <tr>
                     <th className="py-3 px-4">CODE</th>
                     <th className="py-3 px-4">DOCUMENT</th>
@@ -357,22 +357,22 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
                       {/* Status */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         {doc.status === "Approved" && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
                             Approved
                           </span>
                         )}
                         {doc.status === "Lawyer review" && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                             Lawyer review
                           </span>
                         )}
                         {doc.status === "Awaiting policy" && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                             Awaiting policy
                           </span>
                         )}
                         {doc.status === "Adviser review" && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                             Adviser review
                           </span>
                         )}
@@ -410,7 +410,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {/* Card 1: Read and acknowledge */}
             <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-2">
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+              <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
                 READ AND ACKNOWLEDGE
               </div>
               <p className="text-xs text-gray-700 leading-relaxed">
@@ -423,7 +423,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
 
             {/* Card 2: Review dates */}
             <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-2">
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+              <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
                 REVIEW DATES
               </div>
               <p className="text-xs text-gray-700 leading-relaxed">
@@ -436,7 +436,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
 
             {/* Card 3: Source */}
             <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-2">
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+              <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
                 SOURCE
               </div>
               <p className="text-xs text-gray-700 leading-relaxed">
@@ -492,7 +492,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
           <div className="bg-white border border-gray-200/80 rounded-xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[10px] font-bold text-gray-500 uppercase tracking-wider select-none">
+                <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[12px] font-bold text-gray-500 uppercase tracking-wider select-none">
                   <tr>
                     <th className="py-3 px-4">DOCUMENT</th>
                     <th className="py-3 px-4">MD</th>
@@ -514,7 +514,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
 
                       {/* MD */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
                           Edit
                         </span>
                       </td>
@@ -574,7 +574,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[10px] font-bold text-gray-500 uppercase tracking-wider select-none">
+                <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[12px] font-bold text-gray-500 uppercase tracking-wider select-none">
                   <tr>
                     <th className="py-3 px-4">PERSON</th>
                     <th className="py-3 px-4">ROLE</th>
@@ -801,7 +801,7 @@ export default function ManualsPoliciesView({ initialView = "documents" }: Manua
 function renderPermissionCell(value: string, onChange: (val: string) => void) {
   if (value === "Own signed copy") {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">
         Own signed copy
       </span>
     );
@@ -815,7 +815,7 @@ function renderPermissionCell(value: string, onChange: (val: string) => void) {
   }
   if (value === "Edit") {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
         Edit
       </span>
     );

@@ -89,7 +89,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
   if (activeAirport) {
     const iataCode = activeAirport.iata || "";
     const runwayDisplay = activeAirport.longestRunwayMeters
-      ? `${activeAirport.longestRunwayMeters.toLocaleString()} m · concrete`
+      ? `${activeAirport.longestRunwayMeters.toLocaleString("en-GB")} m · concrete`
       : "3,900 m · concrete";
     const slotDisplay = activeAirport.slotsRequired ? "Required" : "Not required";
     const customsDisplay = activeAirport.customsHours || "H24 at FBOs";
@@ -138,42 +138,42 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-4 gap-x-6 text-xs">
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     HOURS
                   </div>
                   <div className="font-medium text-gray-900">{hoursDisplay}</div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     EXTENSION
                   </div>
                   <div className="font-medium text-gray-900">Not possible</div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     LONGEST RUNWAY
                   </div>
                   <div className="font-medium text-gray-900">{runwayDisplay}</div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     SLOTS
                   </div>
                   <div className="font-medium text-gray-900">{slotDisplay}</div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     CUSTOMS
                   </div>
                   <div className="font-medium text-gray-900">{customsDisplay}</div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     LAST VERIFIED
                   </div>
                   <div className="font-medium text-gray-900">12 Nov 2026 · by phone · Obi</div>
@@ -213,7 +213,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                    <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                       <th className="py-2.5 font-semibold">FBO</th>
                       <th className="py-2.5 font-semibold">HOURS</th>
                       <th className="py-2.5 font-semibold">PHONE</th>
@@ -270,7 +270,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
                 </table>
               </div>
 
-              <div className="pt-3 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
+              <div className="pt-3 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed">
                 FBOs belong to this airport and can&apos;t be moved to another. Their details can be edited. Each FBO opens its own record with handling notes.
               </div>
             </div>
@@ -281,7 +281,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
             <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-5">
               {/* UPDATE LOG */}
               <div>
-                <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                   UPDATE LOG
                 </div>
                 <div className="space-y-1.5 text-xs text-gray-700">
@@ -292,7 +292,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
 
               {/* USED ON */}
               <div>
-                <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                   USED ON
                 </div>
                 <div className="space-y-1 text-xs text-gray-700">
@@ -302,7 +302,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
               </div>
             </div>
 
-            <p className="text-[11px] text-gray-400 px-1 leading-relaxed">
+            <p className="text-[12px] text-gray-400 px-1 leading-relaxed">
               Scraped data is a start. Each call to an FBO is logged here so the record keeps getting more accurate.
             </p>
           </div>
@@ -393,7 +393,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
         <div className="overflow-x-auto">
           <table id="airports-table" className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+              <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                 <th className="py-3 px-4 font-semibold">AIRPORT</th>
                 <th className="py-3 px-4 font-semibold">NAME</th>
                 <th className="py-3 px-4 font-semibold">CITY / COUNTRY</th>
@@ -418,7 +418,7 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
                   <td className="py-3.5 px-4 font-medium text-gray-900">{a.name}</td>
                   <td className="py-3.5 px-4 text-gray-700">{a.city}, {a.country}</td>
                   <td className="py-3.5 px-4 text-gray-600 font-mono">
-                    {a.longestRunwayMeters ? `${a.longestRunwayMeters.toLocaleString()} m` : "3,900 m"}
+                    {a.longestRunwayMeters ? `${a.longestRunwayMeters.toLocaleString("en-GB")} m` : "3,900 m"}
                   </td>
                   <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
                     {a.operatingHours || "06:00–22:00 LT"}
@@ -428,11 +428,11 @@ export default function AirportsView({ selectedAirportIcao }: AirportsViewProps 
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     {a.slotsRequired ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309]">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309]">
                         Required
                       </span>
                     ) : (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-600">
                         None
                       </span>
                     )}

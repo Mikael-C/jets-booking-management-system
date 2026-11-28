@@ -138,14 +138,15 @@ const seedDatabase = async (force = false) => {
   // ─── Users ─────────────────────────────────────────────
   const passwordHash = await bcrypt.hash('orbelo2026!', 12);
   const users = await User.insertMany([
-    { name: 'Maximilian von Bern', email: 'superadmin@orbelo.com', passwordHash, role: 'super_admin', isActive: true, title: 'Chief Executive Officer & Super Admin', company: 'Orbelo Aviation Management GmbH', location: 'Linz, Austria' },
-    { name: 'Capt. Alexander Vance', email: 'admin@orbelo.com', passwordHash, role: 'admin', isActive: true, title: 'Flight Operations Director', company: 'Orbelo Aviation Management GmbH', location: 'Vienna, Austria' },
-    { name: 'Elena Rostova', email: 'finance@orbelo.com', passwordHash, role: 'finance', isActive: true, title: 'Chief Financial Officer', company: 'Orbelo Aviation Management GmbH', location: 'Zurich, Switzerland' },
-    { name: 'David Schneider', email: 'ops@orbelo.com', passwordHash, role: 'operations', isActive: true, title: 'Flight Dispatch & OCC', company: 'Orbelo Aviation Management GmbH', location: 'Linz, Austria' },
+    { name: 'Maximilian von Bern', email: 'superadmin@orbelo.com', passwordHash, mustChangePassword: true, role: 'super_admin', isActive: true, title: 'Chief Executive Officer & Super Admin', company: 'OrbAero GmbH', location: 'Linz, Austria' },
+    { name: 'Capt. Alexander Vance', email: 'admin@orbelo.com', passwordHash, mustChangePassword: true, role: 'admin', isActive: true, title: 'Flight Operations Director', company: 'OrbAero GmbH', location: 'Vienna, Austria' },
+    { name: 'Elena Rostova', email: 'finance@orbelo.com', passwordHash, mustChangePassword: true, role: 'finance', isActive: true, title: 'Chief Financial Officer', company: 'OrbAero GmbH', location: 'Zurich, Switzerland' },
+    { name: 'David Schneider', email: 'ops@orbelo.com', passwordHash, mustChangePassword: true, role: 'operations', isActive: true, title: 'Flight Dispatch & OCC', company: 'OrbAero GmbH', location: 'Linz, Austria' },
     {
       name: 'Marcus Vance',
       email: 'agent@orbelo.com',
       passwordHash,
+      mustChangePassword: true,
       role: 'agent',
       isActive: true,
       title: 'Executive Charter Broker',
@@ -173,6 +174,7 @@ const seedDatabase = async (force = false) => {
       name: 'Sophia Laurent',
       email: 'sophia@orbelo.com',
       passwordHash,
+      mustChangePassword: true,
       role: 'agent',
       isActive: true,
       title: 'Senior Charter Broker',
@@ -349,8 +351,8 @@ const seedDatabase = async (force = false) => {
         { tier: 'Associate', handlesTrips: 'Yes', requestsRoutedTo: 'Self; receives assigned leads', monthlyTokens: 0, startupTokens: 5, expiry: 'None', markupRange: '5–12 %', handlingShare: 'Earns it when handling' }
       ],
       tokenRules: {
-        pricePerToken: 15, perRequest: '1 token per leg', afterSignature: 'No further tokens, including changes', earnedTokens: '+1 per booking completed or cancelled with fee',
-        paidExpiry: 'Never', bundles: '15 · $200 / 25 · $310 / 50 · $560', freeRevisions: '2 before contract signature', returnedConditions: 'No aircraft found; booking cancelled for operational reasons',
+        pricePerToken: 10, perRequest: '1 token per leg', afterSignature: 'No further tokens, including changes', earnedTokens: '+1 per booking completed or cancelled with fee',
+        paidExpiry: 'Never', bundles: '15 · $135 / 25 · $210 / 50 · $375', freeRevisions: '2 before contract signature', returnedConditions: 'No aircraft found; booking cancelled for operational reasons',
         orderOfUse: 'Monthly → free → paid', assignedLeads: 'No tokens'
       },
       directRoute: {

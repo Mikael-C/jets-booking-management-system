@@ -92,7 +92,9 @@ function ensureLedger(doc) {
   const charges = notes.filter((n) => n.direction === 'charge').reduce((s, n) => s + n.amount, 0);
   const charterAmount = round2(Math.max(0, total - charges));
   const dep = firstDeparture(doc);
-  const legacyNumber = /^INV-/i.test(String(doc.invoiceNumber || '')) ? String(doc.invoiceNumber) : `INV-${t}-${v}-1`;
+  const stored = String(doc.invoiceNumber || '');
+  // A number without its running -n (INV-FE1013-002) gets -1, so every invoice reads INV-ROOT-v-n
+  const legacyNumber = /^INV-[A-Z0-9]+-\d{3}$/i.test(stored) ? `${stored}-1` : /^INV-/i.test(stored) ? stored : `INV-${t}-${v}-1`;
   const issuedAt = toIsoFromGerman(doc.contractDate) || (doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString());
   doc.invoices = [
     {

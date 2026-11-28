@@ -32,7 +32,7 @@ export default function KpiStrip({ items, className = "" }: KpiStripProps) {
               : "border-[var(--line)]"
           }`}
         >
-          <span className="block font-display text-[11px] uppercase tracking-wider text-[var(--muted)] font-bold">
+          <span className="block font-display text-[12px] uppercase tracking-wider text-[var(--muted)] font-bold">
             {item.label}
           </span>
           <div className="flex items-baseline gap-2 mt-1">
@@ -40,7 +40,7 @@ export default function KpiStrip({ items, className = "" }: KpiStripProps) {
               {item.value}
             </span>
             {item.subtext && (
-              <span className="text-[11px] text-[var(--muted)] font-mono truncate">
+              <span className="text-[12px] text-[var(--muted)] font-mono truncate">
                 {item.subtext}
               </span>
             )}

@@ -28,7 +28,8 @@ const AgentRequest = require('../models/AgentRequest');
 const { MessageQueueItem } = require('../models/MessageAutomation');
 const { authorize } = require('../middleware/auth');
 const { createAuditEntry } = require('../services/auditService');
-const { createNotification } = require('../services/notificationService');
+const { createNotification, notify, curatorUser } = require('../services/notificationService');
+const { notifyDesk, postToCurator } = require('../services/curatorThread');
 const { sendEmail, sendSignCodeEmail, sendSignedAgreementEmail } = require('../services/emailService');
 const { ensureLedger, computeLedger, syncSummary, firstDeparture, routeLabel } = require('../services/ledgerService');
 const { agreementLinks, agreementNumber, quoteNumber } = require('../services/agreementLinks');
@@ -58,6 +59,16 @@ async function findForSigning(number, key) {
   if (String(agreementNumber(doc)).toUpperCase() !== String(number || '').toUpperCase()) return null;
   return doc;
 }
+
+/** An options quote is never signed: the client chooses first, the desk rechecks, the agreement follows. */
+const optionsBlock = (doc, res) => {
+  const opts = doc.get('options');
+  if (doc.get('quoteKind') === 'options' && Array.isArray(opts) && opts.length > 1 && !doc.get('isContractSigned')) {
+    res.status(409).json({ success: false, code: 'CHOOSE_OPTION', message: 'Choose an option first. The agreement for that option follows by email.', quoteLink: `/q/${doc.get('signToken')}` });
+    return true;
+  }
+  return false;
+};
 
 /** Who signs: the Authorised Owner, or the assistant when the assistant signs with written authority. */
 function signerOf(doc) {
@@ -134,6 +145,7 @@ publicRouter.get('/:number', async (req, res) => {
   if (doc.isCancelled && !doc.get('isContractSigned')) {
     return res.status(410).json({ success: false, message: 'This agreement has been replaced by a newer version. Use the link in the latest email.' });
   }
+  if (optionsBlock(doc, res)) return;
   const signer = signerOf(doc);
   const sig = doc.get('contractSignature') || null;
   res.json({
@@ -159,6 +171,7 @@ publicRouter.post('/:number/code', async (req, res) => {
   if (!doc) return res.status(404).json({ success: false, message: 'This signing link is not valid.' });
   if (doc.get('isContractSigned')) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
   if (doc.isCancelled) return res.status(410).json({ success: false, message: 'This agreement has been replaced by a newer version.' });
+  if (optionsBlock(doc, res)) return;
   const signer = signerOf(doc);
   if (!signer.email) return res.status(400).json({ success: false, message: 'There is no email address to send the code to. Please contact your representative.' });
 
@@ -192,6 +205,7 @@ publicRouter.post('/:number/sign', async (req, res) => {
   if (!doc) return res.status(404).json({ success: false, message: 'This signing link is not valid.' });
   if (doc.get('isContractSigned')) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
   if (doc.isCancelled) return res.status(410).json({ success: false, message: 'This agreement has been replaced by a newer version.' });
+  if (optionsBlock(doc, res)) return;
 
   const checks = b.checks || {};
   if (!(checks.flights && checks.legal && checks.passengers && checks.authorised)) {
@@ -388,9 +402,25 @@ async function finalizeSignature(doc, record, { pdf = '', origin = '', user = nu
         { $or: [{ id: sourceRequestId }, { requestNumber: sourceRequestId }] },
         { $push: { messages: { id: crypto.randomUUID(), sender: 'Orbelo desk', senderRole: 'system', senderEmail: '', message: text, timestamp: new Date() } } }
       ).catch(() => {});
+    } else {
+      // A trip made without a request keeps its conversation on the trip
+      await postToCurator(bk, { text }).catch(() => {});
     }
     if (bk.agentEmail) await sendEmail({ to: bk.agentEmail, subject: `Agreement signed · ${trip}`, html: `<p>${text}</p>`, text }).catch(() => {});
+    // Bell for both sides (build pack §10): the Curator (email sent above) and the Curator's owner (with email copy)
+    const who = await curatorUser(bk.agentEmail).catch(() => null);
+    if (who) notify(who, { event: 'agreement_signed', ref: trip, title: `Booked · ${trip}`, text, link: '/agent/trips', priority: 'high' }).catch(() => {});
   }
+  notifyDesk({
+    curatorEmail: bk.agentEmail || '',
+    event: 'agreement_signed',
+    entityId: trip,
+    title: `Agreement signed · ${trip} booked`,
+    message: `${record.name} signed ${agreementNumber(bk)}${record.method === 'wet' ? ' (wet signature)' : ' online'}.`,
+    link: `/trips/${String(trip).replace(/^TRI-/i, '').replace(/-\d+$/, '')}/overview`,
+    email: true,
+    priority: 'medium'
+  }).catch(() => {});
 
   await createNotification({
     type: 'info',

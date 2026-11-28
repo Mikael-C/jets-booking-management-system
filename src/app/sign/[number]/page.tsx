@@ -125,6 +125,11 @@ export default function SignAgreementPage({ params }: { params: { number: string
       setPosition(res.data?.signer?.position || "");
       setState("ready");
     } catch (err: any) {
+      // An options quote is chosen first (build pack §6 F6): go to the quote link
+      if (err?.code === "CHOOSE_OPTION" && err?.data?.quoteLink) {
+        window.location.replace(err.data.quoteLink);
+        return;
+      }
       setError(err?.message || "This signing link could not be opened.");
       setState("error");
     }

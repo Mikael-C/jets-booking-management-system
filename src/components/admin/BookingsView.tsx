@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import Oid from "@/components/ui/Oid";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
@@ -98,7 +99,7 @@ export default function BookingsView() {
 
       const feToken = extractFeToken(latest.tripId || latest.tripNumber || latest.id) || rootId.replace(/^TRI-/, "");
       const vNum = latest.quoteVersion || versions.length || 1;
-      const tripCode = `TRI - ${feToken} -${String(vNum).padStart(3, "0")}`;
+      const tripCode = `TRI-${feToken}-${String(vNum).padStart(3, "0")}`;
 
       let paymentStatus: "paid" | "partially_paid" | "awaiting_wire" | "unpaid" = "unpaid";
       let paymentLabel = "Unpaid";
@@ -352,7 +353,7 @@ export default function BookingsView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-white">
+              <tr className="border-b border-slate-200/80 text-[12px] font-semibold text-slate-500 uppercase tracking-wider bg-white">
                 <th className="py-3 px-4">TRIP</th>
                 <th className="py-3 px-4">NEXT DEPARTURE</th>
                 <th className="py-3 px-4">ROUTE</th>
@@ -368,7 +369,7 @@ export default function BookingsView() {
               {/* THIS WEEK Section */}
               {thisWeekItems.length > 0 && (
                 <>
-                  <tr className="bg-slate-50/60 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <tr className="bg-slate-50/60 text-[12px] font-bold text-slate-400 uppercase tracking-wider">
                     <td colSpan={9} className="py-2 px-4">
                       THIS WEEK
                     </td>
@@ -382,9 +383,9 @@ export default function BookingsView() {
                       {/* Trip */}
                       <td className="py-3 px-4">
                         <span className="font-mono font-bold text-slate-900 block">
-                          {item.tripCode}
+                          <Oid id={item.tripCode} />
                         </span>
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-[12px] text-slate-400 font-mono">
                           {item.versionsCount} {item.versionsCount === 1 ? "version" : "versions"}
                         </span>
                       </td>
@@ -394,7 +395,7 @@ export default function BookingsView() {
                         <span className="font-medium text-slate-900 block">
                           {item.departureDate}
                         </span>
-                        <span className="text-[11px] text-slate-500 font-mono">
+                        <span className="text-[12px] text-slate-500 font-mono">
                           {item.departureTimeStr}
                         </span>
                       </td>
@@ -409,7 +410,7 @@ export default function BookingsView() {
                         <span className="font-medium text-slate-900 block">
                           {item.account}
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[12px] text-slate-500">
                           {item.curator}
                         </span>
                       </td>
@@ -419,7 +420,7 @@ export default function BookingsView() {
                         <span className="text-slate-900 block">
                           {item.aircraftCategory} · {item.aircraftModel}
                         </span>
-                        <span className="text-[11px] text-slate-500 font-mono">
+                        <span className="text-[12px] text-slate-500 font-mono">
                           {item.tailNumber}
                         </span>
                       </td>
@@ -437,17 +438,17 @@ export default function BookingsView() {
                       {/* Payment */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         {item.paymentStatus === "paid" && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                             Paid
                           </span>
                         )}
                         {item.paymentStatus === "partially_paid" && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
                             {item.paymentLabel}
                           </span>
                         )}
                         {item.paymentStatus === "awaiting_wire" && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-[#FEF3C7] text-[#92400E] border border-amber-200/80">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-[#FEF3C7] text-[#92400E] border border-amber-200/80">
                             Awaiting wire
                           </span>
                         )}
@@ -458,7 +459,7 @@ export default function BookingsView() {
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {item.readiness.paxLabel && (
                             <span
-                              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
                                 item.readiness.paxStatus === "ok"
                                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
                                   : "bg-amber-50 text-amber-800 border border-amber-200/80"
@@ -470,7 +471,7 @@ export default function BookingsView() {
 
                           {item.readiness.slotLabel && (
                             <span
-                              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
                                 item.readiness.slotStatus === "alert"
                                   ? "bg-amber-50 text-amber-800 border border-amber-200/80"
                                   : "bg-slate-100 text-slate-600 border border-slate-200"
@@ -482,7 +483,7 @@ export default function BookingsView() {
 
                           {item.readiness.permitLabel && (
                             <span
-                              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
                                 item.readiness.permitStatus === "ok"
                                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
                                   : "bg-slate-100 text-slate-600 border border-slate-200"
@@ -501,7 +502,7 @@ export default function BookingsView() {
               {/* LATER Section */}
               {laterItems.length > 0 && (
                 <>
-                  <tr className="bg-slate-50/60 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <tr className="bg-slate-50/60 text-[12px] font-bold text-slate-400 uppercase tracking-wider">
                     <td colSpan={9} className="py-2 px-4">
                       LATER
                     </td>
@@ -515,9 +516,9 @@ export default function BookingsView() {
                       {/* Trip */}
                       <td className="py-3 px-4">
                         <span className="font-mono font-bold text-slate-900 block">
-                          {item.tripCode}
+                          <Oid id={item.tripCode} />
                         </span>
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-[12px] text-slate-400 font-mono">
                           {item.versionsCount} {item.versionsCount === 1 ? "version" : "versions"}
                         </span>
                       </td>
@@ -527,7 +528,7 @@ export default function BookingsView() {
                         <span className="font-medium text-slate-900 block">
                           {item.departureDate}
                         </span>
-                        <span className="text-[11px] text-slate-500 font-mono">
+                        <span className="text-[12px] text-slate-500 font-mono">
                           {item.departureTimeStr}
                         </span>
                       </td>
@@ -542,7 +543,7 @@ export default function BookingsView() {
                         <span className="font-medium text-slate-900 block">
                           {item.account}
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[12px] text-slate-500">
                           {item.curator}
                         </span>
                       </td>
@@ -552,7 +553,7 @@ export default function BookingsView() {
                         <span className="text-slate-900 block">
                           {item.aircraftCategory} · {item.aircraftModel}
                         </span>
-                        <span className="text-[11px] text-slate-500 font-mono">
+                        <span className="text-[12px] text-slate-500 font-mono">
                           {item.tailNumber}
                         </span>
                       </td>
@@ -570,17 +571,17 @@ export default function BookingsView() {
                       {/* Payment */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         {item.paymentStatus === "paid" && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                             Paid
                           </span>
                         )}
                         {item.paymentStatus === "partially_paid" && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
                             {item.paymentLabel}
                           </span>
                         )}
                         {item.paymentStatus === "awaiting_wire" && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-[#FEF3C7] text-[#92400E] border border-amber-200/80">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-[#FEF3C7] text-[#92400E] border border-amber-200/80">
                             Awaiting wire
                           </span>
                         )}
@@ -591,7 +592,7 @@ export default function BookingsView() {
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {item.readiness.paxLabel && (
                             <span
-                              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
                                 item.readiness.paxStatus === "ok"
                                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
                                   : item.readiness.paxStatus === "alert"

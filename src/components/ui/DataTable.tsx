@@ -141,7 +141,7 @@ export default function DataTable<T extends Record<string, any>>({
                   <span>{chip.label}</span>
                   {typeof chip.count === "number" && (
                     <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                      className={`text-[12px] px-1.5 py-0.2 rounded-full font-bold ${
                         isSelected
                           ? "bg-[var(--card)] text-[var(--ink)]"
                           : "bg-[var(--wf)] text-[var(--muted)]"

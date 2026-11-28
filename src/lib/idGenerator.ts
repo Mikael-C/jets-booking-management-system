@@ -15,6 +15,7 @@
  */
 
 import React from "react";
+import Oid from "@/components/ui/Oid";
 
 export const pad4 = (num: number): string => String(num).padStart(4, "0");
 export const pad3 = (num: number): string => String(num).padStart(3, "0");
@@ -52,8 +53,8 @@ export function getLinkedIds(tokenOrNum: string | number, version: number = 1) {
     tripNumber: `TRI-${token}${verStr}`,
     agreementNumber: `CA-${token}${verStr}`,
     contractNumber: `CA-${token}${verStr}`,
-    invoiceNumber: `INV-${token}${verStr}`,
-    creditNoteNumber: `CN-${token}${verStr}`,
+    invoiceNumber: `INV-${token}${verStr}-1`,
+    creditNoteNumber: `CN-${token}${verStr}-1`,
     flightBriefNumber: `FB-${token}${verStr}`,
   };
 }
@@ -208,19 +209,9 @@ export function formatDocumentId(
  * Example: QUO-FE4455-001 -> "QUO-" (smaller) "FE4455" (bold) "-001" (smaller)
  */
 export function renderFormattedId(idString: string): React.ReactNode {
+  // One ID component everywhere (build pack §4): small prefix and suffix, full-size core
   if (!idString) return null;
-  const match = idString.match(/^([A-Za-z]+-)([A-Za-z0-9]+?)(?:-(\d{2,3}))?$/);
-  if (!match) {
-    return React.createElement("span", { className: "whitespace-nowrap font-mono" }, idString);
-  }
-  const [, prefix, root, suffix] = match;
-  return React.createElement(
-    "span",
-    { className: "whitespace-nowrap font-mono inline-flex items-baseline" },
-    React.createElement("span", { className: "text-[11px] opacity-75" }, prefix),
-    React.createElement("span", { className: "font-semibold" }, root),
-    suffix ? React.createElement("span", { className: "text-[11px] opacity-70" }, `-${suffix}`) : null
-  );
+  return React.createElement(Oid, { id: idString });
 }
 
 /**

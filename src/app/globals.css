@@ -3,23 +3,24 @@
 @tailwind utilities;
 
 :root {
-  --paper: #f4f5f2;
+  --paper: #f6f7f9;
   --card: #ffffff;
-  --ink: #15202b;
-  --muted: #56626e;
-  --line: #d9ddd8;
-  --accent: #1d5c8f;
-  --accent-soft: #e3edf6;
-  --amber: #b86e00;
-  --amber-soft: #fbf0dc;
-  --green: #2c7a4b;
-  --green-soft: #e2f2e8;
-  --red: #a8322d;
-  --red-soft: #f8e4e2;
+  --ink: #16202b;
+  --muted: #4d5763;
+  --line: #e3e6ea;
+  --accent: #1f4f80;
+  --accent-soft: #e4edf6;
+  --amber: #8a5a00;
+  --amber-soft: #fbf0d9;
+  --green: #2e6b3f;
+  --green-soft: #e3f1e6;
+  --red: #9b2c25;
+  --red-soft: #f8e3e1;
   --wf: #eef0ee;
   --wf2: #dfe3e0;
   --wfink: #3b4652;
-  --display: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  /* Revamp: no IBM Plex Sans Condensed; headings use IBM Plex Sans (tokens.css) */
+  --display: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
   color-scheme: light;
@@ -56,7 +57,7 @@ body {
   background-color: var(--paper);
   color: var(--ink);
   font-family: var(--body);
-  font-size: 15px;
+  font-size: 14px; /* type scale 12/14/16/20/28 (tokens.css) */
   line-height: 1.5;
   overflow-x: hidden;
   /* clip (where supported) hides sideways overflow without breaking position: sticky */
@@ -103,10 +104,10 @@ code, pre, .mono, .font-mono {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--mono);
-  font-size: 11.5px;
+  font-family: var(--font-sans);
+  font-size: 12px;
   font-weight: 500;
-  padding: 1.5px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid currentColor;
   white-space: nowrap;
@@ -486,4 +487,11 @@ table.dense-table tbody tr.clickable-row:hover {
 }
 .curator-light .text-\[\#F0B54C\]:not(.curator-keep *) {
   color: #B45309 !important;
+}
+
+/* IDs on printed documents: prefix and suffix exactly 67 % of the core (e.g. 11 pt core, 7.4 pt affixes),
+   without the 10 px screen minimum (build pack §4) */
+.oid-print .oid-px,
+.oid-print .oid-sx {
+  font-size: 0.67em;
 }

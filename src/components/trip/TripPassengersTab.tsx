@@ -19,8 +19,8 @@ interface TripPassengersTabProps {
   userName: string;
 }
 
-const thCls = "text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 px-3 py-2.5 whitespace-nowrap";
-const labelCls = "block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
+const thCls = "text-left text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 px-3 py-2.5 whitespace-nowrap";
+const labelCls = "block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
 const inputCls =
   "w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500";
 const pillCls = (on: boolean) =>
@@ -717,7 +717,7 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
       {/* Totals */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Total passenger weight</div>
+          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">Total passenger weight</div>
           <div className="text-[26px] font-bold text-slate-900 mt-1.5">
             {knownWeights.length > 0 ? `${totalWeight} kg` : "—"}
             {unknownWeights > 0 && knownWeights.length > 0 ? ` + ${unknownWeights} unknown` : ""}
@@ -726,7 +726,7 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
           <div className="text-[13px] text-slate-500 mt-0.5">Needed by operator for weight and balance</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Luggage</div>
+          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">Luggage</div>
           <div className="text-[26px] font-bold text-slate-900 mt-1.5">{luggage ? `${hard} hard · ${soft} soft` : "Not given"}</div>
           <div className="text-[13px] text-slate-500 mt-0.5">
             {luggage
@@ -735,7 +735,7 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Same manifest on all legs</div>
+          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">Same manifest on all legs</div>
           <div className="text-[26px] font-bold text-slate-900 mt-1.5">{sameManifest ? "Yes" : "No"}</div>
           {legs.length > 1 ? (
             <button

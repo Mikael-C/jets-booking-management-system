@@ -501,7 +501,7 @@ export default function GenerateInvoiceView() {
       <div className="bg-[#0F1420] text-white rounded-2xl p-6 sm:p-8 border border-[#1C2436] shadow-xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase flex items-center gap-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase flex items-center gap-1">
               <Receipt className="w-3 h-3" />
               COMMERCIAL INVOICING & SETTLEMENTS
             </span>
@@ -633,7 +633,7 @@ export default function GenerateInvoiceView() {
                             Trip: {inv.tripId || "Not assigned"}
                           </span>
                           <span
-                            className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                            className={`text-[12px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                               isPaid
                                 ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                                 : isOverdue
@@ -650,7 +650,7 @@ export default function GenerateInvoiceView() {
                             <button
                               type="button"
                               onClick={() => toggleTripExpand(tId)}
-                              className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-300 flex items-center gap-1 hover:bg-purple-200 transition-colors"
+                              className="text-[12px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-300 flex items-center gap-1 hover:bg-purple-200 transition-colors"
                             >
                               <span>{allRevisions.length} Trip Iterations</span>
                               {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -690,11 +690,11 @@ export default function GenerateInvoiceView() {
                     {/* Right: Pricing & Actions */}
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between lg:justify-end gap-4 w-full lg:w-auto pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
                       <div className="text-left sm:text-right">
-                        <div className="text-[10px] font-mono text-gray-400 uppercase">Total Payable</div>
+                        <div className="text-[12px] font-mono text-gray-400 uppercase">Total Payable</div>
                         <div className="text-lg font-black text-[#0F1420] font-mono">
                           {formatCurrency(invoiceTotal, currencySymbol)}
                         </div>
-                        <div className="text-[10px] font-mono text-emerald-600 font-bold">
+                        <div className="text-[12px] font-mono text-emerald-600 font-bold">
                           VAT 0% Exempt (§6 Abs. 1)
                         </div>
                       </div>
@@ -734,13 +734,13 @@ export default function GenerateInvoiceView() {
                     </div>
                   </div>
                   {consolidatedInvoiceError && (
-                    <p className="px-5 pb-2 text-[10px] text-amber-700 font-mono">{consolidatedInvoiceError}</p>
+                    <p className="px-5 pb-2 text-[12px] text-amber-700 font-mono">{consolidatedInvoiceError}</p>
                   )}
 
                   {/* Expandable Revisions Sublevel */}
                   {hasMultiple && isExpanded && (
                     <div className="border-t border-[#E0DAD0] bg-[#FAFAF8]">
-                      <div className="px-5 py-2.5 flex items-center justify-between text-[11px] font-mono font-bold uppercase text-gray-500 tracking-wider border-b border-[#E0DAD0]">
+                      <div className="px-5 py-2.5 flex items-center justify-between text-[12px] font-mono font-bold uppercase text-gray-500 tracking-wider border-b border-[#E0DAD0]">
                         <span className="flex items-center gap-2">
                           <Clock className="w-3.5 h-3.5 text-[#C9A052]" />
                           All Invoiced Iterations for Trip {inv.tripId || inv.tripNumber}
@@ -758,15 +758,15 @@ export default function GenerateInvoiceView() {
                                     {rev.bookingRevisionId || rev.quoteId || `Iteration ${rev.quoteVersion || revIdx + 1}`}
                                   </span>
                                   {rev.id === inv.id && (
-                                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                    <span className="text-[12px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
                                       Latest Active
                                     </span>
                                   )}
-                                  <span className="font-mono text-gray-400 text-[11px]">
+                                  <span className="font-mono text-gray-400 text-[12px]">
                                     Inv #{rev.invoiceNumber || inv.invoiceNumber}
                                   </span>
                                 </div>
-                                <p className="text-[10px] text-gray-500 font-mono mt-0.5">
+                                <p className="text-[12px] text-gray-500 font-mono mt-0.5">
                                   Routing: {rev.legs?.[0]?.origin?.icao} → {rev.legs?.[rev.legs?.length - 1]?.destination?.icao} · Total: {formatCurrency(rev.pricing?.totalFlightPrice || 12870, rev.pricing?.currency || "EUR")}
                                 </p>
                               </div>
@@ -775,7 +775,7 @@ export default function GenerateInvoiceView() {
                             <button
                               type="button"
                               onClick={() => openDocument(rev, "invoice")}
-                              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F5F2EC] hover:bg-[#EBE5DB] text-[#0F1420] font-bold text-[11px] border border-[#E0DAD0] transition-colors flex-shrink-0"
+                              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F5F2EC] hover:bg-[#EBE5DB] text-[#0F1420] font-bold text-[12px] border border-[#E0DAD0] transition-colors flex-shrink-0"
                             >
                               <Eye className="w-3 h-3 text-[#C9A052]" />
                               <span>View Iteration PDF</span>
@@ -825,7 +825,7 @@ export default function GenerateInvoiceView() {
           <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
+                <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
                   COMMERCIAL INVOICING DESK
                 </span>
                 <span className="text-xs text-[#0F1420]/60">Austrian Tax & VAT Exempt System</span>
@@ -869,7 +869,7 @@ export default function GenerateInvoiceView() {
 
       {/* Keyed Smart Lookup Bar */}
       <div className="p-4 bg-white border border-[#E0DAD0] rounded-2xl shadow-sm space-y-2">
-        <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#0F1420]">
+        <label className="block text-[12px] font-mono font-bold uppercase tracking-wider text-[#0F1420]">
           Keyed Booking Lookup (Auto-Populate All Details)
         </label>
         <div className="flex items-center gap-2">
@@ -893,7 +893,7 @@ export default function GenerateInvoiceView() {
             </button>
           )}
         </div>
-        <p className="text-[10px] text-gray-500 font-mono">
+        <p className="text-[12px] text-gray-500 font-mono">
           Keying in any identifier instantly matches the booked flight and links all client, route, and financial breakdown details.
         </p>
       </div>
@@ -994,13 +994,13 @@ export default function GenerateInvoiceView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 text-xs">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono">
                   Invoice Number
                 </label>
                 <button
                   type="button"
                   onClick={generateUniqueInvoiceNumber}
-                  className="text-[10px] font-mono text-[#9A7A35] hover:text-[#0F1420] flex items-center gap-0.5"
+                  className="text-[12px] font-mono text-[#9A7A35] hover:text-[#0F1420] flex items-center gap-0.5"
                   title="Generate Unique Number"
                 >
                   <RefreshCw className="w-2.5 h-2.5" />
@@ -1018,7 +1018,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Trip Number
               </label>
               <input
@@ -1032,7 +1032,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Account Number
               </label>
               <input
@@ -1046,7 +1046,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Invoice Date
               </label>
               <input
@@ -1060,7 +1060,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Payment Due Date
               </label>
               <input
@@ -1089,7 +1089,7 @@ export default function GenerateInvoiceView() {
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Client Full Name *
                   </label>
                   <input
@@ -1102,7 +1102,7 @@ export default function GenerateInvoiceView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Company / Attention
                   </label>
                   <input
@@ -1116,7 +1116,7 @@ export default function GenerateInvoiceView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Street Address
                 </label>
                 <input
@@ -1130,7 +1130,7 @@ export default function GenerateInvoiceView() {
 
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     City, State / Postal & Country
                   </label>
                   <input
@@ -1142,7 +1142,7 @@ export default function GenerateInvoiceView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Client VAT / Tax ID
                   </label>
                   <input
@@ -1169,7 +1169,7 @@ export default function GenerateInvoiceView() {
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Company Name
                   </label>
                   <input
@@ -1180,7 +1180,7 @@ export default function GenerateInvoiceView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Representative
                   </label>
                   <input
@@ -1194,7 +1194,7 @@ export default function GenerateInvoiceView() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Email Address
                   </label>
                   <input
@@ -1205,7 +1205,7 @@ export default function GenerateInvoiceView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Phone Number
                   </label>
                   <input
@@ -1218,7 +1218,7 @@ export default function GenerateInvoiceView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   VAT #
                 </label>
                 <input
@@ -1243,7 +1243,7 @@ export default function GenerateInvoiceView() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Aircraft Model Name
               </label>
               <input
@@ -1257,7 +1257,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Trip Type
               </label>
               <select
@@ -1272,7 +1272,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Number of Legs
               </label>
               <input
@@ -1312,7 +1312,7 @@ export default function GenerateInvoiceView() {
                 className="p-3.5 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0] grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 items-end text-xs"
               >
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                     Date
                   </label>
                   <input
@@ -1326,7 +1326,7 @@ export default function GenerateInvoiceView() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                     From (ICAO)
                   </label>
                   <AirportSearchSelect
@@ -1336,7 +1336,7 @@ export default function GenerateInvoiceView() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                     To (ICAO)
                   </label>
                   <AirportSearchSelect
@@ -1346,7 +1346,7 @@ export default function GenerateInvoiceView() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                     Departure
                   </label>
                   <input
@@ -1360,7 +1360,7 @@ export default function GenerateInvoiceView() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                     Arrival
                   </label>
                   <input
@@ -1375,7 +1375,7 @@ export default function GenerateInvoiceView() {
 
                 <div className="flex items-center gap-1.5">
                   <div className="flex-1">
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       # Pax
                     </label>
                     <input
@@ -1388,7 +1388,7 @@ export default function GenerateInvoiceView() {
                   </div>
 
                   <div className="flex-1">
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Flight#
                     </label>
                     <input
@@ -1426,7 +1426,7 @@ export default function GenerateInvoiceView() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Flight Price (€)
               </label>
               <input
@@ -1439,7 +1439,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 - Airport Fees (€)
               </label>
               <input
@@ -1451,7 +1451,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 - Passenger Fees (€)
               </label>
               <input
@@ -1463,7 +1463,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 - Day of Week Discount (€)
               </label>
               <input
@@ -1475,7 +1475,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 - Inbound Passenger Tax (€)
               </label>
               <input
@@ -1487,7 +1487,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 - Outbound Passenger Tax (€)
               </label>
               <input
@@ -1499,7 +1499,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Additional Service (€)
               </label>
               <input
@@ -1511,7 +1511,7 @@ export default function GenerateInvoiceView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 VAT Rate (Exempt)
               </label>
               <input
@@ -1535,7 +1535,7 @@ export default function GenerateInvoiceView() {
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Payment Conditions Note
               </label>
               <input
@@ -1548,7 +1548,7 @@ export default function GenerateInvoiceView() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Bank Name
                 </label>
                 <input
@@ -1560,7 +1560,7 @@ export default function GenerateInvoiceView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   IBAN Number
                 </label>
                 <input
@@ -1572,7 +1572,7 @@ export default function GenerateInvoiceView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   BIC / SWIFT
                 </label>
                 <input
@@ -1584,7 +1584,7 @@ export default function GenerateInvoiceView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Account Holder
                 </label>
                 <input
@@ -1626,21 +1626,21 @@ export default function GenerateInvoiceView() {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
             <div>
-              <span className="text-gray-400 text-[10px]">FLIGHT PRICE</span>
+              <span className="text-gray-400 text-[12px]">FLIGHT PRICE</span>
               <p className="font-bold text-gray-200">{formatCurrency(flightPrice, currency)}</p>
             </div>
             <div>
-              <span className="text-gray-400 text-[10px]">FEES & TAXES</span>
+              <span className="text-gray-400 text-[12px]">FEES & TAXES</span>
               <p className="font-bold text-gray-200">
                 {formatCurrency(airportFees + passengerFees + inboundTax + outboundTax, currency)}
               </p>
             </div>
             <div>
-              <span className="text-gray-400 text-[10px]">DISCOUNTS</span>
+              <span className="text-gray-400 text-[12px]">DISCOUNTS</span>
               <p className="font-bold text-emerald-400">{formatCurrency(dayOfWeekDiscount, currency)}</p>
             </div>
             <div>
-              <span className="text-[#C9A052] text-[10px]">TOTAL PAYABLE</span>
+              <span className="text-[#C9A052] text-[12px]">TOTAL PAYABLE</span>
               <p className="font-black text-[#C9A052] text-sm">{formatCurrency(totalFlightPrice, currency)}</p>
             </div>
           </div>

@@ -5,6 +5,7 @@
  * Used in the "Message desk" window (requests, quotes, trips) and on the Messages page.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
 import { DocRef, GoldButton, Modal, Ref, fieldCls } from "./curatorUi";
@@ -120,7 +121,7 @@ export function DeskThread({ threadKey, onSent, height = "max-h-[46vh]" }: { thr
                 m.fromDesk ? "bg-[#0D1520] border border-[#263345] text-[#E8EDF3]" : "bg-[#C9A24A]/15 border border-[#C9A24A]/40 text-white"
               }`}
             >
-              <div className="text-[11px] text-[#93A1B5] mb-1">
+              <div className="text-[12px] text-[#93A1B5] mb-1">
                 {m.fromDesk ? `${m.from || "Desk"} · desk` : "You"} · {when(m.at)}
               </div>
               <div className="whitespace-pre-wrap break-words">{m.text}</div>
@@ -151,26 +152,18 @@ export function DeskThread({ threadKey, onSent, height = "max-h-[46vh]" }: { thr
   );
 }
 
-export function DeskThreadModal({ threadKey, title, onClose }: { threadKey: string; title?: Ref | string | null; onClose: () => void }) {
-  return (
-    <Modal
-      width="max-w-2xl"
-      onClose={onClose}
-      title={
-        <>
-          Message the desk
-          {title ? (
-            <>
-              {" · "}
-              {typeof title === "string" ? title : <DocRef value={title} />}
-            </>
-          ) : null}
-        </>
-      }
-    >
-      <DeskThread threadKey={threadKey} />
-    </Modal>
-  );
+/**
+ * "Message desk": no pop-up windows for messages (build pack §12, R-062). Opens the Inbox with this
+ * request, quote or trip chosen, so the message lands in the one thread with the right tag.
+ */
+export function DeskThreadModal({ threadKey, onClose }: { threadKey: string; title?: Ref | string | null; onClose: () => void }) {
+  const router = useRouter();
+  useEffect(() => {
+    router.push(`/agent/messages?about=${encodeURIComponent(threadKey)}`);
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
 }
 
 /** "Message desk" link with the number of unread desk replies. */
@@ -186,7 +179,7 @@ export function MessageDeskButton({ unread, onClick, label = "Message desk" }: {
     >
       {label}
       {unread ? (
-        <span className="no-underline inline-block bg-[#C9A24A] text-[#0B121C] text-[11px] font-bold rounded-full px-1.5 py-0.5 leading-none">{unread}</span>
+        <span className="no-underline inline-block bg-[#C9A24A] text-[#0B121C] text-[12px] font-bold rounded-full px-1.5 py-0.5 leading-none">{unread}</span>
       ) : null}
     </button>
   );

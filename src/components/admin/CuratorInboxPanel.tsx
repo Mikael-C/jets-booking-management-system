@@ -16,7 +16,7 @@ interface InboxMessage {
 }
 interface Thread {
   requestId: string;
-  kind?: "request" | "trip";
+  kind?: "request" | "trip" | "general";
   curator: string;
   curatorEmail: string;
   client: string;
@@ -73,15 +73,31 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase())
     .join("") || "C";
+const isGeneral = (key: string) => /^GEN:/i.test(key);
 const threadHref = (t: Thread) =>
-  t.kind === "trip" ? `/trips/${encodeURIComponent(t.requestId.replace(/^TRI-/i, ""))}` : `/requests/${encodeURIComponent(t.requestId)}`;
-const threadLabel = (t: Thread) => [t.requestId, t.route, t.client].filter(Boolean).join(" · ");
+  t.kind === "general" || isGeneral(t.requestId)
+    ? null
+    : t.kind === "trip"
+      ? `/trips/${encodeURIComponent(t.requestId.replace(/^TRI-/i, ""))}`
+      : `/requests/${encodeURIComponent(t.requestId)}`;
+const tagOf = (t: Thread) => (t.kind === "general" || isGeneral(t.requestId) ? "General" : t.requestId);
+const threadLabel = (t: Thread) => [tagOf(t), t.route, t.client].filter(Boolean).join(" · ");
 
 /**
  * Messages with Curators: every Curator on the left; choosing one shows a single chat with everything said
  * between the desk and that Curator, each message tagged with the request or trip it belongs to.
  */
-export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number) => void }) {
+export default function CuratorInboxPanel({
+  onUnread,
+  onlyEmail,
+  channelHref
+}: {
+  onUnread?: (n: number) => void;
+  /** Show one Curator only (the channel's Messages tab): no list on the left. */
+  onlyEmail?: string;
+  /** Link to a Curator's channel, by email. */
+  channelHref?: (email: string) => string | null;
+}) {
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [accounts, setAccounts] = useState<{ name: string; email: string; active: boolean }[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -138,12 +154,22 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
     );
   }, [threads, accounts]);
 
-  // Start on the Curator with the newest message
+  // Start on the Curator with the newest message (or the one Curator of a channel)
   useEffect(() => {
+    if (onlyEmail) {
+      const k = onlyEmail.toLowerCase();
+      if (selected !== k) setSelected(k);
+      return;
+    }
     if (!selected && curators.length) setSelected(curators[0].key);
-  }, [curators, selected]);
+  }, [curators, selected, onlyEmail]);
 
-  const current = useMemo(() => curators.find((c) => c.key === selected) || null, [curators, selected]);
+  const current = useMemo(() => {
+    const found = curators.find((c) => c.key === selected) || null;
+    if (found || !onlyEmail) return found;
+    // A Curator with no conversation yet still gets an (empty) chat in their channel
+    return { key: onlyEmail.toLowerCase(), name: onlyEmail, email: onlyEmail, threads: [], unread: 0, lastAt: "", lastText: "", lastFromCurator: false };
+  }, [curators, selected, onlyEmail]);
 
   const chat = useMemo<ChatMessage[]>(
     () =>
@@ -157,7 +183,8 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
   useEffect(() => {
     if (!current) return;
     const latest = [...current.threads].sort((a, b) => new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime())[0];
-    setAbout((cur) => (cur && current.threads.some((t) => t.requestId === cur) ? cur : latest?.requestId || ""));
+    const gen = `GEN:${(current.email || current.key).toLowerCase()}`;
+    setAbout((cur) => (cur && (cur === gen || current.threads.some((t) => t.requestId === cur)) ? cur : latest?.requestId || gen));
   }, [current]);
 
   useEffect(() => {
@@ -173,6 +200,7 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
       setThreads((prev) =>
         (prev || []).map((t) => (ids.has(t.requestId) ? { ...t, unread: 0, messages: t.messages.map((m) => ({ ...m, read: true })) } : t))
       );
+      window.dispatchEvent(new Event("orbelo-badges-changed"));
     });
   }, [current]);
 
@@ -186,7 +214,7 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
     try {
       await api.curatorInbox.reply(about, reply.trim());
       setReply("");
-      toast(`Message sent to ${current.name} on ${about}.`);
+      toast(`Message sent to ${current.name}${isGeneral(about) ? "" : ` on ${about}`}.`);
       await load();
     } catch (err: any) {
       toast(err?.message || "The message could not be sent.", "error");
@@ -218,9 +246,9 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
   let lastDay = "";
 
   return (
-    <div className="bg-white border border-gray-200/80 rounded-xl shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-[320px_1fr] h-[640px]">
+    <div className={`bg-white border border-gray-200/80 rounded-xl shadow-sm overflow-hidden grid grid-cols-1 ${onlyEmail ? "" : "md:grid-cols-[320px_1fr]"} h-[640px]`}>
       {/* Curators */}
-      <div className="border-r border-gray-100 flex flex-col min-h-0">
+      <div className={`border-r border-gray-100 flex-col min-h-0 ${onlyEmail ? "hidden" : "flex"}`}>
         <div className="p-3 border-b border-gray-100 space-y-2">
           <input
             type="search"
@@ -235,7 +263,7 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
                 key={f}
                 type="button"
                 onClick={() => setFilter(f)}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`px-3 py-1 rounded-full text-[12px] font-semibold border transition-colors ${
                   filter === f ? "bg-[#0f172a] text-white border-[#0f172a]" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
                 }`}
               >
@@ -257,18 +285,18 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">
                   <span className={`text-[13px] truncate ${c.unread ? "font-bold text-gray-900" : "font-semibold text-gray-800"}`}>{c.name}</span>
-                  <span className="text-[10px] text-gray-400 shrink-0">{c.lastAt ? when(c.lastAt) : ""}</span>
+                  <span className="text-[12px] text-gray-400 shrink-0">{c.lastAt ? when(c.lastAt) : ""}</span>
                 </span>
                 <span className="flex items-center justify-between gap-2 mt-0.5">
-                  <span className="text-[11.5px] text-gray-500 truncate">
+                  <span className="text-[12px] text-gray-500 truncate">
                     {c.lastText ? `${c.lastFromCurator ? "" : "You: "}${c.lastText}` : c.email || "No messages yet"}
                   </span>
                   {c.unread > 0 && (
-                    <span className="shrink-0 bg-amber-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none">{c.unread}</span>
+                    <span className="shrink-0 bg-amber-500 text-white text-[12px] font-bold rounded-full px-1.5 py-0.5 leading-none">{c.unread}</span>
                   )}
                 </span>
                 {c.threads.length > 0 && (
-                  <span className="block text-[10.5px] text-gray-400 mt-0.5">
+                  <span className="block text-[12px] text-gray-400 mt-0.5">
                     {c.threads.length} conversation{c.threads.length === 1 ? "" : "s"}
                   </span>
                 )}
@@ -287,11 +315,16 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
             <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-bold text-gray-900 truncate">{current.name}</div>
-                <div className="text-[11px] text-gray-500 truncate">
+                <div className="text-[12px] text-gray-500 truncate">
                   {current.email}
                   {current.threads.length ? ` · ${current.threads.length} conversation${current.threads.length === 1 ? "" : "s"}` : ""}
                 </div>
               </div>
+              {!onlyEmail && channelHref && current.email && channelHref(current.email) && (
+                <Link href={channelHref(current.email) as string} className="text-[12px] font-semibold text-blue-600 hover:underline whitespace-nowrap">
+                  Open channel →
+                </Link>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-slate-50/50">
@@ -306,23 +339,27 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
                 lastDay = d;
                 return (
                   <React.Fragment key={`${m.thread.requestId}-${m.id}`}>
-                    {showDay && <div className="text-center text-[10.5px] font-semibold text-gray-400 uppercase tracking-wider py-1">{d}</div>}
+                    {showDay && <div className="text-center text-[12px] font-semibold text-gray-400 uppercase tracking-wider py-1">{d}</div>}
                     <div className={`flex ${m.fromCurator ? "justify-start" : "justify-end"}`}>
                       <div
                         className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 shadow-sm ${
                           m.fromCurator ? "bg-white border border-gray-200 text-gray-900 rounded-bl-md" : "bg-[#0f172a] text-white rounded-br-md"
                         }`}
                       >
-                        <div className={`flex items-center gap-2 text-[10.5px] mb-1 ${m.fromCurator ? "text-gray-500" : "text-slate-300"}`}>
+                        <div className={`flex items-center gap-2 text-[12px] mb-1 ${m.fromCurator ? "text-gray-500" : "text-slate-300"}`}>
                           <span className="font-semibold">{m.fromCurator ? m.from || current.name : m.from || "Desk"}</span>
                           <span>·</span>
-                          <Link
-                            href={threadHref(m.thread)}
-                            className={`font-mono font-semibold hover:underline ${m.fromCurator ? "text-blue-600" : "text-amber-300"}`}
-                            title={threadLabel(m.thread)}
-                          >
-                            {m.thread.requestId}
-                          </Link>
+                          {threadHref(m.thread) ? (
+                            <Link
+                              href={threadHref(m.thread) as string}
+                              className={`font-mono font-semibold hover:underline ${m.fromCurator ? "text-blue-600" : "text-amber-300"}`}
+                              title={threadLabel(m.thread)}
+                            >
+                              {m.thread.requestId}
+                            </Link>
+                          ) : (
+                            <span className={`font-semibold ${m.fromCurator ? "text-blue-600" : "text-amber-300"}`}>General</span>
+                          )}
                           <span>·</span>
                           <span>{stamp(m.at)}</span>
                         </div>
@@ -336,20 +373,17 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
             </div>
 
             <div className="border-t border-gray-100 p-3 space-y-2">
-              {current.threads.length === 0 ? (
-                <div className="text-[11.5px] text-gray-400">
-                  {current.name} has no request or trip with a conversation yet. Messages are kept on a request or trip, so you can write once they have one.
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2 text-[11.5px]">
+              <>
+                  <div className="flex items-center gap-2 text-[12px]">
                     <span className="text-gray-500 shrink-0">About</span>
                     <select
                       value={about}
                       onChange={(e) => setAbout(e.target.value)}
                       className="flex-1 min-w-0 border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-800"
                     >
+                      <option value={`GEN:${(current.email || current.key).toLowerCase()}`}>General</option>
                       {[...current.threads]
+                        .filter((t) => !isGeneral(t.requestId))
                         .sort((a, b) => new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime())
                         .map((t) => (
                           <option key={t.requestId} value={t.requestId}>
@@ -357,9 +391,9 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
                           </option>
                         ))}
                     </select>
-                    {about && (
+                    {about && !isGeneral(about) && current.threads.find((t) => t.requestId === about) && (
                       <Link
-                        href={threadHref(current.threads.find((t) => t.requestId === about) || current.threads[0])}
+                        href={threadHref(current.threads.find((t) => t.requestId === about) as Thread) || "#"}
                         className="text-blue-600 font-semibold hover:underline whitespace-nowrap"
                       >
                         Open
@@ -386,8 +420,7 @@ export default function CuratorInboxPanel({ onUnread }: { onUnread?: (n: number)
                       {sending ? "Sending…" : "Send"}
                     </button>
                   </div>
-                </>
-              )}
+              </>
             </div>
           </>
         )}

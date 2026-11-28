@@ -2,6 +2,7 @@
 
 import NewMessagesNotice from "@/components/admin/NewMessagesNotice";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Oid from "@/components/ui/Oid";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
@@ -52,7 +53,7 @@ function Pager({
     "px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors";
   if (compact) {
     return (
-      <div className="flex items-center justify-between gap-1 pt-3 text-[11px] text-slate-500" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center justify-between gap-1 pt-3 text-[12px] text-slate-500" onClick={(e) => e.stopPropagation()}>
         <button type="button" className={btn} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
           ‹
         </button>
@@ -605,7 +606,7 @@ export default function OperationsOverview() {
                 {/* Today section */}
                 {flightsByDate.today.length > 0 && (
                   <div className="space-y-2.5">
-                    <div className="text-[11px] font-semibold text-slate-400">
+                    <div className="text-[12px] font-semibold text-slate-400">
                       {liveTimes.dateStr}
                     </div>
                     {flightsByDate.today.map((flight) => (
@@ -619,8 +620,8 @@ export default function OperationsOverview() {
                             {flight.time}
                           </span>
                           <span className="text-slate-700 truncate">
-                            <span className="text-slate-400 font-mono text-[11px] mr-1.5">
-                              {flight.code}
+                            <span className="text-slate-400 font-mono text-[12px] mr-1.5">
+                              <Oid id={flight.code} />
                             </span>
                             <span className="font-medium mr-1.5">{flight.route}</span>
                             {flight.leg && (
@@ -630,7 +631,7 @@ export default function OperationsOverview() {
                           </span>
                         </div>
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium shrink-0 whitespace-nowrap ${getBadgeClasses(
+                          className={`px-2 py-0.5 rounded text-[12px] font-medium shrink-0 whitespace-nowrap ${getBadgeClasses(
                             flight.badgeVariant
                           )}`}
                         >
@@ -644,7 +645,7 @@ export default function OperationsOverview() {
                 {/* Next 24h section */}
                 {flightFilter === "next_24h" && flightsByDate.next24.length > 0 && (
                   <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                    <div className="text-[11px] font-semibold text-slate-400">
+                    <div className="text-[12px] font-semibold text-slate-400">
                       {flightsByDate.next24[0]?.dateLabel || "Next 24 h"}
                     </div>
                     {flightsByDate.next24.map((flight) => (
@@ -658,8 +659,8 @@ export default function OperationsOverview() {
                             {flight.time}
                           </span>
                           <span className="text-slate-700 truncate">
-                            <span className="text-slate-400 font-mono text-[11px] mr-1.5">
-                              {flight.code}
+                            <span className="text-slate-400 font-mono text-[12px] mr-1.5">
+                              <Oid id={flight.code} />
                             </span>
                             <span className="font-medium mr-1.5">{flight.route}</span>
                             {flight.leg && (
@@ -669,7 +670,7 @@ export default function OperationsOverview() {
                           </span>
                         </div>
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium shrink-0 whitespace-nowrap ${getBadgeClasses(
+                          className={`px-2 py-0.5 rounded text-[12px] font-medium shrink-0 whitespace-nowrap ${getBadgeClasses(
                             flight.badgeVariant
                           )}`}
                         >
@@ -683,7 +684,7 @@ export default function OperationsOverview() {
             </div>
 
             {/* Footer note */}
-            <div className="pt-4 mt-2 border-t border-slate-100 text-[11px] text-slate-400">
+            <div className="pt-4 mt-2 border-t border-slate-100 text-[12px] text-slate-400">
               <Pager page={flightPageSafe} total={displayedFlights.length} perPage={FLIGHTS_PER_PAGE} onPage={setFlightPage} />
               <div className={displayedFlights.length > FLIGHTS_PER_PAGE ? "pt-3" : ""}>
                 Local departure times · live status from flight tracking · updates without refresh
@@ -744,7 +745,7 @@ export default function OperationsOverview() {
                     <div className="flex items-center gap-3 min-w-0">
                       {/* Urgency Pill */}
                       <span
-                        className={`w-18 shrink-0 text-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                        className={`w-18 shrink-0 text-center px-2 py-0.5 rounded text-[12px] font-medium ${
                           item.badgeVariant === "rose"
                             ? "bg-rose-100 text-rose-700"
                             : item.badgeVariant === "amber"
@@ -774,7 +775,7 @@ export default function OperationsOverview() {
             </div>
 
             {/* Footer note */}
-            <div className="pt-4 mt-2 border-t border-slate-100 text-[11px] text-slate-400">
+            <div className="pt-4 mt-2 border-t border-slate-100 text-[12px] text-slate-400">
               <Pager page={actionPageSafe} total={displayedActionItems.length} perPage={ACTIONS_PER_PAGE} onPage={setActionPage} />
               <div className={displayedActionItems.length > ACTIONS_PER_PAGE ? "pt-3" : ""}>
                 Sorted by urgency, most overdue first. &ldquo;Mine&rdquo; shows only tasks assigned to you.
@@ -787,7 +788,7 @@ export default function OperationsOverview() {
       {/* ─── Financial Health Metrics Row (Displayed on both Overview & Board) ── */}
       <div className="space-y-3">
         {view === "overview" && (
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+          <div className="text-[12px] font-semibold text-slate-400 uppercase tracking-wider">
             FINANCIAL HEALTH · {financialHealth.monthLabel || new Date().toLocaleDateString("en-GB", { month: "long" }).toUpperCase()}
           </div>
         )}
@@ -796,11 +797,11 @@ export default function OperationsOverview() {
           {/* 1. UNPAID */}
           <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
             <div>
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 UNPAID
               </div>
               <div className="text-xl font-bold text-slate-900 mt-1">
-                € {financialHealth.unpaid.amount.toLocaleString()}
+                € {financialHealth.unpaid.amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
                 {financialHealth.unpaid.label}
@@ -817,11 +818,11 @@ export default function OperationsOverview() {
           {/* 2. OVERDUE */}
           <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
             <div>
-              <div className="text-[11px] font-semibold text-rose-600 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-rose-600 uppercase tracking-wider">
                 OVERDUE
               </div>
               <div className="text-xl font-bold text-rose-600 mt-1">
-                € {financialHealth.overdue.amount.toLocaleString()}
+                € {financialHealth.overdue.amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
                 {financialHealth.overdue.label}
@@ -838,11 +839,11 @@ export default function OperationsOverview() {
           {/* 3. RECEIVED · NOV */}
           <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
             <div>
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 RECEIVED · {financialHealth.received.month || new Date().toLocaleDateString("en-GB", { month: "short" }).toUpperCase()}
               </div>
               <div className="text-xl font-bold text-slate-900 mt-1">
-                € {financialHealth.received.amount.toLocaleString()}
+                € {financialHealth.received.amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-xs text-emerald-600 font-medium mt-0.5">
                 {financialHealth.received.compareText}
@@ -859,11 +860,11 @@ export default function OperationsOverview() {
           {/* 4. COMPANY MARGIN · NOV */}
           <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
             <div>
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 COMPANY MARGIN · {financialHealth.companyMargin.month || new Date().toLocaleDateString("en-GB", { month: "short" }).toUpperCase()}
               </div>
               <div className="text-xl font-bold text-slate-900 mt-1">
-                € {financialHealth.companyMargin.amount.toLocaleString()}
+                € {financialHealth.companyMargin.amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
                 {financialHealth.companyMargin.compareText}
@@ -880,11 +881,11 @@ export default function OperationsOverview() {
           {/* 5. CURATOR PAYOUTS DUE */}
           <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
             <div>
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 CURATOR PAYOUTS DUE
               </div>
               <div className="text-xl font-bold text-slate-900 mt-1">
-                € {financialHealth.curatorPayoutsDue.amount.toLocaleString()}
+                € {financialHealth.curatorPayoutsDue.amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
                 {financialHealth.curatorPayoutsDue.label}
@@ -919,7 +920,7 @@ export default function OperationsOverview() {
               onClick={() => handleViewChange("board")}
               className="cursor-pointer hover:opacity-80 transition-opacity"
             >
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 REQUEST
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-1">
@@ -931,7 +932,7 @@ export default function OperationsOverview() {
               onClick={() => handleViewChange("board")}
               className="cursor-pointer hover:opacity-80 transition-opacity"
             >
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 SOURCING
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-1">
@@ -943,7 +944,7 @@ export default function OperationsOverview() {
               onClick={() => handleViewChange("board")}
               className="cursor-pointer hover:opacity-80 transition-opacity"
             >
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 QUOTED
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-1">
@@ -955,7 +956,7 @@ export default function OperationsOverview() {
               onClick={() => handleViewChange("board")}
               className="cursor-pointer hover:opacity-80 transition-opacity"
             >
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 BOOKED
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-1">
@@ -967,7 +968,7 @@ export default function OperationsOverview() {
               onClick={() => handleViewChange("board")}
               className="cursor-pointer hover:opacity-80 transition-opacity"
             >
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 CONFIRMED
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-1">
@@ -979,7 +980,7 @@ export default function OperationsOverview() {
               onClick={() => handleViewChange("board")}
               className="cursor-pointer hover:opacity-80 transition-opacity"
             >
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider">
                 FLOWN · CLOSE
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-1">
@@ -1019,7 +1020,7 @@ export default function OperationsOverview() {
                   {/* Cards inside column */}
                   <div className="space-y-3">
                     {col.cards.length === 0 ? (
-                      <div className="text-center py-10 text-[11px] text-slate-400 font-mono border border-dashed border-slate-200 rounded-lg">
+                      <div className="text-center py-10 text-[12px] text-slate-400 font-mono border border-dashed border-slate-200 rounded-lg">
                         Empty
                       </div>
                     ) : (
@@ -1032,8 +1033,8 @@ export default function OperationsOverview() {
                           className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-2xs hover:shadow-sm hover:border-slate-300 transition-all cursor-pointer space-y-2 group"
                         >
                           {/* Code */}
-                          <div className="text-[11px] font-mono text-slate-400">
-                            {card.code}
+                          <div className="text-[12px] font-mono text-slate-400">
+                            <Oid id={card.code} />
                           </div>
 
                           {/* Route */}
@@ -1050,7 +1051,7 @@ export default function OperationsOverview() {
                           {card.badge && (
                             <div className="pt-1">
                               <span
-                                className={`inline-block px-2 py-0.5 rounded text-[11px] font-medium ${getBadgeClasses(
+                                className={`inline-block px-2 py-0.5 rounded text-[12px] font-medium ${getBadgeClasses(
                                   card.badgeVariant
                                 )}`}
                               >

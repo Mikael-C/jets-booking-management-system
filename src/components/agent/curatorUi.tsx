@@ -4,6 +4,7 @@
  * Shared look of the Curator portal (dark theme, gold accents), as in the designs.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Oid from "@/components/ui/Oid";
 import { api } from "@/lib/api";
 import { normalizeBooking, useAviation } from "@/lib/aviationContext";
 import type { DocumentType } from "@/lib/aviationContext";
@@ -130,28 +131,16 @@ export interface Ref {
   suffix?: string;
 }
 
-/** A document number as in the designs: small prefix and version, bold code (monospace in tables). */
-export function DocRef({ value, className = "", mono = true }: { value?: Ref | null; className?: string; mono?: boolean }) {
+/** A document number: the shared ID component (build pack §4). */
+export function DocRef({ value, className = "" }: { value?: Ref | null; className?: string; mono?: boolean }) {
   if (!value || !value.token) return <span className={className}>—</span>;
-  return (
-    <span className={`inline-flex items-baseline whitespace-nowrap ${mono ? "font-mono" : ""} ${className}`}>
-      {value.prefix && <span className="text-[0.62em] uppercase">{value.prefix}-</span>}
-      <span className="font-bold">{value.token}</span>
-      {value.suffix && <span className="text-[0.62em]">{value.suffix}</span>}
-    </span>
-  );
+  return <Oid prefix={value.prefix} core={value.token} suffix={value.suffix} className={className} />;
 }
 
-/** Heading ID in gold: "TRI-FE4578 · Ibiza → Geneva". */
+/** Heading ID: "TRI-FE4578 · Ibiza → Geneva". */
 export function HeadingRef({ value }: { value?: Ref | null }) {
   if (!value) return null;
-  return (
-    <span className="inline-flex items-baseline font-mono text-[#C9A24A] whitespace-nowrap">
-      <span className="text-[0.62em] font-bold">{value.prefix}-</span>
-      <span className="font-bold">{value.token}</span>
-      {value.suffix && <span className="text-[0.62em] font-bold">{value.suffix}</span>}
-    </span>
-  );
+  return <Oid prefix={value.prefix} core={value.token} suffix={value.suffix} className="text-[#b8913f]" />;
 }
 
 export const refText = (r?: Ref | null) => (r ? `${r.prefix ? `${r.prefix}-` : ""}${r.token}${r.suffix || ""}` : "");

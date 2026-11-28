@@ -108,19 +108,19 @@ export default function RequestDetailView({ requestId }: RequestDetailProps) {
             </h3>
             <div className="grid grid-cols-2 gap-3 text-xs font-sans">
               <div>
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Client Name:</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Client Name:</span>
                 <span className="font-bold text-[var(--ink)]">{request.clientName}</span>
               </div>
               <div>
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Email:</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Email:</span>
                 <span className="font-mono">{request.clientEmail}</span>
               </div>
               <div>
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Phone:</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Phone:</span>
                 <span className="font-mono">{request.clientPhone}</span>
               </div>
               <div>
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Company / Account:</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Company / Account:</span>
                 <span className="font-medium">{request.companyName || "Private VIP"}</span>
               </div>
             </div>
@@ -133,19 +133,19 @@ export default function RequestDetailView({ requestId }: RequestDetailProps) {
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
               <div className="p-3 bg-[var(--paper)] rounded border border-[var(--line)]">
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Origin</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Origin</span>
                 <span className="font-bold text-base text-[var(--ink)] block mt-0.5">{request.originIcao || "LSGG"}</span>
               </div>
               <div className="p-3 bg-[var(--paper)] rounded border border-[var(--line)]">
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Destination</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Destination</span>
                 <span className="font-bold text-base text-[var(--ink)] block mt-0.5">{request.destIcao || "EGSS"}</span>
               </div>
               <div className="p-3 bg-[var(--paper)] rounded border border-[var(--line)]">
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Flight Date</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Flight Date</span>
                 <span className="font-bold text-sm text-[var(--ink)] block mt-0.5">{request.flightDate}</span>
               </div>
               <div className="p-3 bg-[var(--paper)] rounded border border-[var(--line)]">
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Departure Time</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Departure Time</span>
                 <span className="font-bold text-sm text-[var(--ink)] block mt-0.5">{request.departureTime || "10:00"} Local</span>
               </div>
             </div>
@@ -158,15 +158,15 @@ export default function RequestDetailView({ requestId }: RequestDetailProps) {
             </h3>
             <div className="grid grid-cols-3 gap-3 text-xs font-mono">
               <div className="p-3 bg-[var(--paper)] rounded border border-[var(--line)]">
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Passengers</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Passengers</span>
                 <span className="font-bold text-base text-[var(--ink)]">{request.paxCount} Pax</span>
               </div>
               <div className="p-3 bg-[var(--paper)] rounded border border-[var(--line)]">
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Category</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Category</span>
                 <span className="font-bold text-sm text-[var(--ink)] truncate block">{request.aircraftPreference || "Midsize Jet"}</span>
               </div>
               <div className="p-3 bg-[var(--paper)] rounded border border-[var(--line)]">
-                <span className="text-[var(--muted)] block text-[10px] uppercase font-bold">Luggage</span>
+                <span className="text-[var(--muted)] block text-[12px] uppercase font-bold">Luggage</span>
                 <span className="font-bold text-sm text-[var(--ink)]">{request.luggageCount || 4} Pieces</span>
               </div>
             </div>
@@ -177,7 +177,7 @@ export default function RequestDetailView({ requestId }: RequestDetailProps) {
         <div className="space-y-4">
           {/* Agent Box */}
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-4 space-y-2">
-            <span className="font-display uppercase text-[10px] font-bold text-[var(--muted)] tracking-wider block">
+            <span className="font-display uppercase text-[12px] font-bold text-[var(--muted)] tracking-wider block">
               Submitting Broker
             </span>
             <div className="font-bold text-sm text-[var(--ink)]">{request.agentName}</div>
@@ -190,7 +190,7 @@ export default function RequestDetailView({ requestId }: RequestDetailProps) {
 
           {/* Interactive Messages Thread with Agent */}
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-4 space-y-3">
-            <span className="font-display uppercase text-[10px] font-bold text-[var(--muted)] tracking-wider block">
+            <span className="font-display uppercase text-[12px] font-bold text-[var(--muted)] tracking-wider block">
               Message Thread with Broker
             </span>
 
@@ -205,7 +205,7 @@ export default function RequestDetailView({ requestId }: RequestDetailProps) {
                         : "bg-[var(--card)] text-[var(--ink)] mr-4 border border-[var(--line)]"
                     }`}
                   >
-                    <div className="flex justify-between text-[10px] opacity-75 font-mono">
+                    <div className="flex justify-between text-[12px] opacity-75 font-mono">
                       <span>{m.senderName}</span>
                       <span>{m.timestamp}</span>
                     </div>
@@ -214,7 +214,7 @@ export default function RequestDetailView({ requestId }: RequestDetailProps) {
                 ))
               ) : (
                 <p className="text-center py-4 text-[var(--muted)] text-xs font-mono">
-                  No messages yet. Send a note to the agent below.
+                  No messages yet. Send a note to the Curator below.
                 </p>
               )}
             </div>

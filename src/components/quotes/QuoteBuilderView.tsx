@@ -20,6 +20,8 @@ import { fleetData } from "@/data/fleet";
 import { airportsData, findAirportByCode } from "@/data/airports";
 import AirportSearchSelect from "@/components/common/AirportSearchSelect";
 import AircraftSearchSelect from "@/components/common/AircraftSearchSelect";
+import { OptionsEditor, OptionsPriceTable, type PricedOptionRow } from "@/components/quotes/QuoteOptionsPanel";
+import { priceOption, optionProblems, round2 as r2, type OptionLetter, type QuoteOption } from "@/lib/quoteOptions";
 import {
   Plane,
   Building2,
@@ -238,7 +240,7 @@ function IdMark({ id, large = false }: { id?: string; large?: boolean }) {
 function StepNote({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="bg-slate-50/80 border border-slate-100 rounded-xl px-4 py-3.5">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">{title}</div>
+      <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">{title}</div>
       <div className="text-[13px] text-slate-800 leading-relaxed space-y-1">{children}</div>
     </div>
   );
@@ -248,7 +250,37 @@ interface QuoteBuilderProps {
   reviseTripId?: string;
   fromRequestId?: string;
   mode?: "quote" | "booking";
+  /** Guided booking revision (build pack §7 F9): what is changing; only that part opens */
+  revisionChange?: "date" | "aircraft" | "services" | "fees";
 }
+
+// What happens when a booking revision is saved, per kind of change (build pack §7 F9)
+const REVISION_EFFECTS: Record<string, { title: string; stage: number; recheck: boolean; lines: string[] }> = {
+  date: {
+    title: "Date or route",
+    stage: 2,
+    recheck: true,
+    lines: ["New version of the trip", "Revised charter agreement and a new flight brief", "Price difference invoiced or credited, if any", "The Curator is told in the thread with the new tag", "The client acknowledges online with one click", "The client trip page updates"]
+  },
+  aircraft: {
+    title: "Aircraft or operator",
+    stage: 3,
+    recheck: true,
+    lines: ["New version of the trip", "Revised charter agreement and a new flight brief", "Supplementary invoice or credit note for the difference", "The Curator is told in the thread with the new tag", "The client acknowledges online", "The client trip page updates"]
+  },
+  services: {
+    title: "Add or remove services",
+    stage: 5,
+    recheck: false,
+    lines: ["New version of the trip", "Supplementary invoice INV-…-v-1 and/or credit note CN-…-v-1", "A credit is applied to open amounts first", "The Curator is told in the thread with the new tag", "The client trip page updates"]
+  },
+  fees: {
+    title: "Passenger fees",
+    stage: 6,
+    recheck: false,
+    lines: ["New version when the amount changes", "Supplementary invoice or credit note for the difference", "The Curator is told in the thread with the new tag"]
+  }
+};
 
 // The aircraft a Curator asked for: by model name first, then by category
 const REQUEST_CATEGORY_TO_FLEET: Record<string, string> = {
@@ -275,7 +307,7 @@ function matchRequestAircraft(model?: string, category?: string, categoryLabel?:
   return byCat;
 }
 
-export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: QuoteBuilderProps) {
+export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, revisionChange }: QuoteBuilderProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const reqId = fromRequestId || searchParams.get("fromRequest") || searchParams.get("requestId");
@@ -789,6 +821,18 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
     setStagesSeen((prev) => Math.max(prev, next));
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  // Guided booking revision: open the part that is changing (build pack §7 F9)
+  const changeKind = (revisionChange || searchParams.get("change") || "") as keyof typeof REVISION_EFFECTS | "";
+  const revisionEffect = isBookingRevision && changeKind ? REVISION_EFFECTS[changeKind] : null;
+  const [operatorRechecked, setOperatorRechecked] = useState(false);
+  const focusedRef = React.useRef(false);
+  useEffect(() => {
+    if (!revisionEffect || focusedRef.current) return;
+    focusedRef.current = true;
+    setStage(revisionEffect.stage);
+    setStagesSeen((prev) => Math.max(prev, 7));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revisionEffect]);
   const [saving, setSaving] = useState(false);
 
   // Step 7 · what the documents print (saved on the quote, read by the quote and the agreement)
@@ -1045,12 +1089,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
   const [agentMarginOverride, setAgentMarginOverride] = useState<boolean>(false);
   const [agentMarginOverrideAmount, setAgentMarginOverrideAmount] = useState<number>(5000);
 
-  const [companyMarginText, setCompanyMarginText] = useState("8 % · tier > € 35k");
+  const [companyMarginText, setCompanyMarginText] = useState("");
   const [agentMarginText, setAgentMarginText] = useState(() => {
     if (sourceRequest) {
       return `${Number(sourceRequest.agentMarginPct) || 0} % · set by Curator`;
     }
-    return "10 % · set by agent";
+    return "10 % · set by the Curator";
   });
   const [currency, setCurrency] = useState<"EUR" | "USD" | "GBP" | "CHF">("EUR");
   // Quotes are valid for 48 hours by default
@@ -1058,6 +1102,39 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
     const d = new Date(Date.now() + 48 * 3600 * 1000);
     return `${d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} 18:00 LT`;
   });
+
+  // Options quote (build pack §6 F4): option A is the aircraft built in step 04; B–D are added there
+  const [optionsOn, setOptionsOn] = useState(false);
+  const [extraOptions, setExtraOptions] = useState<QuoteOption[]>([]);
+  const [activeOptionLetter, setActiveOptionLetter] = useState<OptionLetter>("A");
+  const [recommendedOption, setRecommendedOption] = useState<OptionLetter>("A");
+  const appliedOptionsRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!sourceTrip || isBookingRevision) return;
+    const key = String(sourceTrip.id || "");
+    if (!key || appliedOptionsRef.current === key) return;
+    appliedOptionsRef.current = key;
+    const t: any = sourceTrip;
+    // Revising an options quote keeps its options; a version made from a choice holds one option only
+    if (t.quoteKind === "options" && Array.isArray(t.options) && t.options.length > 1) {
+      setOptionsOn(true);
+      setExtraOptions(t.options.filter((o: any) => o && o.letter !== "A").map((o: any) => ({ ...o, closed: false })));
+      setRecommendedOption((t.recommendedOption as OptionLetter) || "A");
+    }
+  }, [sourceTrip, isBookingRevision]);
+  const toggleOptions = (on: boolean) => {
+    setOptionsOn(on);
+    if (on) {
+      // Options quotes are valid 24 hours (build pack §19)
+      const d = new Date(Date.now() + 24 * 3600 * 1000);
+      setValidUntil(`${d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} LT`);
+      if (extraOptions.length === 0) setActiveOptionLetter("A");
+    } else {
+      const d = new Date(Date.now() + 48 * 3600 * 1000);
+      setValidUntil(`${d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} 18:00 LT`);
+      setRecommendedOption("A");
+    }
+  };
 
   // Everything the Curator keyed into the request fills the builder once, as soon as the request is
   // available (it can load after the page). It is applied one time only, so the desk's own edits are
@@ -1622,67 +1699,51 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
   const displayLegs = useMemo(() => {
     if (tripType === "multi_leg") {
       return multiLegs;
-    } else if (tripType === "round_trip") {
+    }
+    // Every value comes from the quote itself: the leg's own entry, else the aircraft chosen for the quote.
+    // Nothing is invented (no sample operator, year or buying price), so a revision keeps exactly what was saved.
+    const legOf = (
+      i: number,
+      origin: any,
+      destination: any,
+      date: string,
+      time: string,
+      oneWay: boolean
+    ): MultiLegItem => {
+      const m: Partial<MultiLegItem> = multiLegs[i] || {};
+      const first: Partial<MultiLegItem> = multiLegs[0] || {};
+      const ac: Aircraft = m.aircraft || first.aircraft || selectedAircraft;
+      const acAny = ac as any;
+      const legCount = tripType === "round_trip" ? 2 : 1;
+      const buying = oneWay
+        ? operatorFlightCost || m.buyingPrice || 0
+        : m.buyingPrice ?? (operatorFlightCost > 0 ? Math.round((operatorFlightCost / legCount) * 100) / 100 : 0);
+      return {
+        id: `leg-${i + 1}`,
+        origin,
+        destination,
+        flightDate: date,
+        departureTime: time,
+        aircraft: ac,
+        operatorId: oneWay ? selectedOperatorId || m.operatorId : m.operatorId || first.operatorId || selectedOperatorId,
+        buyingPrice: buying,
+        exteriorPhoto: m.exteriorPhoto || customExteriorPhoto,
+        cabinPhoto: m.cabinPhoto || customCabinPhoto,
+        yearOfMake: m.yearOfMake ?? first.yearOfMake ?? acAny.yearOfManufacture ?? undefined,
+        yearOfRefurbishment: m.yearOfRefurbishment ?? first.yearOfRefurbishment ?? acAny.yearOfRefurbishment ?? undefined,
+        seats: m.seats ?? first.seats ?? ac.passengers,
+        smokingCabin: m.smokingCabin ?? first.smokingCabin ?? false,
+        lavatoryOnBoard: m.lavatoryOnBoard ?? first.lavatoryOnBoard ?? true,
+        lavatoryType: m.lavatoryType || first.lavatoryType || "Enclosed"
+      };
+    };
+    if (tripType === "round_trip") {
       return [
-        {
-          id: "leg-1",
-          origin: originAirport,
-          destination: destAirport,
-          flightDate: flightDate,
-          departureTime: departureTime,
-          aircraft: multiLegs[0]?.aircraft || selectedAircraft,
-          operatorId: multiLegs[0]?.operatorId || selectedOperatorId,
-          buyingPrice: multiLegs[0]?.buyingPrice ?? (operatorFlightCost > 0 ? Math.round(operatorFlightCost * 26400 / 49280) : 26400),
-          exteriorPhoto: multiLegs[0]?.exteriorPhoto || customExteriorPhoto,
-          cabinPhoto: multiLegs[0]?.cabinPhoto || customCabinPhoto,
-          yearOfMake: multiLegs[0]?.yearOfMake || 2018,
-          yearOfRefurbishment: multiLegs[0]?.yearOfRefurbishment || "2023",
-          seats: multiLegs[0]?.seats || selectedAircraft.passengers || 9,
-          smokingCabin: multiLegs[0]?.smokingCabin || false,
-          lavatoryOnBoard: multiLegs[0]?.lavatoryOnBoard ?? true,
-          lavatoryType: multiLegs[0]?.lavatoryType || "Enclosed"
-        },
-        {
-          id: "leg-2",
-          origin: destAirport,
-          destination: originAirport,
-          flightDate: returnFlightDate,
-          departureTime: returnDepartureTime,
-          aircraft: multiLegs[1]?.aircraft || selectedAircraft,
-          operatorId: multiLegs[1]?.operatorId || "op-2",
-          buyingPrice: multiLegs[1]?.buyingPrice ?? (operatorFlightCost > 0 ? Math.round(operatorFlightCost * 22880 / 49280) : 22880),
-          exteriorPhoto: multiLegs[1]?.exteriorPhoto || customExteriorPhoto,
-          cabinPhoto: multiLegs[1]?.cabinPhoto || customCabinPhoto,
-          yearOfMake: multiLegs[1]?.yearOfMake || 2019,
-          yearOfRefurbishment: multiLegs[1]?.yearOfRefurbishment || "—",
-          seats: multiLegs[1]?.seats || selectedAircraft.passengers || 9,
-          smokingCabin: multiLegs[1]?.smokingCabin || false,
-          lavatoryOnBoard: multiLegs[1]?.lavatoryOnBoard ?? true,
-          lavatoryType: multiLegs[1]?.lavatoryType || "Semi-private"
-        }
-      ];
-    } else {
-      return [
-        {
-          id: "leg-1",
-          origin: originAirport,
-          destination: destAirport,
-          flightDate: flightDate,
-          departureTime: departureTime,
-          aircraft: selectedAircraft,
-          operatorId: selectedOperatorId,
-          buyingPrice: operatorFlightCost || 26400,
-          exteriorPhoto: customExteriorPhoto,
-          cabinPhoto: customCabinPhoto,
-          yearOfMake: 2018,
-          yearOfRefurbishment: "2023",
-          seats: selectedAircraft.passengers || 8,
-          smokingCabin: false,
-          lavatoryOnBoard: true,
-          lavatoryType: "Enclosed"
-        }
+        legOf(0, originAirport, destAirport, flightDate, departureTime, false),
+        legOf(1, destAirport, originAirport, returnFlightDate, returnDepartureTime, false)
       ];
     }
+    return [legOf(0, originAirport, destAirport, flightDate, departureTime, true)];
   }, [tripType, multiLegs, originAirport, destAirport, flightDate, departureTime, returnFlightDate, returnDepartureTime, selectedAircraft, selectedOperatorId, operatorFlightCost, customExteriorPhoto, customCabinPhoto]);
 
   // Same aircraft on every leg → printed once, and one charter line by default
@@ -1808,6 +1869,22 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
   // Total Cost Base: Direct Buying Prices + Passenger Fees at Cost
   const totalCostBase = effectiveOperatorFlightCost + passengerFeesLineAtCost;
 
+  // Margin tier from Settings, decided by this quote's own buying value (build pack §11). The label and the
+  // amount come from the same calculation, so they can never disagree.
+  const marginTier = useMemo(() => {
+    const tiers = (settings?.marginTiers || []).slice().sort((a: any, b: any) => (Number(a.minCost) || 0) - (Number(b.minCost) || 0));
+    const v = Number(effectiveOperatorFlightCost) || 0;
+    const hit =
+      tiers.find((t: any) => v >= (Number(t.minCost) || 0) && (t.maxCost === null || t.maxCost === undefined || v < Number(t.maxCost))) ||
+      tiers[tiers.length - 1];
+    return hit ? { pct: Number(hit.marginPercent) || 0, label: String(hit.label || "").replace(/\s*\(Tier \d\)\s*$/i, "") } : { pct: companyMarginTierPct, label: "" };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings?.marginTiers, effectiveOperatorFlightCost]);
+  useEffect(() => {
+    if (marginTier.pct !== companyMarginTierPct) setCompanyMarginTierPct(marginTier.pct);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marginTier.pct]);
+
   // Company Margin calculation: Handles override cleanly as normal currency figure!
   const companyMarginAmount = useMemo(() => {
     if (companyMarginOverride) {
@@ -1818,8 +1895,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
       const parsed = parseFloat(text.replace(/[^0-9.]/g, ""));
       if (!isNaN(parsed) && parsed > 0) return parsed;
     }
-    return Math.round((totalCostBase * companyMarginTierPct) / 100 * 100) / 100;
-  }, [companyMarginOverride, companyMarginOverrideAmount, companyMarginText, totalCostBase, companyMarginTierPct]);
+    // Tier % × buying price (passenger fees are passed on at cost and carry no margin)
+    return Math.round((effectiveOperatorFlightCost * marginTier.pct) / 100 * 100) / 100;
+  }, [companyMarginOverride, companyMarginOverrideAmount, companyMarginText, effectiveOperatorFlightCost, marginTier.pct]);
 
   // Curator / Agent Mark-up calculation: Handles override cleanly as normal currency figure!
   const agentMarginAmount = useMemo(() => {
@@ -1831,9 +1909,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
       const parsed = parseFloat(text.replace(/[^0-9.]/g, ""));
       if (!isNaN(parsed) && parsed > 0) return parsed;
     }
-    // Screen 1: 10% on (costBase + companyMargin) -> (49505 + 3960.40) * 0.10 = 5346.54
-    return Math.round(((totalCostBase + companyMarginAmount) * agentMarginTierPct) / 100 * 100) / 100;
-  }, [agentMarginOverride, agentMarginOverrideAmount, agentMarginText, totalCostBase, companyMarginAmount, agentMarginTierPct]);
+    // Curator rate × (buying + company margin) (build pack §11); passenger fees stay at cost
+    return Math.round(((effectiveOperatorFlightCost + companyMarginAmount) * agentMarginTierPct) / 100 * 100) / 100;
+  }, [agentMarginOverride, agentMarginOverrideAmount, agentMarginText, effectiveOperatorFlightCost, companyMarginAmount, agentMarginTierPct]);
 
   // Effective percentages for display
   const effectiveCompanyMarginPct = useMemo(() => {
@@ -1983,7 +2061,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
   const currencySymbol = currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF";
   const money = (n: number) =>
-    `${currencySymbol} ${(Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    `${currencySymbol} ${(Number(n) || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // ===== Step 04a · operator search and new operator =====
   const draftOperator: OperatorRecord | null = useMemo(() => {
@@ -2015,6 +2093,96 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
     () => (draftOperator ? [draftOperator, ...operators] : operators),
     [draftOperator, operators]
   );
+
+  // ===== Options A–D: priced like the main quote, each with its own tier, taxes and client total =====
+  const optionOperatorChoices = useMemo(
+    () => operators.map((o) => ({ id: o.id, name: o.tradingName || o.legalName || "" })).filter((o) => o.name),
+    [operators]
+  );
+  const opNameOf = (id?: string) => {
+    const op = allOperators.find((o) => o.id === id);
+    return op?.tradingName || op?.legalName || "";
+  };
+  const curatorRatePct = agentMarginOverride || agentMarginText.trim() ? effectiveAgentMarginPct : agentMarginTierPct;
+  const optionExtras = r2(servicesTotal + (passengerFeesItemised ? passengerFeesLineAtCost : 0));
+  const optionA: QuoteOption = useMemo(() => {
+    const l0: any = displayLegs[0] || {};
+    const ac: any = l0.aircraft || selectedAircraft || {};
+    const photo = String(customExteriorPhoto || ac.imageExterior || "");
+    return {
+      letter: "A",
+      sameAircraft: allLegsSameAircraft,
+      operatorId: l0.operatorId || selectedOperatorId || "",
+      operatorName: opNameOf(l0.operatorId || selectedOperatorId),
+      aircraftName: ac.name || "",
+      category: ac.categoryLabel || String(ac.category || ""),
+      year: Number(l0.yearOfMake) || null,
+      seats: Number(l0.seats || ac.passengers) || null,
+      lavatory: l0.lavatoryOnBoard !== false,
+      registration: "",
+      image: photo.startsWith("data:") ? "" : photo,
+      buyingTotal: r2(effectiveOperatorFlightCost),
+      legs: displayLegs.map((l: any, i) => ({
+        legNo: i + 1,
+        operatorId: l.operatorId || "",
+        operatorName: opNameOf(l.operatorId),
+        aircraftName: l.aircraft?.name || "",
+        category: l.aircraft?.categoryLabel || String(l.aircraft?.category || ""),
+        year: Number(l.yearOfMake) || null,
+        seats: Number(l.seats || l.aircraft?.passengers) || null,
+        buying: r2(l.buyingPrice || 0)
+      })),
+      companyMarginOverride: r2(companyMarginAmount),
+      curatorMarkupOverride: r2(agentMarginAmount),
+      buying: r2(effectiveOperatorFlightCost),
+      companyMargin: r2(companyMarginAmount),
+      companyMarginPct: effectiveOperatorFlightCost > 0 ? Math.round((companyMarginAmount / effectiveOperatorFlightCost) * 1000) / 10 : 0,
+      curatorMarkup: r2(agentMarginAmount),
+      curatorMarkupPct: effectiveAgentMarginPct,
+      charterPrice: r2(effectiveOperatorFlightCost + companyMarginAmount + agentMarginAmount),
+      legCharter: legPricingBreakdown.map((l) => l.charterPrice),
+      extras: optionExtras,
+      taxes: r2(taxTotal),
+      clientTotal: grandTotal,
+      currency
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayLegs, selectedAircraft, customExteriorPhoto, allLegsSameAircraft, selectedOperatorId, allOperators, effectiveOperatorFlightCost, companyMarginAmount, agentMarginAmount, effectiveAgentMarginPct, legPricingBreakdown, optionExtras, taxTotal, grandTotal, currency]);
+  const pricedExtraOptions = useMemo(
+    () =>
+      extraOptions.map((o) => {
+        const p = priceOption(o, {
+          tiers: settings?.marginTiers as any,
+          curatorRatePct,
+          legCount: displayLegs.length,
+          legWeights: legPricingBreakdown.map((l) => l.charterPrice),
+          fallbackTierPct: companyMarginTierPct
+        });
+        // Taxes on this option's own charter price (same codes and rules as the main quote)
+        const lines = taxableLines.map((l) => (l.kind === "charter" ? { ...l, amount: p.legCharter[(Number(l.legNumber) || 1) - 1] ?? 0 } : l));
+        const tl = computeTaxes(lines, taxRules, taxOverrides);
+        const ts = summarizeTaxes(tl, taxRules, lines);
+        const taxes = r2(ts.total);
+        return { ...o, ...p, extras: optionExtras, taxes, clientTotal: r2(p.charterPrice + optionExtras + taxes), currency, taxLines: tl, taxSummary: ts } as QuoteOption & { taxLines: any; taxSummary: any };
+      }),
+    [extraOptions, settings?.marginTiers, curatorRatePct, displayLegs.length, legPricingBreakdown, companyMarginTierPct, taxableLines, taxRules, taxOverrides, optionExtras, currency]
+  );
+  const optionsActive = optionsOn && extraOptions.length > 0;
+  const optionProblemsList = optionsActive ? extraOptions.flatMap(optionProblems) : [];
+  const optionRows: PricedOptionRow[] = [optionA, ...pricedExtraOptions].map((o) => ({
+    letter: o.letter,
+    aircraft: o.sameAircraft ? o.aircraftName : (o.legs || []).map((l) => l.aircraftName).filter(Boolean).join(" / "),
+    buying: Number(o.buying) || 0,
+    companyMargin: Number(o.companyMargin) || 0,
+    companyMarginPct: Number(o.companyMarginPct) || 0,
+    curatorMarkup: Number(o.curatorMarkup) || 0,
+    curatorMarkupPct: Number(o.curatorMarkupPct) || 0,
+    charterPrice: Number(o.charterPrice) || 0,
+    extras: Number(o.extras) || 0,
+    taxes: Number(o.taxes) || 0,
+    clientTotal: Number(o.clientTotal) || 0,
+    problems: o.letter === "A" ? [] : optionProblems(o)
+  }));
 
   // Same aircraft on all legs (or a one-leg trip) means the search always fills every leg
   const effectiveOpTarget: number | "all" =
@@ -3003,6 +3171,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
     (newBooking as any).docOptions = { ...docOptionsValue };
     (newBooking as any).sendTo = { client: sendToClient, curator: sendToCurator, whatsapp: sendWhatsApp };
     (newBooking as any).isDraft = mode === "draft" && !isBookingRevision;
+    // Options quote: every option with its amounts frozen (build pack §3 QuoteOption)
+    if (optionsActive && !isBookingRevision) {
+      const { taxLines: _tlA, taxSummary: _tsA, ...a } = optionA as any;
+      (newBooking as any).quoteKind = "options";
+      (newBooking as any).options = [{ ...a, taxLines: taxLinesComputed, taxSummary: taxSummaryComputed }, ...pricedExtraOptions];
+      (newBooking as any).recommendedOption = [optionA, ...extraOptions].some((o) => o.letter === recommendedOption) ? recommendedOption : "A";
+    } else {
+      (newBooking as any).quoteKind = "single";
+      (newBooking as any).options = [];
+      (newBooking as any).recommendedOption = "";
+    }
     // Every builder input, so the next revision opens exactly as this version was made.
     // Uploaded photos are already stored on the version; they are only marked here.
     const slimPhoto = (v: any) => (typeof v === "string" && v.startsWith("data:") ? "__saved__" : v);
@@ -3079,6 +3258,20 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
     if (mode === "send" && taxPending.length > 0) {
       goToStage(6);
       toast("A tax row this quote needs is still to confirm by the adviser. Save a draft, or change the line's tax code.", "error");
+      return;
+    }
+    if (mode === "send" && revisionEffect?.recheck && !operatorRechecked) {
+      toast("Confirm that the operator has rechecked this change before saving.", "error");
+      return;
+    }
+    if (mode === "send" && optionsOn && extraOptions.length === 0) {
+      goToStage(3);
+      toast("Add at least one more option (B), or switch options off.", "error");
+      return;
+    }
+    if (mode === "send" && optionProblemsList.length > 0) {
+      goToStage(3);
+      toast(`${optionProblemsList[0]}${optionProblemsList.length > 1 ? ` (and ${optionProblemsList.length - 1} more)` : ""}.`, "error");
       return;
     }
     if (mode === "send" && !documentsAddUp) {
@@ -3172,7 +3365,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
             linkedRequest.requestNumber || linkedRequest.id,
             `${sourceTrip ? (isBookingRevision ? "Revised booking" : "Revised quote") : "Quote"} ${label} is ready for ${activeAccount?.name || leadPaxName}: ${displayLegs
               .map((l) => `${l.origin?.icao} → ${l.destination?.icao}`)
-              .join(", ")} · total ${money(grandTotal)}.`
+              .join(", ")} · ${
+              optionsActive
+                ? `options ${optionRows.map((o) => o.letter).join(", ")} from ${money(Math.min(...optionRows.map((o) => o.clientTotal)))}. Choose one on the quote page`
+                : `total ${money(grandTotal)}`
+            }.`
           );
           sent.push(linkedRequest.agentName || curatorName || "the Curator");
         } catch {
@@ -3367,7 +3564,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
         <>
           <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <tr className="text-[12px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
                 <th className="text-left py-2 pr-3">Line</th>
                 <th className="text-right py-2 pr-3">Amount</th>
                 <th className="text-left py-2 pr-3">Rule found</th>
@@ -3490,7 +3687,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
   const renderRightPanel = () => (
     <aside className="xl:sticky xl:top-6 space-y-4">
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">{isBookingRevision ? "Booking revision" : "Quote"}</div>
+        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">{isBookingRevision ? "Booking revision" : "Quote"}</div>
         <div className="text-[17px]">
           <IdMark id={isBookingRevision ? versionLabel : formattedQuoteId} />
         </div>
@@ -3498,7 +3695,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs text-[13px] space-y-1.5">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">Running total</div>
+        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">Running total</div>
         <div className="flex justify-between gap-3">
           <span className="text-slate-500">Charter price</span>
           <span className="font-mono">{money(charterSum)}</span>
@@ -3540,7 +3737,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs text-[13px]">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">Warnings</div>
+        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">Warnings</div>
         {quoteWarnings.length === 0 ? (
           <div className="text-emerald-700">✓ Nothing to fix</div>
         ) : (
@@ -3557,7 +3754,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
       </div>
 
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-[13px] space-y-1">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">Always visible</div>
+        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">Always visible</div>
         <div className="font-semibold text-slate-900">{activeAccount?.name || "No client yet"}</div>
         {leadPaxName && leadPaxName !== activeAccount?.name && <div className="text-slate-600">Owner: {leadPaxName}</div>}
         {routeWord && (
@@ -3900,7 +4097,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
           <span>
             Pick one exterior and one cabin for the quote PDF (up to 4 in total). Photos are saved with this quote version, so revising later never changes a quote that was already sent.
           </span>
-          <span className="text-[11px] font-mono font-bold bg-blue-100/80 px-2 py-0.5 rounded text-blue-900 ml-2 whitespace-nowrap">
+          <span className="text-[12px] font-mono font-bold bg-blue-100/80 px-2 py-0.5 rounded text-blue-900 ml-2 whitespace-nowrap">
             {uploadedPhotos.length > 0 ? `${uploadedPhotos.length} custom uploaded` : "Clipboard & file upload ready"}
           </span>
         </div>
@@ -3944,19 +4141,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                             className="w-full h-full object-cover"
                           />
                           {(isExt || isCab) && (
-                            <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white shadow">
+                            <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[12px] font-bold bg-emerald-600 text-white shadow">
                               {isExt ? "Exterior on PDF" : "Cabin on PDF"}
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] font-semibold text-gray-800 truncate mb-1.5" title={photo.name}>
+                        <div className="text-[12px] font-semibold text-gray-800 truncate mb-1.5" title={photo.name}>
                           {photo.name}
                         </div>
-                        <div className="flex items-center justify-between text-[11px] gap-1 pt-1 border-t border-gray-100">
+                        <div className="flex items-center justify-between text-[12px] gap-1 pt-1 border-t border-gray-100">
                           <button
                             type="button"
                             onClick={() => setCustomExteriorPhoto(isExt ? "" : photo.url)}
-                            className={`font-semibold px-1.5 py-0.5 rounded text-[10px] transition-colors ${
+                            className={`font-semibold px-1.5 py-0.5 rounded text-[12px] transition-colors ${
                               isExt
                                 ? "bg-emerald-600 text-white"
                                 : "text-blue-600 hover:bg-blue-50"
@@ -3967,7 +4164,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           <button
                             type="button"
                             onClick={() => setCustomCabinPhoto(isCab ? "" : photo.url)}
-                            className={`font-semibold px-1.5 py-0.5 rounded text-[10px] transition-colors ${
+                            className={`font-semibold px-1.5 py-0.5 rounded text-[12px] transition-colors ${
                               isCab
                                 ? "bg-blue-600 text-white"
                                 : "text-blue-600 hover:bg-blue-50"
@@ -4019,7 +4216,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 >
                   <div className="flex items-center justify-between">
                     {customExteriorPhoto === (selectedAircraft.imageExterior || "Exterior · actual aircraft") && (
-                      <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-white text-emerald-700 shadow-sm">
+                      <span className="inline-block px-2 py-0.5 rounded text-[12px] font-bold bg-white text-emerald-700 shadow-sm">
                         On quote
                       </span>
                     )}
@@ -4037,8 +4234,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       Exterior · actual aircraft
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500 text-[10px]">Operator</span>
+                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
+                    <span className="text-gray-500 text-[12px]">Operator</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -4062,7 +4259,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 >
                   <div className="flex items-center justify-between">
                     {customCabinPhoto === (selectedAircraft.imageInterior || "Cabin · actual aircraft") && (
-                      <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-white text-emerald-700 shadow-sm">
+                      <span className="inline-block px-2 py-0.5 rounded text-[12px] font-bold bg-white text-emerald-700 shadow-sm">
                         On quote
                       </span>
                     )}
@@ -4080,8 +4277,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       Cabin · actual aircraft
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500 text-[10px]">Operator</span>
+                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
+                    <span className="text-gray-500 text-[12px]">Operator</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -4105,7 +4302,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 >
                   <div className="flex items-center justify-between">
                     {customCabinPhoto === (selectedAircraft.images?.[1] || "Cabin · rear") && (
-                      <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-white text-emerald-700 shadow-sm">
+                      <span className="inline-block px-2 py-0.5 rounded text-[12px] font-bold bg-white text-emerald-700 shadow-sm">
                         On quote
                       </span>
                     )}
@@ -4113,8 +4310,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="text-center text-xs text-gray-700 font-medium my-auto">
                     Cabin · rear
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500 text-[10px]">Operator</span>
+                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
+                    <span className="text-gray-500 text-[12px]">Operator</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -4143,7 +4340,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="text-xs text-gray-700 font-medium leading-tight group-hover:text-blue-700">
                     Paste (Ctrl/Cmd+V) or drop photos here
                   </div>
-                  <div className="text-[10px] text-gray-400 mt-1">
+                  <div className="text-[12px] text-gray-400 mt-1">
                     or click to browse from device
                   </div>
                 </div>
@@ -4176,7 +4373,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="text-center text-xs text-gray-700 font-medium my-auto">
                     Exterior · default
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-200">
+                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
                     <span className="text-gray-500">Generic</span>
                     <button
                       type="button"
@@ -4196,7 +4393,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="text-center text-xs text-gray-700 font-medium my-auto">
                     Cabin · default
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-200">
+                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
                     <span className="text-gray-500">Generic</span>
                     <button
                       type="button"
@@ -4216,7 +4413,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="text-center text-xs text-gray-700 font-medium my-auto">
                     Cabin · night
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-200">
+                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
                     <span className="text-gray-500">Generic</span>
                     <button
                       type="button"
@@ -4236,7 +4433,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="text-center text-xs text-gray-700 font-medium my-auto">
                     Galley
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-200">
+                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
                     <span className="text-gray-500">Generic</span>
                     <button
                       type="button"
@@ -4252,7 +4449,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 </div>
               </div>
 
-              <div className="pt-2 text-[11px] text-gray-400 leading-relaxed">
+              <div className="pt-2 text-[12px] text-gray-400 leading-relaxed">
                 Generic photos print with the caption &ldquo;Representative of the aircraft type&rdquo;. Operator photos print without it.
               </div>
             </div>
@@ -4273,13 +4470,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       alt="Exterior chosen"
                       className="w-full h-full object-cover"
                     />
-                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-black/70 text-white backdrop-blur-xs">
+                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded text-[12px] font-bold bg-black/70 text-white backdrop-blur-xs">
                       Exterior · on quote
                     </span>
                     <button
                       type="button"
                       onClick={() => setCustomExteriorPhoto("")}
-                      className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-black/90 text-white p-1 rounded-full text-[10px] leading-none"
+                      className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-black/90 text-white p-1 rounded-full text-[12px] leading-none"
                       title="Clear photo"
                     >
                       ✕
@@ -4288,7 +4485,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 ) : (
                   <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col items-center justify-center text-center h-28 border border-gray-200">
                     <span className="text-xs text-gray-700 font-medium">Exterior · operator</span>
-                    <span className="text-[10px] text-gray-400 mt-1">Default will be used</span>
+                    <span className="text-[12px] text-gray-400 mt-1">Default will be used</span>
                   </div>
                 )}
 
@@ -4300,13 +4497,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       alt="Cabin chosen"
                       className="w-full h-full object-cover"
                     />
-                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-black/70 text-white backdrop-blur-xs">
+                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded text-[12px] font-bold bg-black/70 text-white backdrop-blur-xs">
                       Cabin · on quote
                     </span>
                     <button
                       type="button"
                       onClick={() => setCustomCabinPhoto("")}
-                      className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-black/90 text-white p-1 rounded-full text-[10px] leading-none"
+                      className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-black/90 text-white p-1 rounded-full text-[12px] leading-none"
                       title="Clear photo"
                     >
                       ✕
@@ -4315,19 +4512,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 ) : (
                   <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col items-center justify-center text-center h-28 border border-gray-200">
                     <span className="text-xs text-gray-700 font-medium">Cabin · operator</span>
-                    <span className="text-[10px] text-gray-400 mt-1">Default will be used</span>
+                    <span className="text-[12px] text-gray-400 mt-1">Default will be used</span>
                   </div>
                 )}
               </div>
 
-              <div className="text-[11px] text-gray-400">
+              <div className="text-[12px] text-gray-400">
                 Order: exterior first, then cabin. Saved automatically with quote version.
               </div>
             </div>
 
             {/* Rules Text */}
             <div className="p-1 space-y-1.5 text-xs text-gray-600">
-              <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
+              <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider mb-2">
                 RULES
               </div>
               <div>No photo chosen: the type&apos;s generic defaults are used</div>
@@ -4423,6 +4620,32 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
         </div>
       )}
 
+      {/* Guided booking revision: what happens when you save (build pack §7 F9) */}
+      {revisionEffect && (
+        <div className="mb-5 bg-amber-50 border border-amber-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-4">
+          <div>
+            <div className="text-[13px] font-bold text-amber-900">
+              Changing: {revisionEffect.title} ·{" "}
+              <Link href={`/bookings/${encodeURIComponent(String(reviseTripId || ""))}/revise`} className="font-semibold underline">
+                choose another change
+              </Link>
+            </div>
+            <div className="text-[13px] text-amber-900 mt-1">What happens when you save:</div>
+            <ul className="m-0 mt-1 pl-5 text-[13px] text-amber-900 space-y-0.5">
+              {revisionEffect.lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+          {revisionEffect.recheck && (
+            <label className="flex items-start gap-2 text-[13px] text-amber-900 font-semibold max-w-[260px] cursor-pointer">
+              <input type="checkbox" checked={operatorRechecked} onChange={(e) => setOperatorRechecked(e.target.checked)} className="mt-0.5" />
+              The operator has rechecked and confirmed this change
+            </label>
+          )}
+        </div>
+      )}
+
       {/* Staged layout: steps on the left, the current stage, the running total on the right */}
       <div className="grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)_290px] gap-5 items-start">
         {renderStageList()}
@@ -4440,7 +4663,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
               {/* LEFT · Client account search (self-start: the grid cell must not stretch, or the list opens far below the field) */}
               <div className="relative self-start" ref={accountDropdownRef}>
-                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                   Client account
                 </label>
                 <input
@@ -4526,7 +4749,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               {/* RIGHT · Owner, assistant and document routing */}
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                     Authorised Owner (person on the account)
                   </label>
                   <div className="relative">
@@ -4577,7 +4800,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                 {isHandledByPa && (
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                    <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                       Assistant / representative
                     </label>
                     <div className="relative">
@@ -4624,7 +4847,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 )}
 
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                     Send quotes, contracts and invoices to
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
@@ -4650,7 +4873,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                     Signs the charter agreement
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
@@ -4683,17 +4906,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
             {/* Billing · Curator · From request */}
             <div className="mt-5 bg-slate-50 rounded-lg px-5 py-3.5 flex flex-wrap gap-x-10 gap-y-3">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Billing</div>
+                <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">Billing</div>
                 <div className="text-[15px] text-slate-900 mt-0.5">{billingLine}</div>
               </div>
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Curator</div>
+                <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">Curator</div>
                 <div className="text-[15px] text-slate-900 mt-0.5">
                   {curatorName ? curatorName.replace(/\s*\(.*\)\s*$/, "") : "No Curator · direct client"}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">From request</div>
+                <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">From request</div>
                 <div className="text-[15px] text-slate-900 mt-0.5">
                   {sourceRequest ? <IdMark id={sourceRequest.id} /> : "—"}
                 </div>
@@ -4708,9 +4931,6 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               <p className="m-0">Authorised Owner is always a person (Contact), never the company.</p>
               <p className="m-0">The assistant gets documents but signs only with written authority.</p>
               <p className="m-0">Choices are saved on the account as defaults for next time.</p>
-            </StepNote>
-            <StepNote title="Status">
-              <p className="m-0">MOD-05</p>
             </StepNote>
           </div>
         </div>
@@ -4737,7 +4957,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     key={t}
                     type="button"
                     onClick={() => setTripType(t)}
-                    className={`text-[11px] font-mono px-2.5 py-1 rounded transition-all ${
+                    className={`text-[12px] font-mono px-2.5 py-1 rounded transition-all ${
                       tripType === t
                         ? "bg-[var(--ink)] text-[var(--card)] font-bold shadow-sm"
                         : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -4758,7 +4978,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     <span className="font-mono text-xs font-bold text-blue-950">
                       MULTI-LEG ROUTING ({multiLegs.length} LEGS)
                     </span>
-                    <span className="text-[11px] text-blue-800 font-sans hidden sm:inline">
+                    <span className="text-[12px] text-blue-800 font-sans hidden sm:inline">
                       • Add waypoints & chain stations
                     </span>
                   </div>
@@ -4799,7 +5019,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               : `(Waypoint Leg ${idx + 1})`}
                           </span>
                           {idx > 0 && (
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-200 text-gray-700">
+                            <span className="text-[12px] font-mono px-2 py-0.5 rounded bg-gray-200 text-gray-700">
                               Chained from Leg {idx}
                             </span>
                           )}
@@ -4821,7 +5041,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">
+                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
                             Origin Station
                           </label>
                           <AirportSearchSelect
@@ -4839,7 +5059,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">
+                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
                             Destination Station
                           </label>
                           <AirportSearchSelect
@@ -4860,7 +5080,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">
+                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
                             Flight Date
                           </label>
                           <input
@@ -4876,7 +5096,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">
+                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
                             Departure Time (Local)
                           </label>
                           <input
@@ -4894,7 +5114,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         {/* Per-leg aircraft when Same aircraft on all legs is unchecked */}
                         {!sameAircraftOnAllLegs && (
                           <div className="sm:col-span-2 pt-2 border-t border-[var(--line)]">
-                            <label className="block text-[11px] font-mono font-bold text-gray-700 mb-1">
+                            <label className="block text-[12px] font-mono font-bold text-gray-700 mb-1">
                               Aircraft for Leg {idx + 1}
                             </label>
                             <AircraftSearchSelect
@@ -4939,7 +5159,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Leg</span>
                   </button>
-                  <span className="text-[11px] text-[var(--muted)] font-sans">
+                  <span className="text-[12px] text-[var(--muted)] font-sans">
                     Leg {multiLegs.length + 1} origin automatically connects to{" "}
                     {multiLegs[multiLegs.length - 1]?.destination?.icao || "previous arrival"}.
                   </span>
@@ -4957,7 +5177,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Origin Station</label>
+                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Origin Station</label>
                       <AirportSearchSelect
                         value={originAirport?.icao || "LSGG"}
                         onChange={(icao) => {
@@ -4969,7 +5189,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Destination Station</label>
+                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Destination Station</label>
                       <AirportSearchSelect
                         value={destAirport?.icao || "EGSS"}
                         onChange={(icao) => {
@@ -4981,7 +5201,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Flight Date</label>
+                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Flight Date</label>
                       <input
                         type="date"
                         value={flightDate}
@@ -4991,7 +5211,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Departure Time (Local)</label>
+                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Departure Time (Local)</label>
                       <input
                         type="time"
                         value={departureTime}
@@ -5009,26 +5229,26 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       <span className="font-display font-bold text-xs uppercase text-[var(--muted)]">
                         Leg 02 (Return Flight — Departure Locked to Leg 1 Destination)
                       </span>
-                      <span className="pill grey text-[10px]">LOCKED ORIGIN</span>
+                      <span className="pill grey text-[12px]">LOCKED ORIGIN</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Origin (Locked)</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Origin (Locked)</label>
                         <div className="p-2 bg-[var(--wf)] rounded border border-[var(--line)] text-xs font-mono font-bold text-[var(--ink)]">
                           {destAirport?.name} ({destAirport?.icao})
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Destination (Return)</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Destination (Return)</label>
                         <div className="p-2 bg-[var(--wf)] rounded border border-[var(--line)] text-xs font-mono font-bold text-[var(--ink)]">
                           {originAirport?.name} ({originAirport?.icao})
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Return Date</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Return Date</label>
                         <input
                           type="date"
                           value={returnFlightDate}
@@ -5038,7 +5258,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-1">Return Time (Local)</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Return Time (Local)</label>
                         <input
                           type="time"
                           value={returnDepartureTime}
@@ -5127,7 +5347,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     <span className="text-xs font-mono font-bold text-gray-800 uppercase tracking-wide">
                       PETS · {pets.length}
                     </span>
-                    <span className="text-[10px] font-mono text-gray-500">
+                    <span className="text-[12px] font-mono text-gray-500">
                       Operator crate rules and destination permits required
                     </span>
                   </div>
@@ -5135,7 +5355,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-gray-200 text-[10px] font-mono font-bold text-gray-500 uppercase">
+                        <tr className="border-b border-gray-200 text-[12px] font-mono font-bold text-gray-500 uppercase">
                           <th className="pb-1.5 pr-2 w-6">#</th>
                           <th className="pb-1.5 px-2">NAME</th>
                           <th className="pb-1.5 px-2">SPECIES</th>
@@ -5272,7 +5492,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       <Plus className="w-3.5 h-3.5" />
                       <span>+ Add pet</span>
                     </button>
-                    <p className="text-[11px] text-gray-500 font-sans italic">
+                    <p className="text-[12px] text-gray-500 font-sans italic">
                       Pets are sent to operator with sourcing request; entry rules checked in Passengers tab.
                     </p>
                   </div>
@@ -5337,7 +5557,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 <span className="text-xs font-bold text-gray-900 block">
                   Same aircraft and operator on all legs
                 </span>
-                <span className="text-[11px] text-gray-500 font-sans">
+                <span className="text-[12px] text-gray-500 font-sans">
                   {sameAircraftOnAllLegs
                     ? "On: leg 1 is copied to every leg."
                     : "Off: each leg has its own operator, aircraft and buying price. On: leg 1 is copied to every leg."}
@@ -5380,13 +5600,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div className="md:col-span-2">
                         <div className="flex items-center justify-between gap-2 mb-1">
-                          <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider">
+                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
                             OPERATOR · INTERNAL, NEVER ON DOCUMENTS
                           </label>
                           <button
                             type="button"
                             onClick={() => openOperatorSearch(sameAircraftOnAllLegs ? "all" : idx)}
-                            className="text-[11px] text-blue-600 font-semibold hover:underline"
+                            className="text-[12px] text-blue-600 font-semibold hover:underline"
                           >
                             Search or add operator
                           </button>
@@ -5416,11 +5636,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                             <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           </div>
                           {isQualified ? (
-                            <span className="inline-flex items-center px-2 py-1 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="inline-flex items-center px-2 py-1 rounded text-[12px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               Qualified
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-1 rounded text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                            <span className="inline-flex items-center px-2 py-1 rounded text-[12px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                               Documents pending
                             </span>
                           )}
@@ -5428,7 +5648,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           BUYING PRICE · ALL-INCLUSIVE (EUR)
                         </label>
                         <div className="relative">
@@ -5455,7 +5675,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     {/* Row 2: Aircraft Specs */}
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                       <div className="sm:col-span-2">
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           AIRCRAFT TYPE
                         </label>
                         <AircraftSearchSelect
@@ -5471,7 +5691,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           CATEGORY
                         </label>
                         <input
@@ -5482,18 +5702,18 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           YEAR OF MAKE
                         </label>
                         <input
                           type="text"
-                          value={legItem.yearOfMake || 2018}
+                          value={legItem.yearOfMake ?? ""}
                           onChange={(e) => updateLegField(idx, "yearOfMake", e.target.value)}
                           className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           REFURBISHMENT
                         </label>
                         <input
@@ -5508,7 +5728,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     {/* Row 3: Seats, Smoking, Lavatory */}
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
                       <div>
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           SEATS
                         </label>
                         <input
@@ -5521,7 +5741,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           SMOKING CABIN
                         </label>
                         <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
@@ -5543,7 +5763,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                           LAVATORY ON BOARD
                         </label>
                         <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
@@ -5566,7 +5786,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                       {legItem.lavatoryOnBoard !== false && (
                         <div>
-                          <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                             IF YES
                           </label>
                           <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
@@ -5592,7 +5812,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     {/* Row 4: Photos for this leg (Image 8 design) */}
                     <div className="pt-1">
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider">
+                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
                           PHOTOS FOR THIS LEG (ON THE QUOTE PDF)
                         </label>
                         <button
@@ -5613,7 +5833,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {legExterior ? (
                             <div className="w-full h-full relative">
                               <img src={legExterior} alt="Exterior" className="w-full h-16 object-cover rounded" />
-                              <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[9px] px-1 py-0.5 rounded font-mono">Exterior</span>
+                              <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[12px] px-1 py-0.5 rounded font-mono">Exterior</span>
                             </div>
                           ) : (
                             <>
@@ -5631,7 +5851,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {legCabin ? (
                             <div className="w-full h-full relative">
                               <img src={legCabin} alt="Cabin" className="w-full h-16 object-cover rounded" />
-                              <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[9px] px-1 py-0.5 rounded font-mono">Cabin</span>
+                              <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[12px] px-1 py-0.5 rounded font-mono">Cabin</span>
                             </div>
                           ) : (
                             <>
@@ -5660,7 +5880,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] text-gray-500 font-sans pt-1">
+                      <div className="flex items-center justify-between text-[12px] text-gray-500 font-sans pt-1">
                         <span>Kept in the operator&apos;s file for reuse</span>
                         <div className="flex items-center gap-3">
                           <button type="button" onClick={() => openPhotoPickerForLeg(idx)} className="text-blue-600 hover:underline">
@@ -5679,7 +5899,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         <div className="font-bold text-amber-900">
                           Operator not in database · saved as new with &ldquo;Documents pending&rdquo;
                         </div>
-                        <div className="text-amber-800 text-[11px] leading-relaxed">
+                        <div className="text-amber-800 text-[12px] leading-relaxed">
                           AOC, authority, base and ops contact are filled in on the new-operator panel (step 04a). The nine-point check shows on the quote, the trip and the Operators list until done.
                         </div>
                       </div>
@@ -5689,7 +5909,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               })}
             </div>
 
-            <div className="text-[11px] text-gray-500 italic pt-1">
+            <div className="text-[12px] text-gray-500 italic pt-1">
               Passenger fees for this leg are added on the Price step (6).
             </div>
           </div>
@@ -5745,7 +5965,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* AIR CARRIER / OPERATOR */}
                 <div className="min-w-0">
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                     Air carrier / operator
                   </label>
                   <input
@@ -5794,7 +6014,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                 {/* AIRCRAFT MODEL */}
                 <div className="min-w-0">
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                     Aircraft model
                   </label>
                   <input
@@ -5852,7 +6072,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                   <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.75fr)_minmax(0,1.1fr)] gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                         Operator name
                       </label>
                       <input
@@ -5869,7 +6089,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                         AOC number
                       </label>
                       <input
@@ -5881,7 +6101,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                         Issuing authority / country
                       </label>
                       <div className="relative">
@@ -5903,7 +6123,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   </div>
 
                   <div className="w-40">
-                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                    <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                       Base (ICAO)
                     </label>
                     <input
@@ -5918,7 +6138,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                   <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                         Ops contact email
                       </label>
                       <input
@@ -5930,7 +6150,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
+                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
                         24h phone
                       </label>
                       <input
@@ -5946,7 +6166,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   {newOpError && <p className="text-sm text-red-600 m-0">{newOpError}</p>}
 
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-2">
+                    <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-2">
                       Documents (9-point check)
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -5982,12 +6202,27 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 <p className="m-0">Saved with status &lsquo;Documents pending&rsquo;.</p>
                 <p className="m-0">Flag shows on the quote, the trip and the Operators list until all nine checks are done.</p>
               </StepNote>
-              <StepNote title="Status">
-                <p className="m-0">NF-08, MOD-05, MOD-08</p>
-              </StepNote>
             </div>
           </div>
         </div>
+
+        {/* ===== STEP 04 · OPTIONS A–D ===== */}
+        {!isBookingRevision && (
+          <div className={`mt-6 ${stageCls(3)}`}>
+            <OptionsEditor
+              enabled={optionsOn}
+              onToggle={toggleOptions}
+              options={extraOptions}
+              setOptions={setExtraOptions}
+              active={activeOptionLetter}
+              setActive={setActiveOptionLetter}
+              legLabels={displayLegs.map((l: any) => `${l.origin?.icao || ""} → ${l.destination?.icao || ""}`)}
+              operators={optionOperatorChoices}
+              optionA={{ aircraft: optionA.aircraftName, operator: optionA.operatorName, buying: optionA.buyingTotal }}
+              money={money}
+            />
+          </div>
+        )}
 
         {/* ===== STAGE 5 · SERVICES ===== */}
         <div className={`grid grid-cols-1 gap-6 ${stageCls(5)}`}>
@@ -6032,7 +6267,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               <div className="space-y-4 pt-1">
                 {/* Flight legs checkboxes */}
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
+                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
                     FLIGHT LEGS
                   </span>
                   <div className="flex flex-wrap items-center gap-4 text-xs">
@@ -6092,7 +6327,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                       {/* 1 · Transfer type */}
                       <div className="space-y-1.5">
-                        <span className="text-[11px] font-bold text-gray-700 block">
+                        <span className="text-[12px] font-bold text-gray-700 block">
                           1 · Transfer type
                         </span>
                         <div className="flex flex-wrap gap-2">
@@ -6117,16 +6352,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       {curHeli.transferType === "arrival" && (
                         <div className="space-y-3 bg-blue-50/40 p-3.5 rounded-lg border border-blue-100">
                           <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-gray-800">
+                            <span className="text-[12px] font-bold text-gray-800">
                               2 · Arrival helicopter details (Airport → Helicopter destination)
                             </span>
-                            <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded">
+                            <span className="text-[12px] font-mono font-bold text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded">
                               On arrival
                             </span>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 DEPARTURE AIRPORT (FLIGHT ARRIVAL)
                               </label>
                               <input
@@ -6138,7 +6373,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 TRANSFER DESTINATION
                               </label>
                               <input
@@ -6153,7 +6388,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 PASSENGERS
                               </label>
                               <input
@@ -6165,7 +6400,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 PREFERRED HELICOPTER TYPE
                               </label>
                               <select
@@ -6180,7 +6415,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               </select>
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 CLIENT PRICE
                               </label>
                               <div className="relative">
@@ -6201,16 +6436,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       {curHeli.transferType === "departure" && (
                         <div className="space-y-3 bg-amber-50/40 p-3.5 rounded-lg border border-amber-100">
                           <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-gray-800">
+                            <span className="text-[12px] font-bold text-gray-800">
                               2 · Departure helicopter details (Helicopter destination → Airport)
                             </span>
-                            <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                            <span className="text-[12px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
                               On departure
                             </span>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 HELICOPTER PICKUP LOCATION
                               </label>
                               <input
@@ -6222,7 +6457,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 DESTINATION AIRPORT (FLIGHT DEPARTURE)
                               </label>
                               <input
@@ -6237,7 +6472,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 PASSENGERS
                               </label>
                               <input
@@ -6249,7 +6484,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 PREFERRED HELICOPTER TYPE
                               </label>
                               <select
@@ -6264,7 +6499,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               </select>
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 CLIENT PRICE
                               </label>
                               <div className="relative">
@@ -6285,10 +6520,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       {curHeli.transferType === "both" && (
                         <div className="space-y-4">
                           <div className="flex items-center justify-between border-b border-gray-100 pb-1.5">
-                            <span className="text-[11px] font-bold text-gray-800">
+                            <span className="text-[12px] font-bold text-gray-800">
                               2 · Dual Helicopter Transfers (Both Departure & Arrival Legs)
                             </span>
-                            <span className="text-[10px] font-mono font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                            <span className="text-[12px] font-mono font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
                               Both transfers configured
                             </span>
                           </div>
@@ -6296,14 +6531,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {/* Segment A: Departure transfer */}
                           <div className="bg-amber-50/30 border border-amber-200/70 rounded-lg p-3 space-y-2.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
-                                <span className="w-4 h-4 rounded-full bg-amber-200 text-amber-800 text-[10px] font-mono flex items-center justify-center font-bold">A</span>
+                              <span className="text-[12px] font-bold text-amber-900 flex items-center gap-1.5">
+                                <span className="w-4 h-4 rounded-full bg-amber-200 text-amber-800 text-[12px] font-mono flex items-center justify-center font-bold">A</span>
                                 Departure Transfer: Helicopter Destination → Departure Airport
                               </span>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                               <div>
-                                <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                   PICKUP LOCATION
                                 </label>
                                 <input
@@ -6315,7 +6550,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                 />
                               </div>
                               <div>
-                                <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                   DESTINATION AIRPORT
                                 </label>
                                 <input
@@ -6327,7 +6562,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                 />
                               </div>
                               <div>
-                                <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                   DEPARTURE HELI PRICE
                                 </label>
                                 <div className="relative">
@@ -6354,14 +6589,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {/* Segment B: Arrival transfer */}
                           <div className="bg-blue-50/30 border border-blue-200/70 rounded-lg p-3 space-y-2.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
-                                <span className="w-4 h-4 rounded-full bg-blue-200 text-blue-800 text-[10px] font-mono flex items-center justify-center font-bold">B</span>
+                              <span className="text-[12px] font-bold text-blue-900 flex items-center gap-1.5">
+                                <span className="w-4 h-4 rounded-full bg-blue-200 text-blue-800 text-[12px] font-mono flex items-center justify-center font-bold">B</span>
                                 Arrival Transfer: Arrival Airport → Helicopter Destination
                               </span>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                               <div>
-                                <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                   DEPARTURE AIRPORT
                                 </label>
                                 <input
@@ -6373,7 +6608,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                 />
                               </div>
                               <div>
-                                <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                   TRANSFER DESTINATION
                                 </label>
                                 <input
@@ -6385,7 +6620,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                 />
                               </div>
                               <div>
-                                <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                   ARRIVAL HELI PRICE
                                 </label>
                                 <div className="relative">
@@ -6412,7 +6647,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {/* Shared Specs & Combined Total */}
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 PASSENGERS
                               </label>
                               <input
@@ -6424,7 +6659,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 PREFERRED HELICOPTER TYPE
                               </label>
                               <select
@@ -6439,7 +6674,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               </select>
                             </div>
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 CLIENT PRICE (TOTAL FOR BOTH)
                               </label>
                               <div className="relative">
@@ -6459,11 +6694,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                       {/* 3 · Additional requirements */}
                       <div className="space-y-2">
-                        <span className="text-[11px] font-bold text-gray-700 block">
+                        <span className="text-[12px] font-bold text-gray-700 block">
                           3 · Additional requirements
                         </span>
                         <div>
-                          <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                             LUGGAGE DETAILS
                           </label>
                           <input
@@ -6474,7 +6709,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                             SPECIAL REQUESTS / INSTRUCTIONS
                           </label>
                           <input
@@ -6491,7 +6726,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                 {/* Write-up on the quote preview card (Image 6 & Image 3) */}
                 <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
+                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
                     WRITE-UP ON THE QUOTE
                   </span>
                   <div className="text-xs font-mono text-gray-800">
@@ -6514,7 +6749,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         const arrDest = h.arrivalDestination || h.destination || "";
                         return (
                           <div key={legKey}>
-                            Leg {lIdx + 1} · helicopter on both · Departure: {depPick} → {depApt} & Arrival: {arrApt} → {arrDest} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString()}
+                            Leg {lIdx + 1} · helicopter on both · Departure: {depPick} → {depApt} & Arrival: {arrApt} → {arrDest} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         );
                       } else if (h.transferType === "departure") {
@@ -6522,7 +6757,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         const depApt = h.depArrLocation || `${origCode} Airport`;
                         return (
                           <div key={legKey}>
-                            Leg {lIdx + 1} · helicopter on departure · {depPick} → {depApt} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString()}
+                            Leg {lIdx + 1} · helicopter on departure · {depPick} → {depApt} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         );
                       } else {
@@ -6530,7 +6765,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         const arrDest = h.destination || "";
                         return (
                           <div key={legKey}>
-                            Leg {lIdx + 1} · helicopter on arrival · {arrApt} → {arrDest} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString()}
+                            Leg {lIdx + 1} · helicopter on arrival · {arrApt} → {arrDest} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         );
                       }
@@ -6581,7 +6816,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               <div className="space-y-4 pt-1">
                 {/* Flight legs checkboxes */}
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
+                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
                     FLIGHT LEGS
                   </span>
                   <div className="flex flex-wrap items-center gap-4 text-xs">
@@ -6662,7 +6897,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {/* 1 · On arrival */}
                           <div className="space-y-2 border-b border-gray-100 pb-3">
                             <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-gray-800">
+                              <span className="text-[12px] font-bold text-gray-800">
                                 1 · On arrival at {destCode}
                               </span>
                               <label className="inline-flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer select-none">
@@ -6678,7 +6913,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                             {curTransfer.arrivalRequired && (
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
-                                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                     DROP-OFF LOCATION
                                   </label>
                                   <input
@@ -6689,7 +6924,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                     VEHICLE
                                   </label>
                                   <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
@@ -6706,7 +6941,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                   </div>
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                     CLIENT PRICE
                                   </label>
                                   <div className="relative">
@@ -6727,7 +6962,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {/* 2 · On departure */}
                           <div className="space-y-2 border-b border-gray-100 pb-3">
                             <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-gray-800">
+                              <span className="text-[12px] font-bold text-gray-800">
                                 2 · On departure from {origCode}
                               </span>
                               <label className="inline-flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer select-none">
@@ -6743,7 +6978,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                             {curTransfer.departureRequired && (
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
-                                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                     PICK-UP LOCATION
                                   </label>
                                   <input
@@ -6754,7 +6989,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                     VEHICLE
                                   </label>
                                   <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
@@ -6771,7 +7006,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                                   </div>
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                     CLIENT PRICE
                                   </label>
                                   <div className="relative">
@@ -6792,7 +7027,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                           {/* 3 · Additional requirements */}
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 PASSENGERS
                               </label>
                               <input
@@ -6804,7 +7039,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                               />
                             </div>
                             <div className="sm:col-span-2">
-                              <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                                 SPECIAL REQUESTS / INSTRUCTIONS
                               </label>
                               <input
@@ -6823,7 +7058,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                 {/* Write-up on the quote preview card (Image 7) */}
                 <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
+                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
                     WRITE-UP ON THE QUOTE (GENERATED FROM THE FORM)
                   </span>
                   <div className="text-xs font-mono text-gray-800 space-y-0.5">
@@ -6847,12 +7082,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         <React.Fragment key={legKey}>
                           {g.arrivalRequired && (
                             <div>
-                              Leg {lIdx + 1} · on arrival · {destCode} → {g.arrivalDropoff} · {g.arrivalVehicle} · {g.passengers} pax · € {g.arrivalPrice.toLocaleString()}
+                              Leg {lIdx + 1} · on arrival · {destCode} → {g.arrivalDropoff} · {g.arrivalVehicle} · {g.passengers} pax · € {g.arrivalPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
                           )}
                           {g.departureRequired && (
                             <div>
-                              Leg {lIdx + 1} · on departure · {g.departurePickup} → {origCode} · {g.departureVehicle} · {g.passengers} pax · € {g.departurePrice.toLocaleString()}
+                              Leg {lIdx + 1} · on departure · {g.departurePickup} → {origCode} · {g.departureVehicle} · {g.passengers} pax · € {g.departurePrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
                           )}
                         </React.Fragment>
@@ -6891,7 +7126,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 </label>
                 {serviceOptions.catering && (
                   <div className="flex items-center gap-1 bg-white border border-blue-200 rounded px-1.5 py-0.5 ml-1 shadow-2xs">
-                    <span className="text-[11px] font-mono font-bold text-gray-500">€</span>
+                    <span className="text-[12px] font-mono font-bold text-gray-500">€</span>
                     <input
                       type="number"
                       min={0}
@@ -6918,7 +7153,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 </label>
                 {serviceOptions.deicing && (
                   <div className="flex items-center gap-1 bg-white border border-blue-200 rounded px-1.5 py-0.5 ml-1 shadow-2xs">
-                    <span className="text-[11px] font-mono font-bold text-gray-500">€</span>
+                    <span className="text-[12px] font-mono font-bold text-gray-500">€</span>
                     <input
                       type="number"
                       min={0}
@@ -6945,7 +7180,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 </label>
                 {serviceOptions.carbonOffset && (
                   <div className="flex items-center gap-1 bg-white border border-blue-200 rounded px-1.5 py-0.5 ml-1 shadow-2xs">
-                    <span className="text-[11px] font-mono font-bold text-gray-500">€</span>
+                    <span className="text-[12px] font-mono font-bold text-gray-500">€</span>
                     <input
                       type="number"
                       min={0}
@@ -6966,6 +7201,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
         {/* ===== STEP 06 · PRICE ===== */}
         <div id="qb-step-06" data-qb-step="06" className={`space-y-4 scroll-mt-6 ${stageCls(6)}`}>
           {renderLegStrip(`${paxCount} pax · ${tripType === "round_trip" ? "Round trip" : tripType === "multi_leg" ? "Multi-leg" : "One way"}`)}
+          {optionsActive && (
+            <OptionsPriceTable
+              rows={optionRows}
+              recommended={recommendedOption}
+              setRecommended={setRecommendedOption}
+              money={money}
+              hasCurator={Boolean(curatorName)}
+            />
+          )}
           <div className="grid grid-cols-1 gap-6">
             <div className="space-y-6 min-w-0">
           {/* SECTION 6: BUYING PRICES, PASSENGER FEES & MARGINS (Image 1 Screen Design) */}
@@ -6983,8 +7227,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
             <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-2.5 font-mono text-xs">
               {displayLegs.map((leg, lIdx) => {
                 const op = allOperators.find((o) => o.id === leg.operatorId);
-                const opName = op?.tradingName || op?.legalName || (lIdx === 0 ? "Alpine Executive" : "Sahel Jet Services");
-                const acName = leg.aircraft?.name || (lIdx === 0 ? "Challenger 350" : "Citation Latitude");
+                const opName = op?.tradingName || op?.legalName || "Operator not chosen";
+                const acName = leg.aircraft?.name || "Aircraft not chosen";
                 const price = leg.buyingPrice || Math.round(effectiveOperatorFlightCost / (displayLegs.length || 1));
                 return (
                   <div key={leg.id || lIdx} className="flex items-center justify-between py-1 border-b border-gray-100 last:border-b-0">
@@ -6993,7 +7237,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       {opName} · {acName}
                     </span>
                     <span className="font-bold text-gray-900 font-mono text-right">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 );
@@ -7004,7 +7248,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   Sum of legs · sets the margin tier
                 </span>
                 <span className="text-gray-900 font-mono text-right">
-                  {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {effectiveOperatorFlightCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {effectiveOperatorFlightCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             </div>
@@ -7034,7 +7278,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                     {/* APPLIES TO · follows the number of legs on the trip */}
                     <div className={displayLegs.length > 3 ? "sm:col-span-12" : "sm:col-span-4"}>
-                      <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                         APPLIES TO
                       </label>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -7072,7 +7316,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         )}
                       </div>
                       {displayLegs.length > 2 && (
-                        <p className="text-[10px] text-gray-500 font-sans mt-1 mb-0">
+                        <p className="text-[12px] text-gray-500 font-sans mt-1 mb-0">
                           Pick one or more legs. The fee is charged once on each leg picked.
                         </p>
                       )}
@@ -7080,7 +7324,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                     {/* DESCRIPTION */}
                     <div className={displayLegs.length > 3 ? "sm:col-span-12" : "sm:col-span-8"}>
-                      <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                         DESCRIPTION
                       </label>
                       <input
@@ -7096,7 +7340,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
                     {/* AMOUNT */}
                     <div>
-                      <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                         AMOUNT
                       </label>
                       <div className="relative">
@@ -7116,7 +7360,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                     {/* CHARGED */}
                     <div>
-                      <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                         CHARGED
                       </label>
                       <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50 w-full">
@@ -7139,7 +7383,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                     {/* PAX */}
                     <div>
-                      <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                         PAX
                       </label>
                       <input
@@ -7153,16 +7397,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                     {/* LINE AT COST */}
                     <div>
-                      <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                         LINE AT COST
                       </label>
                       <div className="bg-gray-50 border border-gray-200 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs text-right">
-                        {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </div>
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-gray-500 font-sans m-0 leading-relaxed pt-1">
+                  <p className="text-[12px] text-gray-500 font-sans m-0 leading-relaxed pt-1">
                     Added on top of the buying price; margins apply to them internally; documents show each fee at cost, and its margin sits in that leg&apos;s charter price.
                   </p>
                 </div>
@@ -7178,11 +7422,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* COMPANY MARGIN */}
                 <div className="space-y-2">
-                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider">
+                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
                     COMPANY MARGIN
                   </label>
                   <div className="text-xs font-semibold text-gray-800">
-                    {companyMarginTierPct} % · trip above € 35k (tier from Settings) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {Math.round(totalCostBase * companyMarginTierPct / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {marginTier.pct} %{marginTier.label ? ` · ${marginTier.label}` : ""} (tier from Settings) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(Math.round(effectiveOperatorFlightCost * marginTier.pct) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
 
                   {/* Override toggle & currency amount input */}
@@ -7214,7 +7458,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         />
                       </div>
                     )}
-                    <p className="text-[10px] text-gray-500 font-sans m-0">
+                    <p className="text-[12px] text-gray-500 font-sans m-0">
                       Type an amount instead of the tier. No reason needed.
                     </p>
                   </div>
@@ -7222,11 +7466,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
 
                 {/* CURATOR MARK-UP */}
                 <div className="space-y-2">
-                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider">
+                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
                     CURATOR MARK-UP
                   </label>
                   <div className="text-xs font-semibold text-gray-800">
-                    {agentMarginTierPct} % · {activeAccount?.agentName || "M. Vance"} (range 5–12 %) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {Math.round((totalCostBase + companyMarginAmount) * agentMarginTierPct / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {agentMarginTierPct} %{curatorName ? ` · ${curatorName}` : " · no Curator"} (range 5–12 %) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(Math.round((effectiveOperatorFlightCost + companyMarginAmount) * agentMarginTierPct) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
 
                   {/* Override toggle & currency amount input */}
@@ -7258,7 +7502,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                         />
                       </div>
                     )}
-                    <p className="text-[10px] text-gray-500 font-sans m-0 leading-relaxed">
+                    <p className="text-[12px] text-gray-500 font-sans m-0 leading-relaxed">
                       Both margins are spread over the legs at the same percentage, so each leg carries its share in proportion to its buying price.
                     </p>
                   </div>
@@ -7268,7 +7512,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               {/* Currency & Valid Until controls */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-gray-100">
                 <div>
-                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                     CURRENCY
                   </label>
                   <div className="relative">
@@ -7287,7 +7531,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
                     VALID UNTIL
                   </label>
                   <input
@@ -7315,7 +7559,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       VIP limousine · leg 1 on arrival {destAirport?.icao || "DNAA"} · SUV · {paxCount || 5} pax
                     </span>
                     <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasGroundTransport ? groundServicesTotal : limousinePrice).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasGroundTransport ? groundServicesTotal : limousinePrice).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -7328,7 +7572,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     </span>
                     <span className="font-sans font-semibold text-gray-600">
                       {cateringPrice > 0
-                        ? `${currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} ${cateringPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        ? `${currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} ${cateringPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                         : "Included"}
                     </span>
                   </div>
@@ -7341,7 +7585,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       Helicopter transfer · {hasHeliTransfer ? "configured per flight legs" : "VIP connector"}
                     </span>
                     <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasHeliTransfer ? heliServicesTotal : helicopterPrice).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasHeliTransfer ? heliServicesTotal : helicopterPrice).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -7351,7 +7595,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
                     <span className="text-gray-800">De-icing insurance (at reservation)</span>
                     <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {deicingPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {deicingPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -7361,7 +7605,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
                     <span className="text-gray-800">Carbon offset (neutral)</span>
                     <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {carbonOffsetPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {carbonOffsetPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -7371,7 +7615,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div key={c.id} className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
                     <span className="text-gray-800">{c.name} · {c.details}</span>
                     <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {c.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {c.price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 ))}
@@ -7393,7 +7637,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 <h4 className="text-sm font-bold font-display text-[var(--ink)] m-0">
                   Internal build
                 </h4>
-                <span className="font-mono text-[10px] text-gray-500 font-semibold px-1.5 py-0.5 rounded bg-gray-100">
+                <span className="font-mono text-[12px] text-gray-500 font-semibold px-1.5 py-0.5 rounded bg-gray-100">
                   admin only
                 </span>
               </div>
@@ -7405,7 +7649,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     <div key={`int-leg-${lIdx}`} className="flex justify-between">
                       <span className="text-[var(--muted)]">Leg {lIdx + 1} buying price</span>
                       <span className="font-medium text-[var(--ink)]">
-                        {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                   );
@@ -7414,7 +7658,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 <div className="flex justify-between">
                   <span className="text-[var(--muted)]">Passenger fees at cost</span>
                   <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
@@ -7423,7 +7667,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     {companyMarginOverride ? "Company margin (Override)" : `Company margin ${companyMarginTierPct} %`}
                   </span>
                   <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {companyMarginAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {companyMarginAmount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
@@ -7432,21 +7676,21 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                     {agentMarginOverride ? "Curator mark-up (Override)" : `Curator mark-up ${agentMarginTierPct} %`}
                   </span>
                   <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {agentMarginAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {agentMarginAmount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 <div className="flex justify-between">
                   <span className="text-[var(--muted)]">Services</span>
                   <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {servicesTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {servicesTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 <div className="pt-2 border-t border-[var(--line)] flex justify-between font-bold text-sm text-[var(--ink)]">
                   <span>Client total</span>
                   <span>
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {clientTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {clientTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
               </div>
@@ -7465,7 +7709,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div key={`doc-leg-${lb.legNumber}`} className="flex justify-between">
                     <span className="text-[var(--muted)]">Charter price · leg {lb.legNumber}</span>
                     <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {lb.charterPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {lb.charterPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 ))}
@@ -7476,7 +7720,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                       Passenger fees · {passengerFeeLegsLabel} · {passengerFeesCharged === "pax" ? `${passengerFeesPax} × ${currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF"} ${passengerFeesAmount.toFixed(2)}` : "flat"}{passengerFeeLegsSorted.length > 1 ? ` × ${passengerFeeLegsSorted.length} legs` : ""}
                     </span>
                     <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -7485,7 +7729,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="flex justify-between">
                     <span className="text-[var(--muted)]">VIP limousine · leg 1</span>
                     <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasGroundTransport ? groundServicesTotal : limousinePrice).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasGroundTransport ? groundServicesTotal : limousinePrice).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -7494,7 +7738,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                   <div className="flex justify-between">
                     <span className="text-[var(--muted)]">Helicopter transfer</span>
                     <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {heliServicesTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {heliServicesTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -7509,17 +7753,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
                 <div className="pt-2 border-t border-[var(--line)] flex justify-between font-bold text-sm text-[var(--ink)]">
                   <span>Total</span>
                   <span>
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {clientTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {clientTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* Lines Add Up Banner */}
                 <div className="pt-2">
-                  <div className={`p-2.5 rounded-lg border text-[11px] font-sans ${documentsAddUp ? "bg-emerald-50/70 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"}`}>
+                  <div className={`p-2.5 rounded-lg border text-[12px] font-sans ${documentsAddUp ? "bg-emerald-50/70 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"}`}>
                     <div className="font-semibold flex items-center gap-1.5">
-                      <span>✓ Lines add up to the total. Card +3.5 %: {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {cardAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span>✓ Lines add up to the total. Card +3.5 %: {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {cardAmount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                     </div>
-                    <div className="text-[10px] text-gray-500 mt-1 leading-normal">
+                    <div className="text-[12px] text-gray-500 mt-1 leading-normal">
                       Same lines on the quote and the agreement. If they do not add up, &quot;Complete&quot; is blocked.
                     </div>
                   </div>
@@ -7560,16 +7804,6 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode }: 
               </div>
             </div>
 
-            {/* Card 3: STATUS (Matching Image 1) */}
-            <div className="p-3.5 bg-gray-50/70 rounded-xl border border-[var(--line)] space-y-1 font-mono text-[10px] text-gray-500">
-              <span className="font-bold text-gray-600 uppercase tracking-wider block mb-1">
-                STATUS
-              </span>
-              <div>MOD-05 margin override</div>
-              <div>MOD-09 documents add up</div>
-              <div>NF-21 passenger fees</div>
-              <div>NF-22 price per leg</div>
-            </div>
           </div>
         </div>
           </div>

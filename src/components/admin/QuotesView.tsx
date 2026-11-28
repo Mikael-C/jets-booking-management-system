@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import Oid from "@/components/ui/Oid";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { Booking } from "@/types/aviation";
 import { extractFeToken, renderFormattedId } from "@/lib/idGenerator";
 import { formatCurrency } from "@/lib/pricingCalculator";
+import { serviceRows, servicesSummary } from "@/lib/documentData";
+
 import {
   Search,
   Plus,
@@ -15,6 +18,25 @@ import {
   FileText,
   RotateCw
 } from "lucide-react";
+
+/** "2 suitcases · 1 dog (Toby, in cabin)" from the version's own luggage and pet records */
+function luggagePetsOf(b: any): string {
+  const parts: string[] = [];
+  const legLug = (b.legs || []).map((l: any) => l?.luggage).find((x: any) => x && (x.pieceCount || x.standardSuitcases));
+  const lug = b.luggage || legLug;
+  const pieces = Number(lug?.pieceCount || lug?.standardSuitcases || b.luggageCount || 0);
+  if (pieces > 0) parts.push(`${pieces} piece${pieces === 1 ? "" : "s"} of luggage`);
+  if (lug?.specialLuggageDescription) parts.push(String(lug.specialLuggageDescription));
+  const pets: any[] = Array.isArray(b.pets) && b.pets.length ? b.pets : b.petDetails?.hasPets ? [b.petDetails] : [];
+  if (pets.length) {
+    parts.push(
+      pets
+        .map((p: any) => [p.name, p.species || p.petType || p.breed || "pet", p.cabin === false || p.inHold ? "in hold" : ""].filter(Boolean).join(" · "))
+        .join(", ")
+    );
+  }
+  return parts.join(" · ") || "No luggage or pets entered";
+}
 
 type QuoteFilter =
   | "open"
@@ -66,7 +88,7 @@ interface QuoteItemData {
 
 export default function QuotesView() {
   const router = useRouter();
-  const { bookings, openDocument, convertQuoteToBooked, refreshBookings, isBookingsLoading } = useAviation();
+  const { bookings, openDocument, refreshBookings, isBookingsLoading } = useAviation();
 
   useEffect(() => {
     refreshBookings();
@@ -113,14 +135,16 @@ export default function QuotesView() {
       const feToken = extractFeToken(latest.tripId || latest.tripNumber || latest.quoteReference || latest.id) || rootId.replace(/^TRI-/, "");
       const vNum = latest.quoteVersion || versions.length || 1;
       const vNumStr = `-${String(vNum).padStart(3, "0")}`;
-      const quoteCode = latest.quoteId || `QUO - ${feToken} ${vNumStr}`;
+      const quoteCode = latest.quoteId || `QUO-${feToken}${vNumStr}`;
 
       const clientPriceNum = latest.pricing?.totalFlightPrice || 0;
       const clientPrice = clientPriceNum > 0 ? formatCurrency(clientPriceNum, latest.pricing?.currency || "EUR") : "—";
 
-      const operatorCostNum = latest.pricing?.operatorCost || clientPriceNum * 0.84;
-      const companyMarginNum = latest.pricing?.companyMargin || clientPriceNum * 0.10;
-      const curatorMarkupNum = latest.pricing?.agentCommission || clientPriceNum * 0.08;
+      // Stored amounts only: nothing is estimated from the client price
+      const operatorCostNum = Number(latest.pricing?.operatorCost) || 0;
+      const companyMarginNum = Number(latest.pricing?.companyMargin) || 0;
+      const curatorMarkupNum = Number(latest.pricing?.agentCommission) || 0;
+      const marginPct = operatorCostNum > 0 ? Math.round((companyMarginNum / operatorCostNum) * 1000) / 10 : 0;
 
       const versionsList = sorted.slice().reverse().map((v) => {
         const verStr = `-${String(v.quoteVersion || 1).padStart(3, "0")}`;
@@ -151,16 +175,33 @@ export default function QuotesView() {
         tripTypeLabel,
         account: latest.client?.companyName || latest.client?.fullName || "—",
         authorisedPerson: latest.client?.fullName ? `${latest.client.fullName} (authorised)` : "—",
-        curator: latest.agentName || "M. Vance",
-        curatorMarginPct: 8,
-        aircraftCategory: latest.aircraft?.categoryLabel || latest.aircraft?.category || "Light",
-        aircraftModel: latest.aircraft?.name || (latest.aircraft as any)?.model || "—",
-        aircraftYear: "2021",
-        aircraftFeatures: `${latest.aircraft?.categoryLabel || "Light"} · lav enclosed`,
+        curator: latest.agentName || "Direct client",
+        // From this version's own amounts (no invented figures)
+        curatorMarginPct:
+          operatorCostNum + companyMarginNum > 0 ? Math.round((curatorMarkupNum / (operatorCostNum + companyMarginNum)) * 1000) / 10 : 0,
+        aircraftCategory: latest.aircraft?.categoryLabel || latest.aircraft?.category || "—",
+        // Options quote: the options in short (build pack §8 Quotes list)
+        aircraftModel: (() => {
+          const l: any = latest;
+          const opts: any[] = l.quoteKind === "options" && Array.isArray(l.options) ? l.options : [];
+          if (opts.length > 1) return `Options ${opts.map((o) => o.letter).join(", ")}${l.chosenOption ? ` · ${l.chosenOption} chosen` : ""}`;
+          return latest.aircraft?.name || (latest.aircraft as any)?.model || "—";
+        })(),
+        aircraftYear: String(
+          (latest.legs?.[0] as any)?.aircraftSpec?.yearOfMake || (latest.aircraft as any)?.yearOfManufacture || ""
+        ),
+        aircraftFeatures: latest.aircraft?.categoryLabel || "",
         pax: leg?.paxCount || leg?.passengers?.length || 1,
         clientPrice,
         clientPriceNum,
-        expiresIn: latest.quoteExpirationDate || "3 h",
+        expiresIn: (() => {
+          // The state after a choice says more than the validity (sent, option chosen · recheck, agreement sent)
+          const l: any = latest;
+          if (l.agreementSentAt) return "Agreement sent";
+          if (l.recheck?.status === "not_available") return "Not available";
+          if (l.clientConfirmedAt) return l.chosenOption ? `Option ${l.chosenOption} · recheck` : "Confirmed · recheck";
+          return latest.quoteExpirationDate || "—";
+        })(),
         status: (() => {
           // Curator confirmed, agreement sent or signed copy uploaded: waiting on the desk
           const l: any = latest;
@@ -171,12 +212,13 @@ export default function QuotesView() {
           if (qs === "expired" || qs === "declined") return qs;
           return "open";
         })() as QuoteItemData["status"],
-        operatorCost: clientPriceNum > 0 ? formatCurrency(operatorCostNum, latest.pricing?.currency || "EUR") : "Awaiting sourcing",
-        companyMargin: clientPriceNum > 0 ? formatCurrency(companyMarginNum, latest.pricing?.currency || "EUR") : "—",
-        companyMarginLabel: "Company margin 10 % · tier € 10k–35k",
-        curatorMarkup: clientPriceNum > 0 ? formatCurrency(curatorMarkupNum, latest.pricing?.currency || "EUR") : "—",
-        servicesText: (latest as any).cateringNotes || (latest as any).groundTransportNotes || latest.specialRequests || "None requested",
-        luggagePetsText: (latest as any).luggageNotes ? `${(latest as any).luggageNotes} · ${(latest as any).petNotes || "none"}` : "Standard luggage · none",
+        operatorCost: operatorCostNum > 0 ? formatCurrency(operatorCostNum, latest.pricing?.currency || "EUR") : "Awaiting sourcing",
+        companyMargin: companyMarginNum > 0 ? formatCurrency(companyMarginNum, latest.pricing?.currency || "EUR") : "—",
+        companyMarginLabel: marginPct > 0 ? `Company margin · ${marginPct} % of buying` : "Company margin",
+        curatorMarkup: curatorMarkupNum > 0 ? formatCurrency(curatorMarkupNum, latest.pricing?.currency || "EUR") : "—",
+        // Read from this version itself (the same rows the quote's services page prints)
+        servicesText: servicesSummary(serviceRows(latest)) || "None",
+        luggagePetsText: luggagePetsOf(latest),
         versions: versionsList,
         bookingRef: latest
       });
@@ -195,7 +237,12 @@ export default function QuotesView() {
   const counts = useMemo(() => {
     return {
       open: allQuotes.filter((q) => q.status === "open").length,
-      expiring_today: allQuotes.filter((q) => q.status === "expiring_today" || (q.expiresIn && (q.expiresIn.toLowerCase().includes("today") || q.expiresIn.toLowerCase().includes("h")))).length,
+      expiring_today: allQuotes.filter((q) => {
+        if (q.status === "expiring_today") return true;
+        if (q.status !== "open") return false;
+        const raw = String((q.bookingRef as any)?.quoteExpirationDate || "").toLowerCase();
+        return raw.includes("today") || /\b\d+\s*h\b/.test(raw);
+      }).length,
       curator_confirmed: allQuotes.filter((q) => q.status === "curator_confirmed" || q.bookingRef?.agentConfirmedPendingSuperAdmin).length,
       draft: allQuotes.filter((q) => q.status === "draft").length,
       expired: allQuotes.filter((q) => q.status === "expired").length,
@@ -410,7 +457,7 @@ export default function QuotesView() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-white">
+                <tr className="border-b border-slate-200/80 text-[12px] font-semibold text-slate-500 uppercase tracking-wider bg-white">
                   <th className="py-3 px-3.5">QUOTE</th>
                   <th className="py-3 px-3.5">FLIGHT</th>
                   <th className="py-3 px-3.5">ROUTE</th>
@@ -438,9 +485,9 @@ export default function QuotesView() {
                       {/* Quote Code */}
                       <td className="py-3 px-3.5 whitespace-nowrap">
                         <Link href={`/quotes/${encodeURIComponent(quote.id)}`} className="font-mono font-bold text-slate-900 block hover:text-blue-600 hover:underline">
-                          {quote.quoteCode}
+                          <Oid id={quote.quoteCode} />
                         </Link>
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-[12px] text-slate-400 font-mono">
                           {quote.versionsCount} {quote.versionsCount === 1 ? "version" : "versions"}
                         </span>
                       </td>
@@ -450,7 +497,7 @@ export default function QuotesView() {
                         <span className="font-medium text-slate-900 block">
                           {quote.flightDate}
                         </span>
-                        <span className="text-[11px] text-slate-500 font-mono">
+                        <span className="text-[12px] text-slate-500 font-mono">
                           {quote.flightTimeStr}
                         </span>
                       </td>
@@ -460,7 +507,7 @@ export default function QuotesView() {
                         <span className="font-bold text-slate-900 block whitespace-nowrap">
                           {quote.originIcao} → {quote.destIcao}
                         </span>
-                        <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                        <span className="text-[12px] text-slate-500 whitespace-nowrap">
                           {quote.tripTypeLabel}
                         </span>
                       </td>
@@ -470,7 +517,7 @@ export default function QuotesView() {
                         <span className="font-medium text-slate-900 block">
                           {quote.account}
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[12px] text-slate-500">
                           {quote.curator}
                         </span>
                       </td>
@@ -480,7 +527,7 @@ export default function QuotesView() {
                         <span className="text-slate-900 block">
                           {quote.aircraftCategory}
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[12px] text-slate-500">
                           {quote.aircraftModel}
                         </span>
                       </td>
@@ -526,7 +573,7 @@ export default function QuotesView() {
             <div>
               <div className="flex items-center justify-between">
                 <span className="font-mono text-xs text-slate-400 font-medium">
-                  {selectedQuote.quoteCode}
+                  <Oid id={selectedQuote.quoteCode} />
                 </span>
                 <Link
                   href={`/quotes/${encodeURIComponent(selectedQuote.id)}`}
@@ -548,31 +595,32 @@ export default function QuotesView() {
             {/* 4-Grid Specs */}
             <div className="grid grid-cols-2 gap-3 text-xs pt-1 border-t border-slate-100">
               <div>
-                <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                <div className="text-[12px] font-semibold text-slate-400 uppercase tracking-wider">
                   LEG 1
                 </div>
                 <div className="font-medium text-slate-900 mt-0.5">
                   {selectedQuote.flightDate} {selectedQuote.flightTimeStr}
                 </div>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[12px] text-slate-500">
                   {selectedQuote.originIcao} → {selectedQuote.destIcao} · {selectedQuote.pax} pax
                 </div>
               </div>
 
               <div>
-                <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                <div className="text-[12px] font-semibold text-slate-400 uppercase tracking-wider">
                   AIRCRAFT
                 </div>
                 <div className="font-medium text-slate-900 mt-0.5">
-                  {selectedQuote.aircraftModel} · {selectedQuote.aircraftYear || "2020"}
+                  {selectedQuote.aircraftModel}
+                  {selectedQuote.aircraftYear ? ` · ${selectedQuote.aircraftYear}` : ""}
                 </div>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[12px] text-slate-500">
                   {selectedQuote.aircraftFeatures || "Light · lav enclosed"}
                 </div>
               </div>
 
               <div>
-                <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                <div className="text-[12px] font-semibold text-slate-400 uppercase tracking-wider">
                   LUGGAGE / PETS
                 </div>
                 <div className="text-slate-700 mt-0.5">
@@ -581,7 +629,7 @@ export default function QuotesView() {
               </div>
 
               <div>
-                <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                <div className="text-[12px] font-semibold text-slate-400 uppercase tracking-wider">
                   SERVICES
                 </div>
                 <div className="text-slate-700 mt-0.5">
@@ -612,7 +660,7 @@ export default function QuotesView() {
 
             {/* Versions List */}
             <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
-              <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+              <div className="text-[12px] font-semibold text-slate-400 uppercase tracking-wider">
                 VERSIONS · LATEST FIRST
               </div>
               <div className="space-y-1.5">
@@ -620,7 +668,7 @@ export default function QuotesView() {
                   <div key={i} className="flex justify-between items-center">
                     <div>
                       <span className="font-mono font-bold text-slate-900 mr-2">{v.verNum}</span>
-                      <span className="text-slate-500 text-[11px]">{v.summary}</span>
+                      <span className="text-slate-500 text-[12px]">{v.summary}</span>
                     </div>
                     <span className="font-mono font-medium text-slate-900">{v.price}</span>
                   </div>
@@ -666,16 +714,10 @@ export default function QuotesView() {
 
               <button
                 type="button"
-                onClick={async () => {
-                  const bookingObj = selectedQuote.bookingRef || bookings.find((b) => b.id === selectedQuote.id);
-                  if (bookingObj) {
-                    await convertQuoteToBooked(bookingObj.id, bookingObj);
-                  }
-                  router.push(`/trips/${selectedQuote.rootId}/itinerary`);
-                }}
+                onClick={() => router.push(`/quotes/${encodeURIComponent(selectedQuote.id)}`)}
                 className="flex-1 bg-[#0f172a] hover:bg-slate-800 text-white py-1.5 px-3 rounded-lg text-xs font-semibold shadow-2xs transition-colors text-center"
               >
-                Book
+                Open quote
               </button>
             </div>
           </div>

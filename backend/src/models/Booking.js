@@ -335,6 +335,21 @@ const bookingSchema = new mongoose.Schema(
     taxSummary: { type: mongoose.Schema.Types.Mixed },
     taxLines: { type: mongoose.Schema.Types.Mixed },
     sentDocuments: { type: mongoose.Schema.Types.Mixed },
+    // Options quotes (build pack §3 QuoteOption, §6 F6): 2–4 options A–D, amounts frozen by the builder
+    quoteKind: { type: String },
+    options: { type: mongoose.Schema.Types.Mixed },
+    recommendedOption: { type: String },
+    chosenOption: { type: String },
+    chosenFromVersion: { type: Number },
+    // The desk's availability recheck after a choice (pending | available | not_available)
+    recheck: { type: mongoose.Schema.Types.Mixed },
+    builderState: { type: mongoose.Schema.Types.Mixed },
+    // Curator payout (build pack §7 F13): authorised by the MD, paid by Finance (other states are worked out)
+    payout: { type: mongoose.Schema.Types.Mixed },
+    // Client trip page (build pack §7 F12): link without login, authorised by the Curator (desk for direct clients)
+    clientLink: { type: mongoose.Schema.Types.Mixed },
+    // Same-day time changes: no new version, logged only (build pack §3 TimeChangeLog)
+    timeChangeLog: { type: mongoose.Schema.Types.Mixed },
     pdfUrls: {
       quotation: { type: String, default: '' },
       invoice: { type: String, default: '' },

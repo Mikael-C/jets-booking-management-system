@@ -1,5 +1,8 @@
 const express = require('express');
 const router = express.Router();
+const { scopeFilter } = require('../services/scopeService');
+const { notify, curatorUser } = require('../services/notificationService');
+const { notifyDesk } = require('../services/curatorThread');
 const mongoose = require('mongoose');
 const AgentRequest = require('../models/AgentRequest');
 const Booking = require('../models/Booking');
@@ -87,6 +90,11 @@ router.get('/', async (req, res) => {
     filter.agentEmail = req.user.email;
   } else if (agentEmail) {
     filter.agentEmail = agentEmail;
+  }
+  // Account managers see only their own Curators' work (build pack §2)
+  {
+    const sf = await scopeFilter(req.user);
+    if (sf) filter.$and = [...(filter.$and || []), sf];
   }
 
   if (status) filter.status = status;
@@ -234,8 +242,24 @@ router.post('/:id/messages', async (req, res) => {
     attachments: attachments || [],
   };
 
+  // A desk reply on the request page reads the Curator's messages (build pack §10)
+  if (req.userRole !== 'agent') {
+    request.messages.forEach((m) => {
+      if (m.senderRole === 'agent' && !m.readByDeskAt) m.readByDeskAt = new Date();
+    });
+  }
   request.messages.push(newMessage);
   await request.save();
+
+  // The other side's bell: one line per conversation until it is read
+  const ref = `REQ-${String(request.requestNumber || request.id || '').replace(/^REQ-?/i, '')}`;
+  if (req.userRole === 'agent') {
+    notifyDesk({ curatorEmail: request.agentEmail, event: 'curator_message', entityId: ref, title: `Message from ${req.user.name || req.user.email} · ${ref}`, message: String(message).slice(0, 200), link: '/inbox', dedupe: true, priority: 'medium' }).catch(() => {});
+  } else {
+    curatorUser(request.agentEmail)
+      .then((who) => who && notify(who, { event: 'desk_message', ref, title: `New message from the desk · ${ref}`, text: String(message).slice(0, 200), link: '/agent/messages', dedupe: true }))
+      .catch(() => {});
+  }
 
   res.status(201).json({ success: true, data: newMessage });
 });

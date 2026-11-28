@@ -27,7 +27,7 @@ interface ContractRow {
 
 type Filter = "awaiting" | "signed" | "expired" | null;
 
-const thCls = "text-left text-[11px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
+const thCls = "text-left text-[12px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
 
 const STATUS = {
   awaiting: { text: "Awaiting signature", cls: "bg-amber-50 text-amber-800" },
@@ -197,7 +197,7 @@ export default function ContractsListView() {
                     <td className="px-4 py-3.5 text-slate-900 whitespace-nowrap">{signedLabel(r.signedAt, r.signedVia)}</td>
                     <td className="px-4 py-3.5 text-slate-900">{r.termsVersion}</td>
                     <td className="px-4 py-3.5">
-                      <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.text}</span>
+                      <span className={`text-[12px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.text}</span>
                     </td>
                   </tr>
                 );
@@ -206,7 +206,7 @@ export default function ContractsListView() {
           </table>
         </div>
         <TablePager {...paged} label="contracts" scrollToId="contracts-table" />
-        <p className="text-[11px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
+        <p className="text-[12px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
           A signed contract is what turns a quote into a booking. Each contract stores the version of the terms it was issued with.
         </p>
       </div>

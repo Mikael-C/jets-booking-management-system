@@ -41,7 +41,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   void: { label: "Void", cls: "bg-slate-100 text-slate-500" }
 };
 
-const thCls = "text-left text-[11px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
+const thCls = "text-left text-[12px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
 
 export default function InvoicesView() {
   const { bookings, openDocument, role } = useAviation();
@@ -274,7 +274,7 @@ export default function InvoicesView() {
                     <td className="px-4 py-3.5 text-slate-900 text-right whitespace-nowrap">{money(r.amount, r.currency)}</td>
                     <td className="px-4 py-3.5 text-slate-900">{/^(INV|CN)-/i.test(r.appliesTo) ? <DocId id={r.appliesTo} /> : r.appliesTo}</td>
                     <td className="px-4 py-3.5">
-                      <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.label}</span>
+                      <span className={`text-[12px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.label}</span>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-3">
@@ -284,7 +284,7 @@ export default function InvoicesView() {
                             disabled={!payable || busy === r.id}
                             onClick={() => (r.paymentLink && payable ? copy(r.paymentLink).then((ok) => setNotice({ text: ok ? `Payment link copied · ${r.number}` : `Payment link · ${r.number}`, url: r.paymentLink })) : generateLink(r))}
                             title={payable ? "Create a link the client can pay with" : "Nothing left to pay on this invoice"}
-                            className="text-[11px] font-semibold text-[#1F5FAE] border border-[#C9DBF5] bg-[#F4F8FE] hover:bg-[#E6EEFA] px-2.5 py-1 rounded-md disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="text-[12px] font-semibold text-[#1F5FAE] border border-[#C9DBF5] bg-[#F4F8FE] hover:bg-[#E6EEFA] px-2.5 py-1 rounded-md disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             {busy === r.id ? "Creating…" : r.paymentLink && payable ? "Copy pay link" : "Generate payment link"}
                           </button>
@@ -300,7 +300,7 @@ export default function InvoicesView() {
             </tbody>
           </table>
         </div>
-        <p className="text-[11px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
+        <p className="text-[12px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
           Invoices and credit notes are created on the trip&apos;s Accounting tab, never here. This list is for finding and exporting them. The
           internal credit-note reason shows on hover for admins only.
         </p>

@@ -7,7 +7,8 @@
  *   POST /requests                    New request (spends 1 token per leg)
  *   POST /requests/:id/messages       Message the desk about a request
  *   GET  /messages                    Every conversation with the desk (one per request or trip)
- *   GET  /messages/:key  POST /messages/:key   One conversation (request, quote or trip key)
+ *   GET  /messages/:key  POST /messages/:key   One conversation (request, quote or trip key; GEN = General)
+ *   GET  /thread                      The one thread with the desk: every message, tagged with its record
  *   GET  /quotes/:id                  Quote view
  *   POST /quotes/:id/confirm          Client agrees · confirm
  *   POST /quotes/:id/change           Ask for a change (2 free per request before signature)
@@ -41,6 +42,11 @@ const { createAuditEntry } = require('../services/auditService');
 const airports = require('../utils/airportData');
 const P = require('../services/curatorPortalService');
 const { postToCurator, notifyDesk } = require('../services/curatorThread');
+const ThreadMessage = require('../models/ThreadMessage');
+const O = require('../services/optionsService');
+const { getSettings } = require('../services/settingsService');
+const CL = require('../services/clientLinkService');
+const { payoutOf, STATUS_LABEL: PAYOUT_LABEL } = require('../services/payoutService');
 
 const audit = (req, action, entityType, entityId, details) =>
   createAuditEntry({ user: req.user, action, entityType, entityId: String(entityId || ''), details, req }).catch(() => {});
@@ -146,9 +152,18 @@ const DEAL_LABEL = {
  * number (REQ-…) or the trip number (TRI-…).
  */
 const fromDesk = (m) => m && m.senderRole !== 'agent';
+// Desk replies show "Desk" to the Curator, never the staff member's name (build pack §12)
 const threadMessages = (list) =>
   (list || [])
-    .map((m) => ({ id: m.id || String(m._id || ''), from: m.sender, fromDesk: fromDesk(m), text: m.message, at: m.timestamp, read: fromDesk(m) ? Boolean(m.readByCuratorAt) : true }))
+    .map((m) => ({
+      id: m.id || String(m._id || ''),
+      from: fromDesk(m) ? 'Desk' : m.sender,
+      fromDesk: fromDesk(m),
+      system: m.senderRole === 'system',
+      text: m.message,
+      at: m.timestamp,
+      read: fromDesk(m) ? Boolean(m.readByCuratorAt) : true
+    }))
     .sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
 const unreadOf = (list) => (list || []).filter((m) => fromDesk(m) && !m.readByCuratorAt).length;
 const tripMain = (g) => g.booked || g.latest;
@@ -157,9 +172,11 @@ const threadVersion = (g) => g.versions.find((v) => Array.isArray(v.curatorMessa
 const requestKey = (r) => r.requestNumber || r.id;
 
 /** Every conversation this Curator has (or can start): one per request, one per trip without a request. */
-function threadIndex(requests, groups) {
+function threadIndex(requests, groups, general = []) {
   const threads = [];
   const linked = new Set();
+  // General: about nothing in particular (build pack §12)
+  threads.push({ key: 'GEN', kind: 'general', ref: { prefix: 'General', token: '', suffix: '' }, tripRef: null, client: '', route: '', href: '', raw: general, createdAt: null });
   requests.forEach((r) => {
     const gs = groups.filter((g) => P.requestForGroup(g, requests) === r);
     gs.forEach((g) => linked.add(g.token));
@@ -203,8 +220,12 @@ function threadIndex(requests, groups) {
 
 /** The saved document a thread key points to: the request, or the trip version holding its messages. */
 async function threadDoc(req, key) {
-  const { requests, groups } = await loadMine(req);
   const s = String(key || '').trim();
+  if (/^GEN$/i.test(s)) {
+    const docs = await ThreadMessage.find({ threadKey: myEmail(req) }).sort({ timestamp: 1 });
+    return { kind: 'general', docs, key: 'GEN', ref: { prefix: 'General', token: '', suffix: '' }, title: 'General' };
+  }
+  const { requests, groups } = await loadMine(req);
   let r = requests.find((x) => [x.id, x.requestNumber, String(x._id)].filter(Boolean).map(String).includes(s));
   let g = null;
   if (!r) {
@@ -222,7 +243,58 @@ async function threadDoc(req, key) {
     ? { kind: 'trip', doc, key: `TRI-${g.token}`, ref: docRef(g.booked ? 'TRI' : 'QUO', g.token, ''), title: [P.clientName(main), P.icaoRoute(main)].filter(Boolean).join(' · ') }
     : null;
 }
-const docMessages = (t) => (t.kind === 'request' ? t.doc.messages || [] : t.doc.curatorMessages || []);
+const docMessages = (t) => (t.kind === 'general' ? t.docs : t.kind === 'request' ? t.doc.messages || [] : t.doc.curatorMessages || []);
+const generalOf = (req) => ThreadMessage.find({ threadKey: myEmail(req) }).sort({ timestamp: 1 }).lean().catch(() => []);
+
+/** Marks the desk's messages in a conversation read for the Curator. */
+async function readThread(t) {
+  let changed = false;
+  docMessages(t).forEach((m) => {
+    if (fromDesk(m) && !m.readByCuratorAt) {
+      m.readByCuratorAt = new Date();
+      changed = true;
+    }
+  });
+  if (!changed) return;
+  if (t.kind === 'general') await Promise.all(t.docs.filter((d) => d.isModified()).map((d) => d.save().catch(() => {})));
+  else {
+    if (t.kind === 'trip') t.doc.markModified('curatorMessages');
+    await t.doc.save().catch(() => {});
+  }
+}
+
+/** Adds a Curator message to a conversation and tells the desk (bell: one line per conversation until read). */
+async function postFromCurator(req, t, text) {
+  const entry = {
+    id: crypto.randomUUID(),
+    sender: req.user.name || req.user.email,
+    senderRole: 'agent',
+    senderEmail: req.user.email,
+    message: text.slice(0, 4000),
+    timestamp: new Date()
+  };
+  if (t.kind === 'general') {
+    await ThreadMessage.create({ ...entry, threadKey: myEmail(req), refTag: 'General' });
+  } else if (t.kind === 'request') {
+    t.doc.messages.push(entry);
+    await t.doc.save();
+  } else {
+    t.doc.curatorMessages = [...(t.doc.curatorMessages || []), entry];
+    t.doc.markModified('curatorMessages');
+    await t.doc.save();
+  }
+  const ref = t.kind === 'general' ? 'General' : `${t.ref.prefix}-${t.ref.token}`;
+  notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'curator_message',
+    entityId: ref,
+    title: `Message from ${req.user.name || req.user.email} · ${ref}`,
+    message: text.slice(0, 200),
+    link: '/inbox',
+    dedupe: true,
+    priority: 'medium'
+  }).catch(() => {});
+}
 
 /* ─────────────────────────── top bar ─────────────────────────── */
 
@@ -232,7 +304,7 @@ router.get('/me', async (req, res) => {
   const config = await getConfig();
   const { requests, bookings, groups } = await loadMine(req);
   if (P.syncTokens(user, config, { requests, bookings })) await user.save();
-  const threads = threadIndex(requests, groups);
+  const threads = threadIndex(requests, groups, await generalOf(req));
   const unreadMessages = threads.reduce((n, t) => n + t.unread, 0);
   // New desk messages, split by where they belong: a booked trip (My trips) or a request / quote (My requests)
   const isTrip = (t) => /^\/agent\/trips\//.test(t.href || '');
@@ -240,7 +312,7 @@ router.get('/me', async (req, res) => {
   const unreadRequests = unreadMessages - unreadTrips;
   res.json({
     success: true,
-    data: { name: user.name, email: user.email, tokens: user.tokens || 0, tier: P.tierOf(user, config).tier, unreadMessages, unreadRequests, unreadTrips }
+    data: { name: user.name, email: user.email, tokens: user.tokens || 0, tier: P.tierOf(user, config).tier, unreadMessages, unreadRequests, unreadTrips, agreementSigned: Boolean(user.agreementSignedAt) }
   });
 });
 
@@ -248,7 +320,7 @@ router.get('/me', async (req, res) => {
 
 router.get('/messages', async (req, res) => {
   const { requests, groups } = await loadMine(req);
-  const threads = threadIndex(requests, groups).sort(
+  const threads = threadIndex(requests, groups, await generalOf(req)).sort(
     (a, b) => new Date(b.lastAt || 0) - new Date(a.lastAt || 0) || new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
   );
   res.json({ success: true, data: { threads, unread: threads.reduce((n, t) => n + t.unread, 0) } });
@@ -258,17 +330,7 @@ router.get('/messages/:key', async (req, res) => {
   const t = await threadDoc(req, req.params.key);
   if (!t) return res.status(404).json({ success: false, message: 'Conversation not found' });
   // Opening the conversation reads the desk's messages
-  let changed = false;
-  docMessages(t).forEach((m) => {
-    if (fromDesk(m) && !m.readByCuratorAt) {
-      m.readByCuratorAt = new Date();
-      changed = true;
-    }
-  });
-  if (changed) {
-    if (t.kind === 'trip') t.doc.markModified('curatorMessages');
-    await t.doc.save().catch(() => {});
-  }
+  await readThread(t);
   res.json({ success: true, data: { key: t.key, kind: t.kind, ref: t.ref, title: t.title, messages: threadMessages(docMessages(t)) } });
 });
 
@@ -277,22 +339,39 @@ router.post('/messages/:key', async (req, res) => {
   if (!text) return res.status(400).json({ success: false, message: 'Write a message first.' });
   const t = await threadDoc(req, req.params.key);
   if (!t) return res.status(404).json({ success: false, message: 'Conversation not found' });
-  const entry = {
-    id: crypto.randomUUID(),
-    sender: req.user.name || req.user.email,
-    senderRole: 'agent',
-    senderEmail: req.user.email,
-    message: text.slice(0, 4000),
-    timestamp: new Date()
-  };
-  if (t.kind === 'request') {
-    t.doc.messages.push(entry);
-  } else {
-    t.doc.curatorMessages = [...(t.doc.curatorMessages || []), entry];
-    t.doc.markModified('curatorMessages');
-  }
-  await t.doc.save();
+  await postFromCurator(req, t, text);
   res.status(201).json({ success: true, data: { key: t.key } });
+});
+
+/**
+ * The Curator's one thread with the desk (build pack §12): every message of every request, quote and trip,
+ * plus General, oldest first, each tagged with its record. Opening it reads the desk's messages.
+ */
+router.get('/thread', async (req, res) => {
+  const { requests, groups } = await loadMine(req);
+  const general = await generalOf(req);
+  const index = threadIndex(requests, groups, general);
+  const rawByKey = new Map();
+  requests.forEach((r) => rawByKey.set(requestKey(r), r.messages || []));
+  groups.forEach((g) => rawByKey.set(`TRI-${g.token}`, threadVersion(g).curatorMessages || []));
+  rawByKey.set('GEN', general);
+  const messages = [];
+  index.forEach((t) => {
+    const tag = t.kind === 'general' ? 'General' : `${t.ref.prefix}-${t.ref.token}`;
+    threadMessages(rawByKey.get(t.key)).forEach((m) => messages.push({ ...m, key: t.key, tag, href: t.href || '' }));
+  });
+  messages.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
+  const unread = messages.filter((m) => m.fromDesk && !m.read).length;
+  // Read on open: only the conversations that have unread desk messages
+  const unreadKeys = [...new Set(messages.filter((m) => m.fromDesk && !m.read).map((m) => m.key))];
+  for (const key of unreadKeys) {
+    const t = await threadDoc(req, key).catch(() => null);
+    if (t) await readThread(t).catch(() => {});
+  }
+  const topics = index
+    .map((t) => ({ key: t.key, tag: t.kind === 'general' ? 'General' : `${t.ref.prefix}-${t.ref.token}`, label: [t.client, t.route].filter(Boolean).join(' · '), href: t.href || '', lastAt: t.lastAt }))
+    .sort((a, b) => (a.key === 'GEN' ? -1 : b.key === 'GEN' ? 1 : new Date(b.lastAt || 0) - new Date(a.lastAt || 0)));
+  res.json({ success: true, data: { messages, unread, topics } });
 });
 
 /* ─────────────────────────── requests ─────────────────────────── */
@@ -566,15 +645,7 @@ router.post('/requests/:id/messages', async (req, res) => {
     $or: [{ id }, { requestNumber: id }, ...(/^[a-f0-9]{24}$/i.test(id) ? [{ _id: id }] : [])]
   });
   if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
-  request.messages.push({
-    id: crypto.randomUUID(),
-    sender: req.user.name || req.user.email,
-    senderRole: 'agent',
-    senderEmail: req.user.email,
-    message: text.slice(0, 4000),
-    timestamp: new Date()
-  });
-  await request.save();
+  await postFromCurator(req, { kind: 'request', doc: request, ref: docRef('REQ', P.tripToken(request), '') }, text);
   res.status(201).json({ success: true });
 });
 
@@ -607,13 +678,17 @@ router.post('/requests', async (req, res) => {
 
   const user = await User.findById(req.userId);
   if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+  // Practice account (build pack §7 F14): nothing is sent and no tokens are used until the agreement is signed
+  if (!user.agreementSignedAt) {
+    return res.status(409).json({ success: false, code: 'PRACTICE_ACCOUNT', message: 'Sign your Curator agreement first. Until then this is a practice account and nothing is sent.' });
+  }
   const config = await getConfig();
   const mine = await loadMine(req);
   P.syncTokens(user, config, mine);
 
   const token = await getNextFeSequence();
   const requestNumber = `REQ-${token}`;
-  const split = P.spendTokens(user, tokenCost, { movement: `Quote request · ${tokenCost} leg${tokenCost === 1 ? '' : 's'}`, tripRef: `QUO-${token}-001` });
+  const split = P.spendTokens(user, tokenCost, { movement: `Request · ${tokenCost} leg${tokenCost === 1 ? '' : 's'}`, tripRef: `REQ-${token}` });
   if (!split) {
     await user.save();
     return res.status(402).json({
@@ -754,15 +829,26 @@ router.post('/requests', async (req, res) => {
       meetAndAssist: Boolean(body.meetAssist),
       specialRequests: [body.catering ? 'Catering' : '', body.meetAssist ? 'Meet & assist at terminal' : '', String(body.notes || '')].filter(Boolean).join(' · '),
       agentMarginPct: Math.max(0, Math.min(30, Number(body.marginPct) || 0)),
+      // How many options the desk should offer (build pack §6 F1)
+      optionsWanted: Math.max(1, Math.min(4, Number(body.optionsWanted) || 1)),
       tokensUsed: tokenCost,
       tokenSpend: split
     });
     await user.save();
     await Client.updateOne({ _id: client._id }, { $addToSet: { curatorEmails: email } }).catch(() => {});
     audit(req, 'agent_request_created', 'agent_request', request._id, { requestNumber, legs: legs.length, tokens: tokenCost });
+    notifyDesk({
+      curatorEmail: email,
+      event: 'new_request',
+      entityId: `REQ-${token}`,
+      title: `New request REQ-${token} from ${req.user.name || req.user.email}`,
+      message: `${legs.map((l) => `${l.originIcao} → ${l.destIcao} ${l.flightDate}`).join(', ')} · ${pax} pax`,
+      link: `/requests/${encodeURIComponent(request.id || request.requestNumber || request._id)}`,
+      email: true
+    }).catch(() => {});
     res.status(201).json({ success: true, data: { id: request.requestNumber, requestNumber, tokens: user.tokens } });
   } catch (err) {
-    P.refundSplit(user, split, { movement: 'Request not saved · returned', tripRef: `QUO-${token}-001` });
+    P.refundSplit(user, split, { movement: 'Request not saved · returned', tripRef: `REQ-${token}` });
     await user.save().catch(() => {});
     res.status(400).json({ success: false, message: err && err.message ? err.message : 'The request could not be saved.' });
   }
@@ -841,15 +927,37 @@ router.get('/quotes/:id', async (req, res) => {
       pax: P.paxOf(q),
       expires: expiresText(exp),
       isExpired: Boolean(exp && exp.getTime() < Date.now()),
+      // Every leg with its own date, times and passengers (build pack §15 #10)
+      legs: P.liveLegs(q).map((l, i) => {
+        const code = (a) => (a && (a.icao || a.iata || a.code)) || (typeof a === 'string' ? a : '');
+        const d = l.flightDate ? new Date(`${String(l.flightDate).slice(0, 10)}T12:00:00Z`) : null;
+        return {
+          n: i + 1,
+          route: `${code(l.origin)} → ${code(l.destination)}`,
+          date: d && !isNaN(d.getTime()) ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '',
+          departs: l.departureTimeLocal || l.departureTime || '',
+          arrives: l.arrivalTimeLocal || l.arrivalTime || '',
+          pax: Math.max(Number(l.paxCount) || 0, Array.isArray(l.passengers) ? l.passengers.length : 0) || P.paxOf(q),
+          aircraft: (l.aircraftSpec && l.aircraftSpec.name) || l.aircraftType || ''
+        };
+      }),
       flight: {
         route: P.icaoRoute(q),
-        aircraft: [ac.model || ac.name || ac.type || '', ac.yearOfManufacture || ac.year || ac.manufactureYear || ''].filter(Boolean).join(' · '),
+        // One source for the year: what was entered on the quote (leg 1), else the aircraft record
+        aircraft: [
+          ac.model || ac.name || ac.type || '',
+          (P.liveLegs(q)[0] && P.liveLegs(q)[0].aircraftSpec && P.liveLegs(q)[0].aircraftSpec.yearOfMake) || ac.yearOfManufacture || ac.year || ac.manufactureYear || ''
+        ].filter(Boolean).join(' · '),
         luggage: suitcases ? `${suitcases} suitcase${suitcases === 1 ? '' : 's'}` : (r && r.luggageDetailsText) || '',
         departs: leg.departureTimeLocal ? `${leg.departureTimeLocal} LT` : '',
         arrives: leg.arrivalTimeLocal ? `${leg.arrivalTimeLocal} LT` : '',
         services: P.servicesText(q).join(', ')
       },
       price: { net: c.net, marginPct: c.pct, margin: c.amount, client: c.clientPrice, currency: pricing.currency || 'EUR' },
+      // Options quote (build pack §6 F6): cards A–D with the client price and the Curator's own mark-up only
+      kind: O.isOptionsQuote(q) ? 'options' : 'single',
+      options: O.isOptionsQuote(q) ? q.options.map((o) => O.curatorView(o, { recommended: q.recommendedOption === o.letter })) : [],
+      chosenOption: q.chosenOption || null,
       versions,
       state: {
         confirmedAt: q.clientConfirmedAt || null,
@@ -858,7 +966,10 @@ router.get('/quotes/:id', async (req, res) => {
         isLatest: String(q._id) === String(g.latest._id),
         latestHref: `/agent/quotes/${g.latest.id || g.latest._id}`,
         changesUsed: changes,
-        freeChangesLeft: Math.max(0, 2 - changes)
+        freeChangesLeft: Math.max(0, 2 - changes),
+        // After a choice the desk rechecks the aircraft before sending the agreement
+        recheck: (q.recheck && q.recheck.status) || (q.clientConfirmedAt && !q.agreementSentAt ? 'pending' : null),
+        agreementSent: Boolean(q.agreementSentAt)
       }
     }
   });
@@ -876,13 +987,56 @@ router.post('/quotes/:id/confirm', async (req, res) => {
   const doc = await Booking.findById(q._id);
   if (!doc) return res.status(404).json({ success: false, message: 'Quote not found' });
   if (doc.clientConfirmedAt) return res.json({ success: true, data: { confirmedAt: doc.clientConfirmedAt } });
+
+  // Options quote: the chosen option becomes the next version (QUO-ROOT-002); the others close as "not chosen"
+  if (O.isOptionsQuote(doc)) {
+    const letter = String((req.body && req.body.option) || '').toUpperCase();
+    const opt = O.optionOf(doc, letter);
+    if (!opt || opt.closed) return res.status(400).json({ success: false, message: 'Choose one of the options on this quote.' });
+    const patch = O.chosenVersionPatch(doc, letter, { by: req.user.name || req.user.email });
+    const { createNextVersion } = require('./quotes');
+    const out = await createNextVersion(doc, patch, {
+      user: req.user,
+      action: 'QUOTE_OPTION_CHOSEN',
+      details: `Option ${letter} chosen on QUO-${g.token}-${P.versionOf(q)} by ${req.user.name || req.user.email}`
+    });
+    if (out.error) return res.status(out.status).json({ success: false, message: out.error });
+    // The other options of the earlier version are closed
+    await Booking.updateOne(
+      { _id: doc._id },
+      { $set: { options: doc.options.map((o) => ({ ...(o.toObject ? o.toObject() : o), closed: o.letter !== letter, chosen: o.letter === letter })), chosenOption: letter } }
+    ).catch(() => {});
+    const nb = out.booking;
+    const ref = `QUO-${g.token}-${String(nb.quoteVersion || 2).padStart(3, '0')}`;
+    await postToCurator(nb, { text: `Option ${letter} chosen (${opt.aircraftName || 'aircraft'}). The desk is rechecking availability; ${ref} holds this option only.`, user: req.user, fromCurator: true });
+    await notifyDesk({
+      curatorEmail: myEmail(req),
+      event: 'option_chosen',
+      title: `Recheck availability · ${ref} · option ${letter}`,
+      message: `${req.user.name || req.user.email} chose option ${letter} (${opt.aircraftName || ''}). Recheck the aircraft, then send the agreement.`,
+      entityId: ref,
+      link: `/quotes/${encodeURIComponent(nb.id || nb._id)}`,
+      email: true
+    });
+    audit(req, 'curator_option_chosen', 'Quote', ref, { option: letter });
+    return res.json({ success: true, data: { confirmedAt: nb.clientConfirmedAt, option: letter, ref, id: nb.id || String(nb._id) } });
+  }
+
   doc.clientConfirmedAt = new Date();
   doc.clientConfirmedBy = req.user.name || req.user.email;
   doc.quoteStatus = 'client_confirmed';
   await doc.save();
   const ref = `QUO-${g.token}-${P.versionOf(q)}`;
   await postToCurator(doc, { text: `Quote ${ref} confirmed: the client agrees. Please recheck the aircraft and send the charter agreement.`, user: req.user, fromCurator: true });
-  await notifyDesk({ title: 'Quote confirmed by the Curator', message: `${req.user.name || req.user.email} confirmed ${ref}. Send the charter agreement.`, entityId: ref, link: `/quotes/${encodeURIComponent(q.id || q._id)}` });
+  await notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'option_chosen',
+    title: `Recheck availability · ${ref}`,
+    message: `${req.user.name || req.user.email} confirmed ${ref}. Recheck the aircraft, then send the charter agreement.`,
+    entityId: ref,
+    link: `/quotes/${encodeURIComponent(q.id || q._id)}`,
+    email: true
+  });
   audit(req, 'curator_client_confirmed', 'Quote', ref, { ref });
   res.json({ success: true, data: { confirmedAt: doc.clientConfirmedAt } });
 });
@@ -915,7 +1069,14 @@ async function uploadSigned(req, res, g) {
   await doc.save();
   const ref = `CA-${g.token}-${P.versionOf(q)}`;
   await postToCurator(doc, { text: `Signed charter agreement ${ref} uploaded (signed by ${signerName}). Please confirm it to book the trip.`, user: req.user, fromCurator: true });
-  await notifyDesk({ title: 'Signed agreement received', message: `${req.user.name || req.user.email} uploaded the signed ${ref}. Confirm it to book the trip.`, entityId: ref, link: `/quotes/${encodeURIComponent(q.id || q._id)}` });
+  await notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'signed_copy',
+    title: `Signed copy to confirm · ${ref}`,
+    message: `${req.user.name || req.user.email} uploaded the signed ${ref}. Confirm it to book the trip.`,
+    entityId: ref,
+    link: `/quotes/${encodeURIComponent(q.id || q._id)}`
+  });
   audit(req, 'curator_signed_agreement_uploaded', 'Quote', ref, { ref, signerName });
   res.status(201).json({ success: true, data: { ref, uploadedAt: doc.wetSignature.uploadedAt } });
 }
@@ -956,6 +1117,14 @@ router.post('/quotes/:id/change', async (req, res) => {
   if (r) await AgentRequest.updateOne({ _id: r._id }, { $push: { changeRequests: entry } });
   else await Booking.updateOne({ _id: q._id }, { $push: { changeRequests: entry } });
   await tellDesk(req, r, `Change requested on ${ref}: ${entry.text}`);
+  notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'change_requested',
+    title: `Change requested · ${ref}`,
+    message: entry.text.slice(0, 200),
+    entityId: ref,
+    link: `/quotes/${encodeURIComponent(q.id || q._id)}`
+  }).catch(() => {});
 
   const user = await User.findById(req.userId);
   if (user) {
@@ -967,6 +1136,48 @@ router.post('/quotes/:id/change', async (req, res) => {
   }
   audit(req, 'curator_change_requested', 'Quote', ref, { text: entry.text });
   res.status(201).json({ success: true, data: { changesUsed: used + 1, freeChangesLeft: Math.max(0, 1 - used) } });
+});
+
+/* ─────────────────────────── earnings ─────────────────────────── */
+
+/** Earnings (build pack §7 F13, §9): payouts and their status; "with the MD" = ready or authorised. */
+router.get('/earnings', async (req, res) => {
+  const { groups } = await loadMine(req);
+  const now = Date.now();
+  const year = new Date().getUTCFullYear();
+  const rows = groups
+    .filter((g) => g.booked)
+    .map((g) => payoutOf(g.booked, now))
+    .filter(Boolean)
+    .map((p) => ({
+      id: p.id,
+      trip: p.trip,
+      token: p.token,
+      client: p.client,
+      amount: p.amount,
+      currency: p.currency,
+      lastFlight: p.lastFlight,
+      status: p.status,
+      statusLabel: PAYOUT_LABEL[p.status] || p.status,
+      reason: p.status === 'blocked' ? 'Waiting for the client to pay in full' : p.reason,
+      paidAt: p.paidAt,
+      authorisedAt: p.authorisedAt
+    }))
+    .sort((a, b) => new Date(b.lastFlight || 0) - new Date(a.lastFlight || 0));
+  const sum = (list) => Math.round(list.reduce((n, r) => n + r.amount, 0) * 100) / 100;
+  res.json({
+    success: true,
+    data: {
+      rows,
+      totals: {
+        earnedThisYear: sum(rows.filter((r) => r.status !== 'cancelled' && r.lastFlight && new Date(r.lastFlight).getUTCFullYear() === year && new Date(r.lastFlight).getTime() <= now)),
+        withTheMd: sum(rows.filter((r) => r.status === 'ready' || r.status === 'authorised')),
+        paidOut: sum(rows.filter((r) => r.status === 'paid')),
+        upcoming: sum(rows.filter((r) => r.status === 'not_due' || r.status === 'blocked'))
+      },
+      currency: (rows[0] && rows[0].currency) || 'EUR'
+    }
+  });
 });
 
 /* ─────────────────────────── trips ─────────────────────────── */
@@ -1060,11 +1271,19 @@ router.get('/trips/:id', async (req, res) => {
       };
     });
 
-  // Documents: the last quote before booking, the contract, every invoice and credit note, the brief
-  const quoteVersion = [...g.versions].reverse().find((x) => !P.isBooked(x)) || g.versions[0];
+  // Documents of the current version only (build pack §15 #12): its quote, ONE charter agreement row (the
+  // signed copy when there is one), every invoice and credit note, the brief
   const documents = [];
-  if (quoteVersion) documents.push({ label: 'Quote', ref: docRef('QUO', g.token, P.versionOf(quoteVersion)), bookingId: quoteVersion.id || String(quoteVersion._id), docType: 'quotation', ready: true });
-  if (P.isBooked(b)) documents.push({ label: 'Contract', ref: docRef('CA', g.token, v), bookingId: b.id || String(b._id), docType: 'charter_agreement', ready: true });
+  documents.push({ label: 'Quote', ref: docRef('QUO', g.token, v), bookingId: b.id || String(b._id), docType: 'quotation', ready: true });
+  const signedFilesForRow = Array.isArray(b.signedDocuments) ? b.signedDocuments : [];
+  const signedKind = signedFilesForRow.some((f) => f.kind === 'agreement') ? 'agreement' : b.wetSignature && b.wetSignature.file ? 'signed_upload' : '';
+  if (P.isBooked(b)) {
+    documents.push(
+      signedKind
+        ? { label: 'Charter agreement · signed', ref: docRef('CA', g.token, v), bookingId: b.id || String(b._id), file: signedKind, ready: true }
+        : { label: 'Charter agreement', ref: docRef('CA', g.token, v), bookingId: b.id || String(b._id), docType: 'charter_agreement', ready: true }
+    );
+  }
   ledger.invoices
     .filter((i) => !['combined', 'void'].includes(i.status))
     .forEach((i) => {
@@ -1092,13 +1311,8 @@ router.get('/trips/:id', async (req, res) => {
       });
     });
   documents.push({ label: 'Flight brief', ref: null, bookingId: b.id || String(b._id), docType: 'flight_brief', ready: Boolean(b.lastBriefIssuedAt) });
-  // The signed charter agreement and its signature certificate (online signing), or the signed copy uploaded
-  const signedFiles = Array.isArray(b.signedDocuments) ? b.signedDocuments : [];
-  if (signedFiles.some((f) => f.kind === 'agreement')) {
-    documents.push({ label: 'Signed agreement', ref: docRef('CA', g.token, v), bookingId: b.id || String(b._id), file: 'agreement', ready: true });
-  } else if (b.wetSignature && b.wetSignature.file) {
-    documents.push({ label: 'Signed agreement', ref: docRef('CA', g.token, v), bookingId: b.id || String(b._id), file: 'signed_upload', ready: true });
-  }
+  // The signature certificate of the online signing
+  const signedFiles = signedFilesForRow;
   if (signedFiles.some((f) => f.kind === 'certificate')) {
     documents.push({ label: 'Signature certificate', ref: null, bookingId: b.id || String(b._id), file: 'certificate', ready: true });
   }
@@ -1126,9 +1340,85 @@ router.get('/trips/:id', async (req, res) => {
       canUploadProof: invoices.some((i) => i.open > 0 && i.status.text.startsWith('Open')) || invoices.some((i) => i.open > 0 && /Overdue|Part paid/.test(i.status.text)),
       passengers,
       documents,
-      commission: { pct: c.pct, amount: c.amount, currency, note: 'Paid 1 week after the flight' }
+      commission: { pct: c.pct, amount: c.amount, currency, note: 'Paid 1 week after the flight' },
+      // Client trip page card (build pack §7 F12): the Curator authorises it
+      clientLink: P.isBooked(b) ? CL.linkState(b) : null
     }
   });
+});
+
+/** Curator asks for a change after booking (build pack §7 F10): task on the desk + message tagged TRI-…. */
+router.post('/trips/:id/change', async (req, res) => {
+  const text = String((req.body && req.body.message) || '').trim();
+  if (!text) return res.status(400).json({ success: false, message: 'Say what should change.' });
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { g, doc, request } = found;
+  if (!P.isBooked(doc) || doc.isCancelled) return res.status(409).json({ success: false, message: 'This trip is not booked.' });
+  const entry = { text: text.slice(0, 2000), tripRef: `TRI-${g.token}`, at: new Date(), by: req.user.name || req.user.email };
+  await Booking.updateOne({ _id: doc._id }, { $push: { changeRequests: entry } });
+  const t = request
+    ? { kind: 'request', doc: await AgentRequest.findById(request._id), ref: docRef('TRI', g.token, '') }
+    : { kind: 'trip', doc, ref: docRef('TRI', g.token, '') };
+  if (t.doc) await postFromCurator(req, t, `Change on booked trip TRI-${g.token}: ${entry.text}`).catch(() => {});
+  notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'trip_change_requested',
+    entityId: `TRI-${g.token}`,
+    title: `Change on booked trip · TRI-${g.token}`,
+    message: entry.text.slice(0, 200),
+    link: `/bookings/${encodeURIComponent(doc.id || doc._id)}/revise`
+  }).catch(() => {});
+  audit(req, 'curator_trip_change_requested', 'Booking', `TRI-${g.token}`, { text: entry.text });
+  res.status(201).json({ success: true });
+});
+
+/** Client trip page: authorise and send to the client, with or without prices (build pack §7 F12). */
+router.post('/trips/:id/client-link', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { g, doc } = found;
+  if (!P.isBooked(doc) || doc.isCancelled) return res.status(409).json({ success: false, message: 'The client trip page exists once the trip is booked.' });
+  const body = req.body || {};
+  const state = CL.share(doc, { by: req.user.name || req.user.email, role: 'curator', showPrices: Boolean(body.showPrices), origin: body.origin });
+  await doc.save();
+  const clientEmail = doc.client && doc.client.email;
+  let emailed = false;
+  if (clientEmail && state.url) {
+    try {
+      const { sendEmail } = require('../services/emailService');
+      const sent = await sendEmail({
+        to: clientEmail,
+        subject: `Your trip TRI-${g.token}`,
+        html: `<p>Your trip page is ready: <a href="${state.url}">${state.url}</a></p><p>Flight times, where to be and when, passengers and documents, kept up to date until 7 days after your last flight.</p>`,
+        text: `Your trip page: ${state.url}`
+      });
+      emailed = Boolean(sent && sent.success);
+    } catch {
+      emailed = false;
+    }
+  }
+  notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'client_page_shared',
+    entityId: `TRI-${g.token}`,
+    title: `Client trip page shared · TRI-${g.token}`,
+    message: `${req.user.name || req.user.email} authorised the client trip page${state.showPrices ? ' with prices' : ' without prices'}.`,
+    link: `/trips/${g.token}/documents`,
+    priority: 'low'
+  }).catch(() => {});
+  audit(req, 'client_link_shared', 'Booking', `TRI-${g.token}`, { showPrices: state.showPrices, emailed });
+  res.json({ success: true, data: { ...state, emailed } });
+});
+
+router.delete('/trips/:id/client-link', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { g, doc } = found;
+  const state = CL.revoke(doc, req.user.name || req.user.email);
+  await doc.save();
+  audit(req, 'client_link_revoked', 'Booking', `TRI-${g.token}`, {});
+  res.json({ success: true, data: state });
 });
 
 router.get('/trips/:id/files/:kind', async (req, res) => {
@@ -1680,7 +1970,8 @@ router.get('/estimate', async (req, res) => {
     trip: q.trip === 'one_way' ? 'one_way' : 'return',
     date: q.date,
     marginPct,
-    rateTable
+    rateTable,
+    markupPct: Number((await getSettings().catch(() => ({}))).estimateMarkupPercent) || 15
   });
   res.json({ success: true, data: { ...data, placeholders: !rateTable } });
 });

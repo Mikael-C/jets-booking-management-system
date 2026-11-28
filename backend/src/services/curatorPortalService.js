@@ -99,12 +99,15 @@ const icaoRoute = (b) => {
   return routeLabel(b);
 };
 
+// The real head count: the largest of what the trip says (a single named lead passenger is not the pax count)
 const paxOf = (b) =>
-  (Array.isArray(b.passengers) && b.passengers.length) ||
-  (liveLegs(b)[0] && Array.isArray(liveLegs(b)[0].passengers) && liveLegs(b)[0].passengers.length) ||
-  Number(b.passengerCount) ||
-  Number(liveLegs(b)[0] && liveLegs(b)[0].paxCount) ||
-  0;
+  Math.max(
+    0,
+    Number(b.passengerCount) || 0,
+    Number(b.paxCount) || 0,
+    Array.isArray(b.passengers) ? b.passengers.length : 0,
+    ...liveLegs(b).map((l) => Math.max(Number(l && l.paxCount) || 0, Array.isArray(l && l.passengers) ? l.passengers.length : 0))
+  );
 
 const money = (n, c = 'EUR') => {
   const sym = { EUR: '€', USD: '$', GBP: '£', CHF: 'CHF ' }[c] || `${c} `;
@@ -434,7 +437,11 @@ const hm = (hours) => {
  * Ranges by category. Hourly rates × flying time, plus typical positioning, landing, handling
  * and waiting fees, plus the Curator margin and the company fee; December adds 10–20 %.
  */
-function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTable }) {
+/**
+ * Price estimate (build pack §6 F1a): public market rate for the route and category × (1 + OrbAero mark-up,
+ * Settings, default 15 %). The Curator's own mark-up is not included. low/high are kept as the public range.
+ */
+function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTable, markupPct = 15 }) {
   const table = Array.isArray(rateTable) && rateTable.length ? rateTable : DEFAULT_RATE_TABLE;
   const nm = haversineNm(from, to) * 1.05; // airways are not straight lines
   const legs = trip === 'one_way' ? 1 : 2;
@@ -450,11 +457,19 @@ function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTa
       const k = (1 + marginPct / 100) * (1 + feePct / 100);
       let low = (hLow * hours * legs + fLow * legs) * k;
       let high = (hHigh * hours * legs + fHigh * legs) * k;
+      let pub = ((hLow + hHigh) / 2) * hours * legs + ((fLow + fHigh) / 2) * legs;
       if (december) {
         low *= 1.1;
         high *= 1.2;
+        pub *= 1.15;
       }
+      const publicRate = Math.max(500, round(pub));
+      const markup = Math.round((publicRate * (Number(markupPct) || 0)) / 100);
       return {
+        publicRate,
+        markup,
+        markupPct: Number(markupPct) || 0,
+        estimate: publicRate + markup,
         key: c.key,
         label: c.label,
         seats: c.seats,

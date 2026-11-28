@@ -359,6 +359,14 @@ async function loadTrip(req, res) {
     res.status(404).json({ success: false, message: 'Trip not found' });
     return null;
   }
+  // A Curator reaches only their own trips here
+  if (req.user && req.user.role === 'agent') {
+    const mine = String(doc.agentEmail || '').toLowerCase() === String(req.user.email || '').toLowerCase();
+    if (!mine) {
+      res.status(404).json({ success: false, message: 'Trip not found' });
+      return null;
+    }
+  }
   if (ensureLedger(doc)) await doc.save();
   return doc;
 }
@@ -401,6 +409,12 @@ router.get('/trips/:id/revisions', async (req, res) => {
   const from = req.query.from ? Number(req.query.from) : rowsAsc.length > 1 ? rowsAsc[rowsAsc.length - 2].version : rowsAsc[0] && rowsAsc[0].version;
   const to = req.query.to ? Number(req.query.to) : result.latestVersion;
   const compare = from && to ? revisions.compareVersions(versions, from, to) : { from, to, lines: [] };
+  // Operators are internal: Curators never see their names in version notes (build pack §15 #4)
+  if (req.user && req.user.role === 'agent') {
+    const clean = (t) => String(t || '').split(' · ').filter((x) => !/^Operator:/i.test(x.trim())).join(' · ');
+    result.rows = result.rows.map((r) => ({ ...r, whatChanged: clean(r.whatChanged) }));
+    compare.lines = (compare.lines || []).filter((l) => !/operator/i.test(typeof l === 'string' ? l : l && (l.label || l.field || l.text || '')));
+  }
   res.json({ success: true, data: { ...result, count: result.rows.length, compare } });
 });
 

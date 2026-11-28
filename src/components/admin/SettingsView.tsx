@@ -13,6 +13,8 @@ import {
   Clock,
   Bell,
   Users,
+  History,
+  MessageSquare,
   Check,
   Save,
   Plus,
@@ -22,6 +24,9 @@ import {
 } from "lucide-react";
 import StatusPill from "@/components/ui/StatusPill";
 import TaxRulesPanel from "@/components/admin/TaxRulesPanel";
+import UsersOwnersPanel from "@/components/admin/desk/UsersOwnersPanel";
+import AuditLogView from "@/components/admin/AuditLogView";
+import MessagesAutomationsView from "@/components/admin/MessagesAutomationsView";
 
 type SettingsTab =
   | "margin_tiers"
@@ -34,11 +39,17 @@ type SettingsTab =
   | "tokens"
   | "overdue"
   | "notifications"
-  | "users";
+  | "users"
+  | "messages"
+  | "activity";
 
 export default function SettingsView() {
   const { settings, updateSettings, users } = useAviation();
   const [activeTab, setActiveTab] = useState<SettingsTab>("margin_tiers");
+  React.useEffect(() => {
+    const h = window.location.hash.replace("#", "");
+    if (h === "users" || h === "activity" || h === "taxes" || h === "tokens" || h === "messages") setActiveTab(h);
+  }, []);
   const [localSettings, setLocalSettings] = useState(settings);
   const [isSaved, setIsSaved] = useState(false);
 
@@ -64,7 +75,9 @@ export default function SettingsView() {
     { id: "tokens", label: "Tokens & pricing rules", icon: <Coins className="w-4 h-4" /> },
     { id: "overdue", label: "Request overdue SLA", icon: <Clock className="w-4 h-4" /> },
     { id: "notifications", label: "Notifications", icon: <Bell className="w-4 h-4" /> },
-    { id: "users", label: "Users & roles", icon: <Users className="w-4 h-4" /> }
+    { id: "users", label: "Users, roles and owners", icon: <Users className="w-4 h-4" /> },
+    { id: "messages", label: "Messages and automations", icon: <MessageSquare className="w-4 h-4" /> },
+    { id: "activity", label: "Activity log", icon: <History className="w-4 h-4" /> }
   ];
 
   return (
@@ -76,7 +89,7 @@ export default function SettingsView() {
             System Settings & Commercial Rules
           </h1>
           <p className="text-xs text-[var(--muted)] font-mono mt-0.5">
-            R-039 • Company profiles, margin formulas, legal terms, banking data, and tokenomics
+            Company profiles, margin formulas, legal terms, banking data, and tokenomics
           </p>
         </div>
 
@@ -111,8 +124,8 @@ export default function SettingsView() {
             );
           })}
 
-          <div className="callout amber text-[11px] mt-4 font-mono">
-            <p className="font-bold">▲ Rule R-039</p>
+          <div className="callout amber text-[12px] mt-4 font-mono">
+            <p className="font-bold">Good to know</p>
             <p className="opacity-90">
               Modifying company info or margin tiers updates future quotes and newly generated documents only. Historic versions remain locked.
             </p>
@@ -144,7 +157,7 @@ export default function SettingsView() {
                         {tier.label}
                       </span>
                       <p className="text-xs text-[var(--muted)] font-mono mt-0.5">
-                        Range: €{tier.minCost.toLocaleString()} — {tier.maxCost ? `€${tier.maxCost.toLocaleString()}` : "Unlimited"}
+                        Range: €{tier.minCost.toLocaleString("en-GB")} — {tier.maxCost ? `€${tier.maxCost.toLocaleString("en-GB")}` : "Unlimited"}
                       </p>
                     </div>
 
@@ -179,7 +192,7 @@ export default function SettingsView() {
                   Payment Processing & Commercial Rules
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Payment gateway surcharges, credit card fees, and default accounting currency (R-029).
+                  Payment gateway surcharges, credit card fees, and default accounting currency.
                 </p>
               </div>
 
@@ -188,7 +201,7 @@ export default function SettingsView() {
                   <label className="block text-xs font-mono font-bold text-[var(--ink)]">
                     Credit Card Surcharge Fee (%)
                   </label>
-                  <p className="text-[11px] text-[var(--muted)]">
+                  <p className="text-[12px] text-[var(--muted)]">
                     Fee applied when the client elects to settle charter invoice via online credit card instead of wire transfer.
                   </p>
                   <div className="flex items-center gap-2 pt-1">
@@ -216,7 +229,7 @@ export default function SettingsView() {
                   <label className="block text-xs font-mono font-bold text-[var(--ink)]">
                     Default Flight Currency
                   </label>
-                  <p className="text-[11px] text-[var(--muted)]">
+                  <p className="text-[12px] text-[var(--muted)]">
                     Primary operational currency for quotation pricing and accounting reconciliation.
                   </p>
                   <div className="pt-1">
@@ -558,14 +571,36 @@ export default function SettingsView() {
               <div className="space-y-4">
                 {localSettings.bankAccounts.map((account, idx) => (
                   <div key={account.id} className="border border-[var(--line)] rounded-lg p-4 bg-[var(--paper)] space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="pill blue font-bold">{account.currency} WIRE ACCOUNT</span>
-                      <span className="text-xs font-mono text-[var(--muted)]">ID: {account.id}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <select
+                        value={account.currency}
+                        onChange={(e) => {
+                          const updated = [...localSettings.bankAccounts];
+                          updated[idx] = { ...account, currency: e.target.value as any };
+                          setLocalSettings({ ...localSettings, bankAccounts: updated });
+                        }}
+                        className="bg-[var(--card)] border border-[var(--line)] rounded px-2 py-1 text-xs"
+                      >
+                        {["EUR", "USD", "GBP", "CHF"].map((c) => (
+                          <option key={c} value={c}>
+                            {c} account
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLocalSettings({ ...localSettings, bankAccounts: localSettings.bankAccounts.filter((_, i) => i !== idx) })
+                        }
+                        className="text-xs text-[#9b2c25] hover:underline"
+                      >
+                        Remove
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-0.5">Bank Name</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-0.5">Bank Name</label>
                         <input
                           type="text"
                           value={account.bankName}
@@ -579,7 +614,7 @@ export default function SettingsView() {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-0.5">Account Beneficiary</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-0.5">Account Beneficiary</label>
                         <input
                           type="text"
                           value={account.accountHolder}
@@ -593,7 +628,7 @@ export default function SettingsView() {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-0.5">IBAN</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-0.5">IBAN</label>
                         <input
                           type="text"
                           value={account.iban}
@@ -607,7 +642,7 @@ export default function SettingsView() {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-mono text-[var(--muted)] mb-0.5">BIC / SWIFT</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-0.5">BIC / SWIFT</label>
                         <input
                           type="text"
                           value={account.bic}
@@ -622,6 +657,24 @@ export default function SettingsView() {
                     </div>
                   </div>
                 ))}
+                {localSettings.bankAccounts.length === 0 && (
+                  <p className="text-xs text-[var(--muted)]">No bank account yet. Invoices print the account for their currency.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLocalSettings({
+                      ...localSettings,
+                      bankAccounts: [
+                        ...localSettings.bankAccounts,
+                        { id: `bank-${Date.now()}`, currency: "EUR", bankName: "", accountHolder: localSettings.company.legalEntity || "", iban: "", bic: "", isDefault: localSettings.bankAccounts.length === 0 }
+                      ]
+                    })
+                  }
+                  className="btn-secondary text-xs"
+                >
+                  Add bank account
+                </button>
               </div>
             </div>
           )}
@@ -634,7 +687,7 @@ export default function SettingsView() {
                   Legal Terms & Agreement Versions
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Active terms automatically stamp newly generated Charter Agreements (R-028).
+                  Active terms automatically stamp newly generated Charter Agreements.
                 </p>
               </div>
 
@@ -668,7 +721,7 @@ export default function SettingsView() {
                               }));
                               setLocalSettings({ ...localSettings, termsVersions: updated });
                             }}
-                            className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded border border-[var(--line)] bg-[var(--card)] hover:border-[var(--accent)] text-[var(--ink)] transition-colors cursor-pointer"
+                            className="text-[12px] font-mono font-semibold px-2.5 py-1 rounded border border-[var(--line)] bg-[var(--card)] hover:border-[var(--accent)] text-[var(--ink)] transition-colors cursor-pointer"
                           >
                             Set Active
                           </button>
@@ -698,7 +751,7 @@ export default function SettingsView() {
                   Cancellation Fee Schedule
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Automated penalty fee computation for charter cancellations and credit notes (R-022, R-030).
+                  Automated penalty fee computation for charter cancellations and credit notes.
                 </p>
               </div>
 
@@ -709,7 +762,7 @@ export default function SettingsView() {
                     className="p-3.5 border border-[var(--line)] rounded-lg bg-[var(--paper)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex-1">
-                      <label className="block text-[10px] font-mono text-[var(--muted)] mb-1">Notice Window / Description</label>
+                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Notice Window / Description</label>
                       <input
                         type="text"
                         value={step.description}
@@ -723,7 +776,7 @@ export default function SettingsView() {
                     </div>
                     <div className="flex items-center gap-3">
                       <div>
-                        <label className="block text-[10px] font-mono text-[var(--muted)] mb-1">Penalty</label>
+                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Penalty</label>
                         <div className="flex items-center gap-1 bg-[var(--card)] border border-[var(--line)] rounded px-2 py-1">
                           <input
                             type="number"
@@ -790,13 +843,31 @@ export default function SettingsView() {
                 </p>
               </div>
 
+              <div className="bg-[var(--paper)] border border-[var(--line)] rounded-lg p-4 flex items-center justify-between gap-4">
+                <div>
+                  <span className="font-bold text-sm text-[var(--ink)]">Price estimate · OrbAero mark-up</span>
+                  <p className="text-[12px] text-[var(--muted)] m-0">Added to the public market rate on the Curator price estimate (build pack F1a).</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={Number((localSettings as any).estimateMarkupPercent ?? 15)}
+                    onChange={(e) => setLocalSettings({ ...(localSettings as any), estimateMarkupPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                    className="w-20 text-center font-mono text-base font-bold bg-[var(--card)] border border-[var(--line)] rounded p-1.5"
+                  />
+                  <span className="font-mono text-xs font-semibold text-[var(--muted)]">%</span>
+                </div>
+              </div>
+
               <div className="bg-[var(--paper)] border border-[var(--line)] rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <label className="font-display font-bold text-sm text-[var(--ink)]">
-                      Free Tokens on Agent Registration
+                      Free tokens for a new Curator
                     </label>
-                    <p className="text-xs text-[var(--muted)]">Complimentary trial credits assigned to newly approved agents.</p>
+                    <p className="text-xs text-[var(--muted)]">Tokens given once when a Curator agreement is signed.</p>
                   </div>
                   <input
                     type="number"
@@ -829,7 +900,7 @@ export default function SettingsView() {
                       <div className="font-mono text-base font-bold text-[var(--accent)]">
                         €{bundle.price}
                       </div>
-                      <span className="text-[10px] text-[var(--muted)] font-mono block">
+                      <span className="text-[12px] text-[var(--muted)] font-mono block">
                         (€{(bundle.price / bundle.tokens).toFixed(2)} / token)
                       </span>
                     </div>
@@ -847,7 +918,7 @@ export default function SettingsView() {
                   Request Overdue SLA Threshold
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Elapsed minutes after which unaddressed agent inquiries highlight with an overdue red flag (R-032).
+                  Elapsed minutes after which unaddressed agent inquiries highlight with an overdue red flag.
                 </p>
               </div>
 
@@ -923,49 +994,14 @@ export default function SettingsView() {
             </div>
           )}
 
-          {/* 9. Users & Roles */}
-          {activeTab === "users" && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
-                  Users & RBAC Directory
-                </h3>
-                <p className="text-xs text-[var(--muted)]">
-                  Active staff accounts with server-enforced role access levels.
-                </p>
-              </div>
+          {/* 9. Users, roles and owners */}
+          {activeTab === "users" && <UsersOwnersPanel />}
 
-              <div className="tablewrap">
-                <table className="dense-table">
-                  <thead>
-                    <tr>
-                      <th>User</th>
-                      <th>Email</th>
-                      <th>Assigned Role</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.map((u) => (
-                      <tr key={u.id}>
-                        <td className="font-semibold text-[var(--ink)]">{u.name}</td>
-                        <td className="font-mono text-xs text-[var(--muted)]">{u.email}</td>
-                        <td>
-                          <span className="pill blue font-bold uppercase">{u.role}</span>
-                        </td>
-                        <td>
-                          <StatusPill
-                            label={u.isActive ? "ACTIVE" : "INACTIVE"}
-                            variant={u.isActive ? "green" : "grey"}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {/* Messages and automations: templates and queues (moved here from the menu, build pack §12) */}
+          {activeTab === "messages" && <MessagesAutomationsView mode="automations" />}
+
+          {/* 10. Activity log (moved here from the menu) */}
+          {activeTab === "activity" && <AuditLogView />}
         </div>
       </div>
     </div>

@@ -243,7 +243,7 @@ export default function BookingDetailDrawer() {
                   <>Trip ID {booking.tripId || "Pending assignment"}</>
                 )}
               </h2>
-              <p className="text-[11px] text-gray-400 font-mono mt-0.5">
+              <p className="text-[12px] text-gray-400 font-mono mt-0.5">
                 {isBooked ? (
                   <>Callsign: <strong className="text-white">{booking.legs[0]?.flightNumber || booking.tripNumber || "FE4455"}</strong> • Tail: <strong className="text-white">{booking.aircraft.registration || "OE-FFB"}</strong></>
                 ) : (
@@ -267,10 +267,10 @@ export default function BookingDetailDrawer() {
         {/* Lifecycle Flow Stepper: Quote -> Contract -> Booked contract */}
         <div className="px-6 py-3.5 bg-[#141A29] border-b border-[#1C2436]">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#C9A052] font-bold">
+            <span className="text-[12px] font-mono uppercase tracking-wider text-[#C9A052] font-bold">
               Charter Lifecycle Progression
             </span>
-            <span className="text-[10px] font-mono text-gray-400">
+            <span className="text-[12px] font-mono text-gray-400">
               Flow: Quote → Contract → Booked Contract
             </span>
           </div>
@@ -285,14 +285,14 @@ export default function BookingDetailDrawer() {
               }`}
             >
               {isQuoteStage ? (
-                <span className="h-5 w-5 rounded-full bg-[#C9A052] text-[#0F1420] text-[10px] font-black flex items-center justify-center flex-shrink-0">
+                <span className="h-5 w-5 rounded-full bg-[#C9A052] text-[#0F1420] text-[12px] font-black flex items-center justify-center flex-shrink-0">
                   1
                 </span>
               ) : (
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
               )}
               <div className="min-w-0">
-                <div className="text-[9px] uppercase font-mono tracking-wider opacity-70">Step 1</div>
+                <div className="text-[12px] uppercase font-mono tracking-wider opacity-70">Step 1</div>
                 <div className="truncate text-xs">Quotation</div>
               </div>
             </div>
@@ -310,18 +310,18 @@ export default function BookingDetailDrawer() {
               }`}
             >
               {isContractStage ? (
-                <span className="h-5 w-5 rounded-full bg-[#C9A052] text-[#0F1420] text-[10px] font-black flex items-center justify-center flex-shrink-0">
+                <span className="h-5 w-5 rounded-full bg-[#C9A052] text-[#0F1420] text-[12px] font-black flex items-center justify-center flex-shrink-0">
                   2
                 </span>
               ) : isBooked ? (
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
               ) : (
-                <span className="h-5 w-5 rounded-full bg-gray-800 text-gray-400 text-[10px] font-black flex items-center justify-center flex-shrink-0">
+                <span className="h-5 w-5 rounded-full bg-gray-800 text-gray-400 text-[12px] font-black flex items-center justify-center flex-shrink-0">
                   2
                 </span>
               )}
               <div className="min-w-0">
-                <div className="text-[9px] uppercase font-mono tracking-wider opacity-70">Step 2</div>
+                <div className="text-[12px] uppercase font-mono tracking-wider opacity-70">Step 2</div>
                 <div className="truncate text-xs">Contract</div>
               </div>
             </div>
@@ -337,14 +337,14 @@ export default function BookingDetailDrawer() {
               }`}
             >
               <span
-                className={`h-5 w-5 rounded-full text-[10px] font-black flex items-center justify-center flex-shrink-0 ${
+                className={`h-5 w-5 rounded-full text-[12px] font-black flex items-center justify-center flex-shrink-0 ${
                   isBooked ? "bg-[#C9A052] text-[#0F1420]" : "bg-gray-800 text-gray-400"
                 }`}
               >
                 3
               </span>
               <div className="min-w-0">
-                <div className="text-[9px] uppercase font-mono tracking-wider opacity-70">Step 3</div>
+                <div className="text-[12px] uppercase font-mono tracking-wider opacity-70">Step 3</div>
                 <div className="truncate text-xs">Booked Contract</div>
               </div>
             </div>
@@ -358,10 +358,10 @@ export default function BookingDetailDrawer() {
               Quote -> Contract -> Booked contract: From here, you can generate: Flight briefs, Invoice, credit note */}
           <div className="p-4 rounded-2xl bg-white border border-[#E0DAD0] shadow-sm">
             <div className="flex items-center justify-between mb-2.5">
-              <span className="block text-[10px] font-mono uppercase tracking-wider text-[#0F1420]/60 font-bold">
+              <span className="block text-[12px] font-mono uppercase tracking-wider text-[#0F1420]/60 font-bold">
                 {isBooked ? "Booked Flight Operations & Billing Documents" : isContractStage ? "Contract Execution & Signature" : "Quotation Phase Documents"}
               </span>
-              <span className="text-[10px] font-mono font-bold text-[#C9A052]">
+              <span className="text-[12px] font-mono font-bold text-[#C9A052]">
                 {isBooked ? "Booked Contract Active" : isContractStage ? "Contract Stage" : "Quote Stage"}
               </span>
             </div>
@@ -412,7 +412,7 @@ export default function BookingDetailDrawer() {
 
                 {/* Consolidated All-Iterations Invoice Generator */}
                 <div className="mt-3 pt-3 border-t border-[#E0DAD0] flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[11px] font-mono text-gray-500">
+                  <span className="text-[12px] font-mono text-gray-500">
                     Trip ID: <strong className="text-[#0F1420]">{booking.tripId || "Pending server assignment"}</strong> · Revision: <strong className="text-[#C9A052]">{booking.bookingRevisionId || "Not assigned"}</strong>
                   </span>
                   <button
@@ -426,7 +426,7 @@ export default function BookingDetailDrawer() {
                   </button>
                 </div>
                 {consolidatedInvoiceError && (
-                  <p className="mt-2 text-[10px] text-amber-700 font-mono">{consolidatedInvoiceError}</p>
+                  <p className="mt-2 text-[12px] text-amber-700 font-mono">{consolidatedInvoiceError}</p>
                 )}
               </>
             ) : isContractStage ? (
@@ -513,7 +513,7 @@ export default function BookingDetailDrawer() {
                 <Phone className="w-3.5 h-3.5 text-gray-400" />
                 <span>{booking.client.phone}</span>
               </p>
-              <p className="text-xs text-gray-500 font-mono text-[11px] pt-1">
+              <p className="text-xs text-gray-500 font-mono text-[12px] pt-1">
                 {booking.client.streetAddress}, {booking.client.cityPostalCountry}
               </p>
             </div>
@@ -588,16 +588,16 @@ export default function BookingDetailDrawer() {
                             {leg.destination.icao} ({leg.destination.city})
                           </span>
                           {isCancelled && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-red-600 text-white shadow-xs">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-red-600 text-white shadow-xs">
                               CANCELLED
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#0F1420]/60">
+                        <p className="text-[12px] text-[#0F1420]/60">
                           {leg.origin.name} to {leg.destination.name}
                         </p>
                         {isCancelled && leg.cancellationReason && (
-                          <p className="text-[10px] text-red-700 font-mono mt-1">
+                          <p className="text-[12px] text-red-700 font-mono mt-1">
                             Reason: {leg.cancellationReason} {leg.cancelledAt ? `(${leg.cancelledAt})` : ""}
                           </p>
                         )}
@@ -608,11 +608,11 @@ export default function BookingDetailDrawer() {
                       <p className={`font-bold ${isCancelled ? "text-red-800 line-through" : "text-[#0F1420]"}`}>
                         {leg.flightDate} • Dep: {leg.departureTimeLocal} {leg.departureTimeUtc && `(${leg.departureTimeUtc})`}
                       </p>
-                      <p className="text-[11px] text-gray-500">
+                      <p className="text-[12px] text-gray-500">
                         Arr: {leg.arrivalTimeLocal} {leg.arrivalTimeUtc && `(${leg.arrivalTimeUtc})`} · {leg.flightTimeFormatted}
                       </p>
                       {leg.timezoneDifferenceHours !== undefined && (
-                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 inline-block">
+                        <span className="text-[12px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 inline-block">
                           {leg.timezoneDifferenceHours === 0 ? "Same Timezone" : leg.timezoneDifferenceHours > 0 ? `+${leg.timezoneDifferenceHours}h TZ delta` : `${leg.timezoneDifferenceHours}h TZ delta`}
                         </span>
                       )}
@@ -621,7 +621,7 @@ export default function BookingDetailDrawer() {
                           <button
                             type="button"
                             onClick={() => openDocument(booking, "quotation")}
-                            className="text-[10px] px-2 py-0.5 rounded bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-bold flex items-center gap-1 cursor-pointer"
+                            className="text-[12px] px-2 py-0.5 rounded bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <ExternalLink className="w-2.5 h-2.5" />
                             <span>Prior Quote</span>
@@ -629,7 +629,7 @@ export default function BookingDetailDrawer() {
                           <button
                             type="button"
                             onClick={() => openDocument(booking, "invoice")}
-                            className="text-[10px] px-2 py-0.5 rounded bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-bold flex items-center gap-1 cursor-pointer"
+                            className="text-[12px] px-2 py-0.5 rounded bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <ExternalLink className="w-2.5 h-2.5" />
                             <span>Prior Invoice</span>
@@ -647,7 +647,7 @@ export default function BookingDetailDrawer() {
               <div className="p-3 bg-[#FAF8F5] rounded-xl border border-[#E0DAD0] space-y-2 mt-3">
                 <div className="flex items-center gap-2">
                   <AlertOctagon className="w-3.5 h-3.5 text-amber-600" />
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#0F1420]">
+                  <span className="text-[12px] font-mono font-bold uppercase tracking-wider text-[#0F1420]">
                     Superseded Route Revision History ({booking.routeRevisions.length})
                   </span>
                 </div>
@@ -655,20 +655,20 @@ export default function BookingDetailDrawer() {
                   <div key={rIdx} className="text-xs p-2 rounded bg-white border border-[#E0DAD0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <span className="font-bold text-[#0F1420]">Revision #{rIdx + 1}: {rev.reason}</span>
-                      <p className="text-[10px] text-gray-500 font-mono">
+                      <p className="text-[12px] text-gray-500 font-mono">
                         Revised on {rev.date} by {rev.author} • Superseded Price: {formatCurrency(rev.previousPrice, booking.pricing.currency)} → New Price: {formatCurrency(rev.newPrice, booking.pricing.currency)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => openDocument(booking, "quotation")}
-                        className="text-[10px] px-2 py-1 rounded bg-[#F5F2EC] hover:bg-[#EBE5DB] text-[#0F1420] font-bold border border-[#E0DAD0]"
+                        className="text-[12px] px-2 py-1 rounded bg-[#F5F2EC] hover:bg-[#EBE5DB] text-[#0F1420] font-bold border border-[#E0DAD0]"
                       >
                         Pull Quote
                       </button>
                       <button
                         onClick={() => openDocument(booking, "invoice")}
-                        className="text-[10px] px-2 py-1 rounded bg-[#F5F2EC] hover:bg-[#EBE5DB] text-[#0F1420] font-bold border border-[#E0DAD0]"
+                        className="text-[12px] px-2 py-1 rounded bg-[#F5F2EC] hover:bg-[#EBE5DB] text-[#0F1420] font-bold border border-[#E0DAD0]"
                       >
                         Pull Invoice
                       </button>
@@ -695,28 +695,28 @@ export default function BookingDetailDrawer() {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-2.5 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                <span className="text-[10px] text-gray-500 font-mono">BASE FLIGHT CHARTER</span>
+                <span className="text-[12px] text-gray-500 font-mono">BASE FLIGHT CHARTER</span>
                 <p className="font-extrabold font-mono text-sm text-[#0F1420]">
                   {formatCurrency(booking.pricing.flightPrice, booking.pricing.currency)}
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                <span className="text-[10px] text-gray-500 font-mono">AIRPORT & TAXES</span>
+                <span className="text-[12px] text-gray-500 font-mono">AIRPORT & TAXES</span>
                 <p className="font-extrabold font-mono text-sm text-[#0F1420]">
                   {formatCurrency(booking.pricing.airportFees + booking.pricing.passengerFees, booking.pricing.currency)}
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                <span className="text-[10px] text-gray-500 font-mono">SERVICES & CATERING</span>
+                <span className="text-[12px] text-gray-500 font-mono">SERVICES & CATERING</span>
                 <p className="font-extrabold font-mono text-sm text-[#0F1420]">
                   {formatCurrency(booking.pricing.additionalServicesTotal, booking.pricing.currency)}
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-[#0F1420] text-white">
-                <span className="text-[10px] text-[#C9A052] font-mono">TOTAL REVISED PRICE</span>
+                <span className="text-[12px] text-[#C9A052] font-mono">TOTAL REVISED PRICE</span>
                 <p className="font-black font-mono text-base text-white">
                   {formatCurrency(booking.pricing.totalFlightPrice, booking.pricing.currency)}
                 </p>
@@ -756,7 +756,7 @@ export default function BookingDetailDrawer() {
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
                   <div>
                     <h4 className="text-xs font-bold font-mono">CONTRACT FULLY EXECUTED & SIGNED</h4>
-                    <p className="text-[11px] text-emerald-800">
+                    <p className="text-[12px] text-emerald-800">
                       Signed by: <strong className="font-semibold">{booking.contractSignedBy || booking.client.fullName}</strong> • Date: {booking.contractSignedDate || "30/06/2026"}
                     </p>
                   </div>
@@ -774,7 +774,7 @@ export default function BookingDetailDrawer() {
                   <PenTool className="w-5 h-5 text-amber-600 flex-shrink-0" />
                   <div>
                     <h4 className="text-xs font-bold font-mono">CONTRACT AWAITING CLIENT EXECUTION</h4>
-                    <p className="text-[11px] text-amber-800">
+                    <p className="text-[12px] text-amber-800">
                       Signing updates booking state to officially locked charter status.
                     </p>
                   </div>
@@ -821,12 +821,12 @@ export default function BookingDetailDrawer() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-xs text-[#0F1420]">{cn.creditNoteNumber}</span>
-                        <span className="text-[10px] text-gray-500 font-mono">Issued {cn.issueDate}</span>
+                        <span className="text-[12px] text-gray-500 font-mono">Issued {cn.issueDate}</span>
                       </div>
                       <p className="text-xs text-gray-700 mt-0.5">{cn.reason}</p>
-                      <div className="flex items-center gap-3 text-[11px] font-mono mt-1 text-gray-600">
-                        {cn.cancellationFee ? <span>Cancellation Fee: €{cn.cancellationFee.toLocaleString()}</span> : null}
-                        {cn.complementaryDeduction ? <span>Comp Services: €{cn.complementaryDeduction.toLocaleString()}</span> : null}
+                      <div className="flex items-center gap-3 text-[12px] font-mono mt-1 text-gray-600">
+                        {cn.cancellationFee ? <span>Cancellation Fee: €{cn.cancellationFee.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> : null}
+                        {cn.complementaryDeduction ? <span>Comp Services: €{cn.complementaryDeduction.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> : null}
                       </div>
                     </div>
 
@@ -842,7 +842,7 @@ export default function BookingDetailDrawer() {
                       ) : null}
                       <button
                         onClick={() => openDocument(booking, "credit_note")}
-                        className="mt-1 text-[11px] px-2.5 py-1 rounded bg-[#0F1420] hover:bg-[#1A2338] text-[#C9A052] font-bold transition-colors cursor-pointer"
+                        className="mt-1 text-[12px] px-2.5 py-1 rounded bg-[#0F1420] hover:bg-[#1A2338] text-[#C9A052] font-bold transition-colors cursor-pointer"
                       >
                         View Credit Note PDF
                       </button>
@@ -881,11 +881,11 @@ export default function BookingDetailDrawer() {
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-[#0F1420]">{audit.action}</span>
-                        <span className="text-[10px] font-mono text-gray-400">• {audit.performedBy || audit.author}</span>
+                        <span className="text-[12px] font-mono text-gray-400">• {audit.performedBy || audit.author}</span>
                       </div>
                       <p className="text-gray-600">{audit.details}</p>
                     </div>
-                    <span className="text-[10px] font-mono text-gray-400 whitespace-nowrap">
+                    <span className="text-[12px] font-mono text-gray-400 whitespace-nowrap">
                       {audit.timestamp}
                     </span>
                   </div>
@@ -957,20 +957,20 @@ export default function BookingDetailDrawer() {
                           {step.label}
                         </span>
                         {step.requiredForDispatch && (
-                          <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                          <span className="text-[12px] uppercase tracking-wider px-1.5 py-0.5 rounded font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300">
                             Required
                           </span>
                         )}
                       </div>
 
                       {step.notes && (
-                        <p className="text-[11px] text-gray-600 italic">
+                        <p className="text-[12px] text-gray-600 italic">
                           {step.notes}
                         </p>
                       )}
 
                       {isDone && step.completedAt && (
-                        <p className="text-[10px] text-emerald-700 font-mono">
+                        <p className="text-[12px] text-emerald-700 font-mono">
                           Cleared at {step.completedAt} {step.completedBy && `by ${step.completedBy}`}
                         </p>
                       )}
@@ -990,7 +990,7 @@ export default function BookingDetailDrawer() {
 
           <div className="flex items-center gap-2">
             {isCancelled ? (
-              <span className="text-[11px] font-mono font-bold text-gray-500">Archived iteration · paperwork view only</span>
+              <span className="text-[12px] font-mono font-bold text-gray-500">Archived iteration · paperwork view only</span>
             ) : !isBooked ? (
               <button
                 onClick={() => convertQuoteToBooked(booking.id)}
@@ -1011,7 +1011,7 @@ export default function BookingDetailDrawer() {
                   <RotateCcw className="w-4 h-4 text-[#C9A052]" />
                   <span>Revise Booking</span>
                 </button>
-                : <span className="text-[11px] font-mono font-bold text-gray-500">Older iteration · view only</span>}
+                : <span className="text-[12px] font-mono font-bold text-gray-500">Older iteration · view only</span>}
                 {booking.status !== "dispatched" && (
                   <button
                     onClick={() => updateBookingStatus(booking.id, "dispatched")}
@@ -1043,7 +1043,7 @@ export default function BookingDetailDrawer() {
             <div className="bg-white border border-[#D1C9BC] rounded-2xl max-w-4xl w-full max-h-[92vh] shadow-2xl overflow-hidden flex flex-col">
               <div className="px-6 py-5 bg-[#0F1420] text-white flex items-start justify-between border-b border-[#1C2436]">
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest font-bold text-[#C9A052]">BOOKING REVISION · {booking.bookingRevisionId || booking.tripNumber}</span>
+                  <span className="text-[12px] font-mono uppercase tracking-widest font-bold text-[#C9A052]">BOOKING REVISION · {booking.bookingRevisionId || booking.tripNumber}</span>
                   <h3 className="mt-1 text-xl font-black">Revise Booked Trip</h3>
                   <p className="mt-1 text-xs text-gray-300">Review the itinerary and itemize additions or reductions before creating the next iteration.</p>
                 </div>
@@ -1056,19 +1056,19 @@ export default function BookingDetailDrawer() {
                   <h4 className="text-xs font-mono uppercase tracking-wider font-bold text-[#0F1420] border-b border-[#E0DAD0] pb-2">Booking Details</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="p-3 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                      <span className="text-[10px] font-mono uppercase text-gray-500">Client / Account</span>
+                      <span className="text-[12px] font-mono uppercase text-gray-500">Client / Account</span>
                       <p className="mt-1 font-bold text-[#0F1420]">{booking.client.fullName}</p>
-                      <p className="text-[10px] text-gray-500">{booking.accountNumber}</p>
+                      <p className="text-[12px] text-gray-500">{booking.accountNumber}</p>
                     </div>
                     <div className="p-3 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                      <span className="text-[10px] font-mono uppercase text-gray-500">Aircraft</span>
+                      <span className="text-[12px] font-mono uppercase text-gray-500">Aircraft</span>
                       <p className="mt-1 font-bold text-[#0F1420]">{booking.aircraft.name}</p>
-                      <p className="text-[10px] text-gray-500">{booking.aircraft.registration || "Registration pending"}</p>
+                      <p className="text-[12px] text-gray-500">{booking.aircraft.registration || "Registration pending"}</p>
                     </div>
                     <div className="p-3 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                      <span className="text-[10px] font-mono uppercase text-gray-500">Trip / Current Revision</span>
+                      <span className="text-[12px] font-mono uppercase text-gray-500">Trip / Current Revision</span>
                       <p className="mt-1 font-bold font-mono text-[#0F1420]">{booking.tripId || "Pending assignment"}</p>
-                      <p className="text-[10px] text-gray-500">{booking.bookingRevisionId || "Original booking"}</p>
+                      <p className="text-[12px] text-gray-500">{booking.bookingRevisionId || "Original booking"}</p>
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#E0DAD0] overflow-hidden divide-y divide-[#E0DAD0]">
@@ -1085,7 +1085,7 @@ export default function BookingDetailDrawer() {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h4 className="text-xs font-mono uppercase tracking-wider font-bold text-[#0F1420]">Revision Adjustments</h4>
-                      <p className="text-[11px] text-gray-500 mt-1">Enter positive amounts for additions and negative amounts for removals or reductions.</p>
+                      <p className="text-[12px] text-gray-500 mt-1">Enter positive amounts for additions and negative amounts for removals or reductions.</p>
                     </div>
                     <button
                       type="button"
@@ -1130,7 +1130,7 @@ export default function BookingDetailDrawer() {
                     </div>
                   )}
                   <label className="block space-y-1">
-                    <span className="text-[10px] font-mono uppercase text-gray-500">Revision reason</span>
+                    <span className="text-[12px] font-mono uppercase text-gray-500">Revision reason</span>
                     <textarea
                       rows={2}
                       value={bookingRevisionReason}
@@ -1143,21 +1143,21 @@ export default function BookingDetailDrawer() {
 
                 <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                    <span className="text-[10px] font-mono uppercase text-gray-500">Current Total</span>
+                    <span className="text-[12px] font-mono uppercase text-gray-500">Current Total</span>
                     <p className="mt-1 font-bold font-mono text-[#0F1420]">{formatCurrency(booking.pricing.totalFlightPrice, booking.pricing.currency)}</p>
                   </div>
                   <div className="p-3 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
-                    <span className="text-[10px] font-mono uppercase text-gray-500">Net Adjustment</span>
+                    <span className="text-[12px] font-mono uppercase text-gray-500">Net Adjustment</span>
                     <p className={`mt-1 font-bold font-mono ${revisionAdjustments.reduce((sum, item) => sum + item.amount, 0) < 0 ? "text-red-700" : "text-emerald-700"}`}>
                       {formatCurrency(revisionAdjustments.reduce((sum, item) => sum + item.amount, 0), booking.pricing.currency)}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-[#0F1420] border border-[#1C2436]">
-                    <span className="text-[10px] font-mono uppercase text-[#C9A052]">Revised Trip Total</span>
+                    <span className="text-[12px] font-mono uppercase text-[#C9A052]">Revised Trip Total</span>
                     <p className="mt-1 font-black font-mono text-white">{formatCurrency(booking.pricing.totalFlightPrice + revisionAdjustments.reduce((sum, item) => sum + item.amount, 0), booking.pricing.currency)}</p>
                   </div>
                 </section>
-                <p className="text-[11px] text-gray-500">A new booking iteration will be created. A price change automatically generates the corresponding credit/debit note.</p>
+                <p className="text-[12px] text-gray-500">A new booking iteration will be created. A price change automatically generates the corresponding credit/debit note.</p>
                 {bookingRevisionError && (
                   <p role="alert" className="text-xs text-red-700">{bookingRevisionError}</p>
                 )}
@@ -1237,18 +1237,18 @@ export default function BookingDetailDrawer() {
               <div className="space-y-3 text-xs">
                 <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E0DAD0] grid grid-cols-2 gap-3">
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-gray-500">Trip Reference</span>
+                    <span className="text-[12px] font-mono uppercase text-gray-500">Trip Reference</span>
                     <p className="font-bold font-mono text-[#0F1420]">{booking.tripNumber}</p>
                   </div>
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-gray-500">Client Account</span>
+                    <span className="text-[12px] font-mono uppercase text-gray-500">Client Account</span>
                     <p className="font-bold text-[#0F1420]">{booking.client.fullName}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-600 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-gray-600 mb-1">
                       Original Invoiced Total (€)
                     </label>
                     <input
@@ -1260,7 +1260,7 @@ export default function BookingDetailDrawer() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-600 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-gray-600 mb-1">
                       Revised / New Route Amount (€)
                     </label>
                     <input
@@ -1274,7 +1274,7 @@ export default function BookingDetailDrawer() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-600 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-gray-600 mb-1">
                       Cancellation Charges (€)
                     </label>
                     <input
@@ -1287,7 +1287,7 @@ export default function BookingDetailDrawer() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-600 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-gray-600 mb-1">
                       Complementary Services / Credit (€)
                     </label>
                     <input
@@ -1315,18 +1315,18 @@ export default function BookingDetailDrawer() {
 
                   return (
                     <div className="p-3.5 rounded-xl bg-[#0F1420] text-white space-y-1">
-                      <span className="text-[10px] font-mono uppercase text-[#C9A052] font-bold">
+                      <span className="text-[12px] font-mono uppercase text-[#C9A052] font-bold">
                         PULLED BALANCE SETTLEMENT
                       </span>
                       {weOweClient > 0 ? (
                         <div className="flex items-center justify-between">
                           <span className="text-xs text-emerald-400 font-bold">Money We Owe Client (Refund / Credit):</span>
-                          <span className="text-base font-black font-mono text-emerald-400">€{weOweClient.toLocaleString()}</span>
+                          <span className="text-base font-black font-mono text-emerald-400">€{weOweClient.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                       ) : clientOwes > 0 ? (
                         <div className="flex items-center justify-between">
                           <span className="text-xs text-amber-400 font-bold">Money Client Owes Us (Balance Due):</span>
-                          <span className="text-base font-black font-mono text-amber-400">€{clientOwes.toLocaleString()}</span>
+                          <span className="text-base font-black font-mono text-amber-400">€{clientOwes.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                       ) : (
                         <div className="text-xs text-gray-300">Net balance is €0 (Full parity)</div>
@@ -1336,7 +1336,7 @@ export default function BookingDetailDrawer() {
                 })()}
 
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-600 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-gray-600 mb-1">
                     Settlement Reason / Notes
                   </label>
                   <textarea
@@ -1419,7 +1419,7 @@ export default function BookingDetailDrawer() {
                 </p>
 
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-600 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-gray-600 mb-1">
                     Signatory Full Legal Name
                   </label>
                   <input
@@ -1431,7 +1431,7 @@ export default function BookingDetailDrawer() {
                   />
                 </div>
 
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] space-y-1">
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[12px] space-y-1">
                   <span className="font-bold flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                     Immediate System Effect

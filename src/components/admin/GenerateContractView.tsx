@@ -363,7 +363,7 @@ export default function GenerateContractView() {
       <div className="bg-[#0F1420] text-white rounded-2xl p-6 sm:p-8 border border-[#1C2436] shadow-xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase flex items-center gap-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase flex items-center gap-1">
               <ScrollText className="w-3 h-3" />
               CHARTER CONTRACTS & AGREEMENTS
             </span>
@@ -482,7 +482,7 @@ export default function GenerateContractView() {
                           Trip: {contract.tripNumber}
                         </span>
                         <span
-                          className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                          className={`text-[12px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                             isSigned
                               ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                               : "bg-amber-100 text-amber-800 border-amber-300"
@@ -526,11 +526,11 @@ export default function GenerateContractView() {
                   {/* Right: Value & Actions */}
                   <div className="flex items-center justify-between lg:justify-end gap-4 w-full lg:w-auto pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
                     <div className="text-left lg:text-right">
-                      <div className="text-[10px] font-mono text-gray-400 uppercase">Charter Value</div>
+                      <div className="text-[12px] font-mono text-gray-400 uppercase">Charter Value</div>
                       <div className="text-lg font-black text-[#0F1420] font-mono">
                         {formatCurrency(contractTotal, currencySymbol)}
                       </div>
-                      <div className="text-[10px] font-mono text-gray-500">
+                      <div className="text-[12px] font-mono text-gray-500">
                         {contract.legs.length} Leg(s) Covered
                       </div>
                     </div>
@@ -642,7 +642,7 @@ export default function GenerateContractView() {
       {/* Booking / Key-in Lookup Bar */}
       <div className="bg-white p-5 rounded-2xl border border-[#E0DAD0] shadow-sm grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
         <div className="md:col-span-6">
-          <label className="block text-[11px] font-mono uppercase text-gray-500 font-bold mb-1.5 flex items-center gap-1.5">
+          <label className="block text-[12px] font-mono uppercase text-gray-500 font-bold mb-1.5 flex items-center gap-1.5">
             <Search className="w-3.5 h-3.5 text-[#C9A052]" />
             Key in Trip #, Invoice #, Quote Ref, or Account #
           </label>
@@ -656,7 +656,7 @@ export default function GenerateContractView() {
         </div>
 
         <div className="md:col-span-6">
-          <label className="block text-[11px] font-mono uppercase text-gray-500 font-bold mb-1.5">
+          <label className="block text-[12px] font-mono uppercase text-gray-500 font-bold mb-1.5">
             Or Select From Existing Proposals & Bookings:
           </label>
           <select
@@ -682,14 +682,14 @@ export default function GenerateContractView() {
               <Building className="w-4 h-4 text-[#C9A052]" />
               1. The Carrier (Private Jet Operator)
             </h3>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+            <span className="text-[12px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
               EASA Part-CAT
             </span>
           </div>
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Carrier Legal Entity</label>
+              <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Carrier Legal Entity</label>
               <input
                 type="text"
                 value={carrierEntity}
@@ -699,7 +699,7 @@ export default function GenerateContractView() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Commercial Registry</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Commercial Registry</label>
                 <input
                   type="text"
                   value={carrierRegistry}
@@ -708,7 +708,7 @@ export default function GenerateContractView() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">VAT Number</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">VAT Number</label>
                 <input
                   type="text"
                   value={carrierVat}
@@ -718,7 +718,7 @@ export default function GenerateContractView() {
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Authorized Carrier Officer</label>
+              <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Authorized Carrier Officer</label>
               <input
                 type="text"
                 value={carrierRep}
@@ -736,7 +736,7 @@ export default function GenerateContractView() {
               <User className="w-4 h-4 text-[#C9A052]" />
               2. The Charterer (Client Account)
             </h3>
-            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+            <span className="text-[12px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
               Ref: {accountNumber}
             </span>
           </div>
@@ -744,7 +744,7 @@ export default function GenerateContractView() {
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Charterer Full Name</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Charterer Full Name</label>
                 <input
                   type="text"
                   value={clientName}
@@ -753,7 +753,7 @@ export default function GenerateContractView() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Linked Account #</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Linked Account #</label>
                 <input
                   type="text"
                   value={accountNumber}
@@ -765,7 +765,7 @@ export default function GenerateContractView() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Company / Entity</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Company / Entity</label>
                 <input
                   type="text"
                   value={companyName}
@@ -774,7 +774,7 @@ export default function GenerateContractView() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Client Email</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Client Email</label>
                 <input
                   type="email"
                   value={clientEmail}
@@ -786,7 +786,7 @@ export default function GenerateContractView() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Billing Street Address</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Billing Street Address</label>
                 <input
                   type="text"
                   value={streetAddress}
@@ -795,7 +795,7 @@ export default function GenerateContractView() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">City, State / Country</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">City, State / Country</label>
                 <input
                   type="text"
                   value={cityCountry}
@@ -823,7 +823,7 @@ export default function GenerateContractView() {
         {/* Aircraft details */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#FBF9F5] p-4 rounded-xl border border-gray-200 text-xs">
           <div>
-            <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Aircraft Model</label>
+            <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Aircraft Model</label>
             <select
               value={aircraftName}
               onChange={(e) => {
@@ -845,7 +845,7 @@ export default function GenerateContractView() {
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Aircraft Category</label>
+            <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Aircraft Category</label>
             <input
               type="text"
               value={aircraftCategory}
@@ -855,7 +855,7 @@ export default function GenerateContractView() {
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Passenger Seats</label>
+            <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Passenger Seats</label>
             <input
               type="number"
               value={passengerSeats}
@@ -905,7 +905,7 @@ export default function GenerateContractView() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">Date</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-400 mb-1">Date</label>
                   <input
                     type="text"
                     value={leg.flightDate}
@@ -920,7 +920,7 @@ export default function GenerateContractView() {
 
                 {/* Origin Dropdown */}
                 <div className="md:col-span-3 space-y-1.5">
-                  <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">Origin Airport & FBO</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-400 mb-1">Origin Airport & FBO</label>
                   <AirportSearchSelect
                     value={leg.origin.icao}
                     onChange={(code) => {
@@ -957,7 +957,7 @@ export default function GenerateContractView() {
                           setLegs(updated);
                         }
                       }}
-                      className="w-full bg-[#F5F2EC] border border-[#C9A052]/40 rounded-lg px-2 py-1 text-[10px] font-semibold text-[#0F1420] outline-none"
+                      className="w-full bg-[#F5F2EC] border border-[#C9A052]/40 rounded-lg px-2 py-1 text-[12px] font-semibold text-[#0F1420] outline-none"
                     >
                       {getAirportFbos(leg.origin.icao).map((f) => (
                         <option key={f.id} value={f.id}>
@@ -970,7 +970,7 @@ export default function GenerateContractView() {
 
                 {/* Destination Dropdown */}
                 <div className="md:col-span-3 space-y-1.5">
-                  <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">Destination Airport & FBO</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-400 mb-1">Destination Airport & FBO</label>
                   <AirportSearchSelect
                     value={leg.destination.icao}
                     onChange={(code) => {
@@ -1007,7 +1007,7 @@ export default function GenerateContractView() {
                           setLegs(updated);
                         }
                       }}
-                      className="w-full bg-[#F5F2EC] border border-[#C9A052]/40 rounded-lg px-2 py-1 text-[10px] font-semibold text-[#0F1420] outline-none"
+                      className="w-full bg-[#F5F2EC] border border-[#C9A052]/40 rounded-lg px-2 py-1 text-[12px] font-semibold text-[#0F1420] outline-none"
                     >
                       {getAirportFbos(leg.destination.icao).map((f) => (
                         <option key={f.id} value={f.id}>
@@ -1019,7 +1019,7 @@ export default function GenerateContractView() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">Times</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-400 mb-1">Times</label>
                   <input
                     type="text"
                     value={`${leg.departureTimeLocal} - ${leg.arrivalTimeLocal}`}
@@ -1030,7 +1030,7 @@ export default function GenerateContractView() {
                       if (arr) updated[index].arrivalTimeLocal = arr.trim();
                       setLegs(updated);
                     }}
-                    className="w-full bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 font-mono text-[11px] focus:border-[#C9A052] outline-none"
+                    className="w-full bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 font-mono text-[12px] focus:border-[#C9A052] outline-none"
                   />
                 </div>
 
@@ -1061,7 +1061,7 @@ export default function GenerateContractView() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="space-y-3 text-xs">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Aircraft Base Charter Fee</label>
+              <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Aircraft Base Charter Fee</label>
               <input
                 type="number"
                 value={flightPrice}
@@ -1070,7 +1070,7 @@ export default function GenerateContractView() {
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Airport & Handling Surcharges</label>
+              <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Airport & Handling Surcharges</label>
               <input
                 type="number"
                 value={airportFees}
@@ -1079,7 +1079,7 @@ export default function GenerateContractView() {
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Passenger Terminal Fees</label>
+              <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Passenger Terminal Fees</label>
               <input
                 type="number"
                 value={passengerFees}
@@ -1091,7 +1091,7 @@ export default function GenerateContractView() {
 
           {/* Payment Choice (Wire vs Card 3.5%) */}
           <div className="p-4 bg-[#FBF9F5] rounded-xl border border-gray-200 space-y-3 text-xs">
-            <label className="block text-[10px] font-mono uppercase text-gray-500 font-bold">
+            <label className="block text-[12px] font-mono uppercase text-gray-500 font-bold">
               Payment Choice & Card Processing
             </label>
             <div className="space-y-2">
@@ -1105,7 +1105,7 @@ export default function GenerateContractView() {
                 />
                 <div>
                   <p className="font-bold text-gray-900">Direct Bank Wire / SEPA</p>
-                  <p className="text-[10px] text-gray-500">0% transaction surcharge (Preferred)</p>
+                  <p className="text-[12px] text-gray-500">0% transaction surcharge (Preferred)</p>
                 </div>
               </label>
 
@@ -1119,7 +1119,7 @@ export default function GenerateContractView() {
                 />
                 <div>
                   <p className="font-bold text-gray-900">Credit / Debit Card</p>
-                  <p className="text-[10px] text-amber-700 font-medium">+3.5% processing fee ({formatCurrency(cardFee.feeAmount, currency)})</p>
+                  <p className="text-[12px] text-amber-700 font-medium">+3.5% processing fee ({formatCurrency(cardFee.feeAmount, currency)})</p>
                 </div>
               </label>
             </div>
@@ -1150,13 +1150,13 @@ export default function GenerateContractView() {
               <AlertTriangle className="w-4 h-4 text-amber-700" />
               Contractual Terms & Operator Conditions
             </div>
-            <p className="text-[11px] text-amber-800 leading-relaxed">
+            <p className="text-[12px] text-amber-800 leading-relaxed">
               • <strong>Cancellation Policy:</strong> Will be updated later. Standard private aviation charter carriage terms apply.
             </p>
-            <p className="text-[11px] text-amber-800 leading-relaxed">
+            <p className="text-[12px] text-amber-800 leading-relaxed">
               • <strong>Operational Authority:</strong> Commander (Captain) holds absolute operational and safety authority regarding flight routing, weather divergence, and payload.
             </p>
-            <p className="text-[11px] text-amber-800 leading-relaxed">
+            <p className="text-[12px] text-amber-800 leading-relaxed">
               • <strong>Jurisdiction:</strong> English Law with exclusive jurisdiction of the Commercial Court of London / Geneva Arbitration.
             </p>
           </div>
@@ -1179,7 +1179,7 @@ export default function GenerateContractView() {
               onChange={(e) => setSignatoryCarrier(e.target.value)}
               className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 font-serif italic text-base text-gray-900 outline-none"
             />
-            <p className="text-[10px] text-gray-500 font-mono">Carrier Authorized Representative • London & Geneva</p>
+            <p className="text-[12px] text-gray-500 font-mono">Carrier Authorized Representative • London & Geneva</p>
           </div>
 
           <div className="p-4 bg-[#FBF9F5] border border-gray-200 rounded-xl space-y-2">
@@ -1190,7 +1190,7 @@ export default function GenerateContractView() {
               onChange={(e) => setSignatoryClient(e.target.value)}
               className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 font-serif italic text-base text-gray-900 outline-none"
             />
-            <p className="text-[10px] text-gray-500 font-mono">Signatory / Authorized Passenger</p>
+            <p className="text-[12px] text-gray-500 font-mono">Signatory / Authorized Passenger</p>
           </div>
         </div>
 

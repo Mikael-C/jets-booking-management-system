@@ -80,12 +80,12 @@ export default function FlightLegMap({
       {/* Top Header Badge */}
       <div className="absolute top-2.5 left-3 flex items-center gap-1.5 z-10">
         <span className="flex h-2 w-2 rounded-full bg-[#C9A052] animate-ping" />
-        <span className="text-[10px] uppercase tracking-wider font-semibold text-[#C9A052] font-mono">
+        <span className="text-[12px] uppercase tracking-wider font-semibold text-[#C9A052] font-mono">
           LEG {legNumber} ROUTE RADAR
         </span>
       </div>
 
-      <div className="absolute top-2.5 right-3 flex items-center gap-1.5 z-10 text-[10px] text-gray-400 font-mono">
+      <div className="absolute top-2.5 right-3 flex items-center gap-1.5 z-10 text-[12px] text-gray-400 font-mono">
         <Navigation className="w-3 h-3 text-[#C9A052]" />
         <span>{distanceNm} NM</span>
         <span className="text-gray-600">•</span>
@@ -182,28 +182,28 @@ export default function FlightLegMap({
       {/* Bottom Labels with Exact Airport Names & City Locations */}
       <div className="absolute bottom-2 inset-x-3 flex items-center justify-between text-xs z-10 bg-[#0B101A]/85 backdrop-blur-xs py-1 px-2 rounded-lg border border-white/5">
         <div className="flex flex-col max-w-[45%]">
-          <span className="font-bold text-white text-[11px] tracking-wide flex items-center gap-1">
-            <span className="px-1.5 py-0.2 rounded bg-[#C9A052]/25 text-[#C9A052] text-[10px] font-mono font-bold">
+          <span className="font-bold text-white text-[12px] tracking-wide flex items-center gap-1">
+            <span className="px-1.5 py-0.2 rounded bg-[#C9A052]/25 text-[#C9A052] text-[12px] font-mono font-bold">
               {origin.iata ? `${origin.icao}/${origin.iata}` : origin.icao}
             </span>
             <span className="truncate text-gray-200">{origin.city}</span>
           </span>
-          <span className="text-[10px] text-gray-400 truncate">{origin.name}</span>
+          <span className="text-[12px] text-gray-400 truncate">{origin.name}</span>
         </div>
 
-        <div className="flex items-center gap-1 text-[9px] text-[#C9A052] px-2 py-0.5 rounded-full bg-[#141A29] border border-[#C9A052]/30">
+        <div className="flex items-center gap-1 text-[12px] text-[#C9A052] px-2 py-0.5 rounded-full bg-[#141A29] border border-[#C9A052]/30">
           <Plane className="w-2.5 h-2.5 transform rotate-45 text-[#C9A052]" />
           <span className="font-mono font-bold">DIRECT</span>
         </div>
 
         <div className="flex flex-col items-end max-w-[45%] text-right">
-          <span className="font-bold text-white text-[11px] tracking-wide flex items-center gap-1">
+          <span className="font-bold text-white text-[12px] tracking-wide flex items-center gap-1">
             <span className="truncate text-gray-200">{destination.city}</span>
-            <span className="px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-400 text-[10px] font-mono font-bold">
+            <span className="px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-400 text-[12px] font-mono font-bold">
               {destination.iata ? `${destination.icao}/${destination.iata}` : destination.icao}
             </span>
           </span>
-          <span className="text-[10px] text-gray-400 truncate">{destination.name}</span>
+          <span className="text-[12px] text-gray-400 truncate">{destination.name}</span>
         </div>
       </div>
     </div>

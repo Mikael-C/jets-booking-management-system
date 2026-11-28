@@ -6,6 +6,7 @@
  * [placeholder] so it is easy to spot and fill in.
  */
 import React from "react";
+import Oid, { parseId } from "@/components/ui/Oid";
 import type { AppSettings } from "@/types/aviation";
 import { useAviation } from "@/lib/aviationContext";
 import { initialSettings } from "@/data/initialSettings";
@@ -88,7 +89,10 @@ export function TitleBlock({ title, meta }: { title: string; meta: { label: stri
         {meta.map((m) => (
           <React.Fragment key={m.label}>
             <span className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[#4B5563] self-center">{m.label}</span>
-            <span className={`text-right ${m.mono ? mono : ""}`}>{m.value}</span>
+            <span className={`text-right ${m.mono ? mono : ""}`}>
+              {/* Document numbers: the shared ID component, print proportions (core full size, affixes 67 %) */}
+              {m.mono && typeof m.value === "string" && parseId(m.value) ? <Oid id={m.value} className="oid-print" /> : m.value}
+            </span>
           </React.Fragment>
         ))}
       </div>

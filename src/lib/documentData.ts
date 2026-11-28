@@ -224,7 +224,9 @@ export function legAircraft(b: Booking, leg: FlightLeg, index: number): Aircraft
   const op = (b.legOperators || []).find((o) => o.legNumber === (leg.legNumber || index + 1));
   const sameAsTrip = !spec.name && (!leg.aircraftType || leg.aircraftType === base.name) && (!op?.aircraftName || op.aircraftName === base.name);
   const name = spec.name || leg.aircraftType || op?.aircraftName || base.name || "";
-  const src: any = sameAsTrip ? base : spec;
+  // One source for the aircraft's details: what was entered on the quote for this leg; the trip aircraft only
+  // fills what the quote left empty (so the built year is the same in every place it is shown)
+  const src: any = sameAsTrip ? { ...base, ...Object.fromEntries(Object.entries(spec).filter(([, v]) => v !== undefined && v !== null && v !== "")) } : spec;
   const category = spec.categoryLabel || spec.category || (sameAsTrip ? base.categoryLabel || CATEGORY_LABEL[base.category] : "") || "";
   const lavOn = src.lavatoryOnBoard ?? src.toilette;
   const lavType = String(src.lavatoryType || (lavOn ? "Enclosed" : "")).toLowerCase();

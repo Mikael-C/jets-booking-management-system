@@ -12,8 +12,8 @@ interface TripSourcingTabProps {
   userName: string;
 }
 
-const thCls = "text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 px-3 py-3 whitespace-nowrap";
-const labelCls = "block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
+const thCls = "text-left text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 px-3 py-3 whitespace-nowrap";
+const labelCls = "block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
 const inputCls =
   "w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500";
 

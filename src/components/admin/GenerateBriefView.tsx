@@ -461,7 +461,7 @@ export default function GenerateBriefView() {
       <div className="bg-[#0F1420] text-white rounded-2xl p-6 sm:p-8 border border-[#1C2436] shadow-xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase flex items-center gap-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 uppercase flex items-center gap-1">
               <Compass className="w-3 h-3" />
               OPERATIONS DISPATCH CENTER • FLIGHT BRIEFS
             </span>
@@ -588,7 +588,7 @@ export default function GenerateBriefView() {
                           Tail: {brief.aircraft.registration || "OE-FFB"}
                         </span>
                         <span
-                          className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                          className={`text-[12px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                             isCompleted
                               ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                               : isDispatched
@@ -635,11 +635,11 @@ export default function GenerateBriefView() {
                   {/* Right: Aircraft & Actions */}
                   <div className="flex items-center justify-between lg:justify-end gap-4 w-full lg:w-auto pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
                     <div className="text-left lg:text-right">
-                      <div className="text-[10px] font-mono text-gray-400 uppercase">Assigned Aircraft</div>
+                      <div className="text-[12px] font-mono text-gray-400 uppercase">Assigned Aircraft</div>
                       <div className="text-sm font-black text-[#0F1420]">
                         {brief.aircraft.name}
                       </div>
-                      <div className="text-[10px] font-mono text-gray-500">
+                      <div className="text-[12px] font-mono text-gray-500">
                         {brief.legs.length} Leg(s) Scheduled
                       </div>
                     </div>
@@ -707,7 +707,7 @@ export default function GenerateBriefView() {
           <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
+                <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
                   OPERATIONS DISPATCH CENTER
                 </span>
                 <span className="text-xs text-[#0F1420]/60">Flight Brief PDF Generator</span>
@@ -744,7 +744,7 @@ export default function GenerateBriefView() {
             <Search className="w-4 h-4 text-[#C9A052]" />
             Search Flights by Trip ID or Client's Name
           </label>
-          <span className="text-[11px] text-gray-500 font-mono">
+          <span className="text-[12px] text-gray-500 font-mono">
             {matchingBookings.length} matching missions
           </span>
         </div>
@@ -769,7 +769,7 @@ export default function GenerateBriefView() {
                 setSearchQuery("");
                 setIsSearchOpen(false);
               }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-1 text-[10px] font-mono text-gray-500 hover:text-gray-900 bg-gray-200 hover:bg-gray-300 rounded"
+              className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-1 text-[12px] font-mono text-gray-500 hover:text-gray-900 bg-gray-200 hover:bg-gray-300 rounded"
             >
               Clear
             </button>
@@ -802,14 +802,14 @@ export default function GenerateBriefView() {
                           <span className="font-mono font-black text-[#0F1420] text-sm">
                             {b.tripNumber}
                           </span>
-                          <span className="text-[10px] text-gray-400 font-mono">
+                          <span className="text-[12px] text-gray-400 font-mono">
                             {b.quoteReference || b.id}
                           </span>
                         </div>
                         <div className="border-l border-gray-300 pl-3">
                           <p className="font-bold text-[#0F1420]">{b.client?.fullName}</p>
                           {b.client?.companyName && (
-                            <p className="text-[10px] text-gray-500">{b.client.companyName}</p>
+                            <p className="text-[12px] text-gray-500">{b.client.companyName}</p>
                           )}
                         </div>
                       </div>
@@ -818,7 +818,7 @@ export default function GenerateBriefView() {
                         <div className="font-mono font-bold text-[#C9A052] text-xs">
                           {firstLeg?.origin?.icao || (firstLeg as any)?.fromIcao || "---"} → {firstLeg?.destination?.icao || (firstLeg as any)?.toIcao || "---"}
                         </div>
-                        <div className="text-[10px] text-gray-500 font-mono">
+                        <div className="text-[12px] text-gray-500 font-mono">
                           {b.aircraft?.name} • {firstLeg?.flightDate || b.contractDate}
                         </div>
                       </div>
@@ -833,14 +833,14 @@ export default function GenerateBriefView() {
         {/* Active Loaded Summary Bar */}
         <div className="flex items-center justify-between text-xs bg-[#F5F2EC] px-3.5 py-2 rounded-xl border border-[#E0DAD0]">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] uppercase font-mono text-gray-500 font-bold">Selected Trip:</span>
+            <span className="text-[12px] uppercase font-mono text-gray-500 font-bold">Selected Trip:</span>
             <span className="font-mono font-bold text-[#0F1420] bg-white px-2 py-0.5 rounded border border-[#E0DAD0]">{tripNumber}</span>
             <span className="text-gray-400">•</span>
             <span className="font-bold text-[#0F1420]">{clientName}</span>
             <span className="text-gray-400">•</span>
             <span className="font-mono text-gray-600">{aircraftName} ({aircraftRegistration})</span>
           </div>
-          <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-300">
+          <span className="text-[12px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-300">
             Loaded for Flight Brief
           </span>
         </div>
@@ -868,7 +868,7 @@ export default function GenerateBriefView() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Contract Date
               </label>
               <input
@@ -882,7 +882,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Trip No.
               </label>
               <input
@@ -896,7 +896,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Account No.
               </label>
               <input
@@ -910,7 +910,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Quote Expiration
               </label>
               <input
@@ -938,7 +938,7 @@ export default function GenerateBriefView() {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Client / Company Name
                 </label>
                 <input
@@ -952,7 +952,7 @@ export default function GenerateBriefView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Street Address
                 </label>
                 <input
@@ -965,7 +965,7 @@ export default function GenerateBriefView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   City & Country
                 </label>
                 <input
@@ -991,7 +991,7 @@ export default function GenerateBriefView() {
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Company Name
                   </label>
                   <input
@@ -1002,7 +1002,7 @@ export default function GenerateBriefView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Representative
                   </label>
                   <input
@@ -1016,7 +1016,7 @@ export default function GenerateBriefView() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Support Email
                   </label>
                   <input
@@ -1027,7 +1027,7 @@ export default function GenerateBriefView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                  <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                     Support Phone
                   </label>
                   <input
@@ -1040,7 +1040,7 @@ export default function GenerateBriefView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   VAT Number
                 </label>
                 <input
@@ -1065,7 +1065,7 @@ export default function GenerateBriefView() {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3 text-xs">
             <div className="col-span-2">
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Aircraft Model
               </label>
               <input
@@ -1079,7 +1079,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Registration / Tail
               </label>
               <input
@@ -1093,7 +1093,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Year of Manufacture
               </label>
               <input
@@ -1106,7 +1106,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Year of Refurbishment
               </label>
               <input
@@ -1119,7 +1119,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Passenger Seats
               </label>
               <input
@@ -1133,7 +1133,7 @@ export default function GenerateBriefView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Toilette
               </label>
               <select
@@ -1189,7 +1189,7 @@ export default function GenerateBriefView() {
                     <button
                       type="button"
                       onClick={() => handleRemoveLeg(index)}
-                      className="flex items-center gap-1 text-[11px] font-bold text-red-600 hover:text-red-800 bg-red-100 hover:bg-red-200 px-2.5 py-1 rounded-lg transition-colors"
+                      className="flex items-center gap-1 text-[12px] font-bold text-red-600 hover:text-red-800 bg-red-100 hover:bg-red-200 px-2.5 py-1 rounded-lg transition-colors"
                     >
                       <Trash2 className="w-3 h-3" />
                       <span>Remove Leg</span>
@@ -1200,7 +1200,7 @@ export default function GenerateBriefView() {
                 {/* Leg Itinerary Grid: Date, Origin, Dest, Dep, Arr, Duration, Pax, Callsign, Reg */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-9 gap-3 text-xs">
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Date
                     </label>
                     <input
@@ -1214,7 +1214,7 @@ export default function GenerateBriefView() {
                   </div>
 
                   <div>
-                    <label className="flex items-center gap-1 text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="flex items-center gap-1 text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       <Lock className="w-3 h-3 text-[#C9A052]" />
                       <span>From (Airport) — Locked Route</span>
                     </label>
@@ -1223,12 +1223,12 @@ export default function GenerateBriefView() {
                         <span className="text-[#C9A052] font-black mr-1.5">[{leg.originIcao}]</span>
                         <span>{findAirportByCode(leg.originIcao)?.city || leg.originIcao} — {findAirportByCode(leg.originIcao)?.name || ""}</span>
                       </div>
-                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#0F1420]/10 text-gray-600 flex-shrink-0 ml-1">LOCKED</span>
+                      <span className="text-[12px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#0F1420]/10 text-gray-600 flex-shrink-0 ml-1">LOCKED</span>
                     </div>
                   </div>
 
                   <div>
-                    <label className="flex items-center gap-1 text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="flex items-center gap-1 text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       <Lock className="w-3 h-3 text-[#C9A052]" />
                       <span>To (Airport) — Locked Route</span>
                     </label>
@@ -1237,12 +1237,12 @@ export default function GenerateBriefView() {
                         <span className="text-[#C9A052] font-black mr-1.5">[{leg.destIcao}]</span>
                         <span>{findAirportByCode(leg.destIcao)?.city || leg.destIcao} — {findAirportByCode(leg.destIcao)?.name || ""}</span>
                       </div>
-                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#0F1420]/10 text-gray-600 flex-shrink-0 ml-1">LOCKED</span>
+                      <span className="text-[12px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#0F1420]/10 text-gray-600 flex-shrink-0 ml-1">LOCKED</span>
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Departure
                     </label>
                     <input
@@ -1256,7 +1256,7 @@ export default function GenerateBriefView() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Arrival
                     </label>
                     <input
@@ -1270,7 +1270,7 @@ export default function GenerateBriefView() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Flight Time
                     </label>
                     <input
@@ -1283,7 +1283,7 @@ export default function GenerateBriefView() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Pax Count
                     </label>
                     <input
@@ -1296,7 +1296,7 @@ export default function GenerateBriefView() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Flight #
                     </label>
                     <input
@@ -1310,7 +1310,7 @@ export default function GenerateBriefView() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                       Tail Reg.
                     </label>
                     <input
@@ -1328,14 +1328,14 @@ export default function GenerateBriefView() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white p-3.5 rounded-xl border border-[#E0DAD0]">
                   {/* Crew Assignment for this leg */}
                   <div className="space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-[#0F1420]">
+                    <div className="flex items-center gap-1.5 text-[12px] font-mono font-bold uppercase text-[#0F1420]">
                       <Shield className="w-3.5 h-3.5 text-[#C9A052]" />
                       <span>Assigned Crew (Leg #{index + 1})</span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div>
-                        <label className="block text-[10px] font-mono uppercase text-gray-500 mb-0.5">CMDR Name</label>
+                        <label className="block text-[12px] font-mono uppercase text-gray-500 mb-0.5">CMDR Name</label>
                         <input
                           type="text"
                           placeholder="Steffen AZAM"
@@ -1345,7 +1345,7 @@ export default function GenerateBriefView() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono uppercase text-gray-500 mb-0.5">CMDR Phone</label>
+                        <label className="block text-[12px] font-mono uppercase text-gray-500 mb-0.5">CMDR Phone</label>
                         <input
                           type="tel"
                           placeholder="+33 6 61 39 47 63"
@@ -1355,7 +1355,7 @@ export default function GenerateBriefView() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono uppercase text-gray-500 mb-0.5">F/O Name</label>
+                        <label className="block text-[12px] font-mono uppercase text-gray-500 mb-0.5">F/O Name</label>
                         <input
                           type="text"
                           placeholder="Franklin BONNIVEAU"
@@ -1365,7 +1365,7 @@ export default function GenerateBriefView() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono uppercase text-gray-500 mb-0.5">F/O Phone</label>
+                        <label className="block text-[12px] font-mono uppercase text-gray-500 mb-0.5">F/O Phone</label>
                         <input
                           type="tel"
                           placeholder="+33 6 61 39 47 00"
@@ -1375,7 +1375,7 @@ export default function GenerateBriefView() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono uppercase text-gray-500 mb-0.5">Flight Attendant Name</label>
+                        <label className="block text-[12px] font-mono uppercase text-gray-500 mb-0.5">Flight Attendant Name</label>
                         <input
                           type="text"
                           placeholder="Claire Dupont"
@@ -1385,7 +1385,7 @@ export default function GenerateBriefView() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-mono uppercase text-gray-500 mb-0.5">Flight Attendant Phone</label>
+                        <label className="block text-[12px] font-mono uppercase text-gray-500 mb-0.5">Flight Attendant Phone</label>
                         <input
                           type="tel"
                           placeholder="+33 6 44 19 88 03"
@@ -1399,17 +1399,17 @@ export default function GenerateBriefView() {
 
                   {/* Passenger Manifest for this leg */}
                   <div className="space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-[#0F1420]">
+                    <div className="flex items-center gap-1.5 text-[12px] font-mono font-bold uppercase text-[#0F1420]">
                       <Users className="w-3.5 h-3.5 text-[#C9A052]" />
                       <span>Passenger Manifest (Leg #{index + 1})</span>
                     </div>
 
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="block text-[10px] font-mono uppercase text-gray-500">
+                        <label className="block text-[12px] font-mono uppercase text-gray-500">
                           Select from Contacts Directory
                         </label>
-                        <span className="text-[10px] text-[#C9A052] font-mono">
+                        <span className="text-[12px] text-[#C9A052] font-mono">
                           {contacts.length} Contacts available
                         </span>
                       </div>
@@ -1446,7 +1446,7 @@ export default function GenerateBriefView() {
                         })}
                       </select>
 
-                      <label className="block text-[10px] font-mono uppercase text-gray-500 mb-0.5">
+                      <label className="block text-[12px] font-mono uppercase text-gray-500 mb-0.5">
                         Passenger Names (Or type custom names, comma-separated) *
                       </label>
                       <textarea
@@ -1459,7 +1459,7 @@ export default function GenerateBriefView() {
                         }`}
                       />
                       {!leg.passengerNames.trim() && (
-                        <p className="text-[10px] text-amber-700 font-mono mt-0.5">
+                        <p className="text-[12px] text-amber-700 font-mono mt-0.5">
                           * Warning: Passenger manifest cannot be empty for flight brief.
                         </p>
                       )}
@@ -1469,7 +1469,7 @@ export default function GenerateBriefView() {
 
                 {/* Ground Handling Agents for this Leg (Departure & Arrival) */}
                 <div className="bg-white p-3.5 rounded-xl border border-[#E0DAD0] space-y-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-[#0F1420]">
+                  <div className="flex items-center gap-1.5 text-[12px] font-mono font-bold uppercase text-[#0F1420]">
                     <Building className="w-3.5 h-3.5 text-[#C9A052]" />
                     <span>FBO Ground Handling Contacts (Leg #{index + 1})</span>
                   </div>
@@ -1478,11 +1478,11 @@ export default function GenerateBriefView() {
                     {/* Departure Handler */}
                     <div className="p-3 bg-[#F9F8F5] rounded-xl border border-[#E0DAD0] space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono font-bold uppercase text-[#9A7A35]">
+                        <span className="text-[12px] font-mono font-bold uppercase text-[#9A7A35]">
                           Departure Handler: {leg.originIcao}
                         </span>
                         {getAirportFbos(leg.originIcao).length > 0 && (
-                          <span className="text-[9px] text-gray-500 font-mono">
+                          <span className="text-[12px] text-gray-500 font-mono">
                             {getAirportFbos(leg.originIcao).length} FBOs available
                           </span>
                         )}
@@ -1540,11 +1540,11 @@ export default function GenerateBriefView() {
                     {/* Arrival Handler */}
                     <div className="p-3 bg-[#F9F8F5] rounded-xl border border-[#E0DAD0] space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono font-bold uppercase text-[#9A7A35]">
+                        <span className="text-[12px] font-mono font-bold uppercase text-[#9A7A35]">
                           Arrival Handler: {leg.destIcao}
                         </span>
                         {getAirportFbos(leg.destIcao).length > 0 && (
-                          <span className="text-[9px] text-gray-500 font-mono">
+                          <span className="text-[12px] text-gray-500 font-mono">
                             {getAirportFbos(leg.destIcao).length} FBOs available
                           </span>
                         )}

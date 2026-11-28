@@ -185,7 +185,7 @@ export default function AircraftSearchSelect({
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap transition-all font-medium ${
+                className={`text-[12px] px-2.5 py-0.5 rounded-full whitespace-nowrap transition-all font-medium ${
                   selectedCategory === cat
                     ? "bg-gray-900 text-white font-semibold shadow-2xs"
                     : "bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900"
@@ -197,7 +197,7 @@ export default function AircraftSearchSelect({
           </div>
 
           {/* Quick Header */}
-          <div className="flex items-center justify-between px-1 pb-1 text-[10px] font-mono text-gray-400 mb-1">
+          <div className="flex items-center justify-between px-1 pb-1 text-[12px] font-mono text-gray-400 mb-1">
             <span>Showing {filteredFleet.length} models</span>
             <span>MODEL • CATEGORY • CAPACITY</span>
           </div>
@@ -208,7 +208,7 @@ export default function AircraftSearchSelect({
               <div className="py-8 text-center text-xs text-gray-400">
                 <Plane className="w-6 h-6 text-gray-300 mx-auto mb-1.5" />
                 <p className="font-semibold text-gray-600">No aircraft matching "{searchQuery}"</p>
-                <p className="text-[11px] mt-0.5 text-gray-400">
+                <p className="text-[12px] mt-0.5 text-gray-400">
                   Try searching by model (e.g. Challenger, King Air, Phenom) or category
                 </p>
               </div>
@@ -231,11 +231,11 @@ export default function AircraftSearchSelect({
                         <span className="font-semibold text-xs text-gray-900 truncate">
                           {aircraft.name}
                         </span>
-                        <span className="px-1.5 py-0.2 rounded text-[10px] font-medium bg-gray-100 text-gray-700 border border-gray-200 shrink-0">
+                        <span className="px-1.5 py-0.2 rounded text-[12px] font-medium bg-gray-100 text-gray-700 border border-gray-200 shrink-0">
                           {aircraft.categoryLabel || aircraft.category}
                         </span>
                       </div>
-                      <div className="text-[11px] text-gray-500 font-sans flex items-center gap-2">
+                      <div className="text-[12px] text-gray-500 font-sans flex items-center gap-2">
                         <span>{aircraft.passengers} passengers</span>
                         <span>•</span>
                         <span>{aircraft.rangeLabel || `${aircraft.range} km`}</span>

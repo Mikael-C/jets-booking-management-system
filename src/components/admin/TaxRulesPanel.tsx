@@ -99,15 +99,15 @@ export default function TaxRulesPanel() {
         <div className="border border-[var(--line)] rounded-xl p-4 space-y-3 bg-slate-50/60">
           <div className="text-sm font-bold">New row</div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               Code
               <input className={inputCls} value={draft.code} placeholder="FR-VAT-DOM" onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} />
             </label>
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               Jurisdiction
               <input className={inputCls} value={draft.jurisdiction} placeholder="France" onChange={(e) => setDraft({ ...draft, jurisdiction: e.target.value })} />
             </label>
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               Type
               <select className={inputCls} value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
                 {Object.entries(TYPE_LABEL).map(([k, v]) => (
@@ -117,7 +117,7 @@ export default function TaxRulesPanel() {
                 ))}
               </select>
             </label>
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               When it applies
               <select className={inputCls} value={draft.appliesTo} onChange={(e) => setDraft({ ...draft, appliesTo: e.target.value })}>
                 {Object.entries(APPLIES_LABEL).map(([k, v]) => (
@@ -127,7 +127,7 @@ export default function TaxRulesPanel() {
                 ))}
               </select>
             </label>
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               Rate
               <div className="flex gap-1.5">
                 <input className={inputCls} type="number" step="0.01" value={draft.rate} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} />
@@ -137,20 +137,20 @@ export default function TaxRulesPanel() {
                 </select>
               </div>
             </label>
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               Effective from
               <input className={inputCls} type="date" value={draft.effectiveFrom} onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} />
             </label>
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               Effective to
               <input className={inputCls} type="date" value={draft.effectiveTo} onChange={(e) => setDraft({ ...draft, effectiveTo: e.target.value })} />
             </label>
-            <label className="text-[11px] font-semibold text-[var(--muted)]">
+            <label className="text-[12px] font-semibold text-[var(--muted)]">
               Source
               <input className={inputCls} value={draft.source} placeholder="Adviser memo, date" onChange={(e) => setDraft({ ...draft, source: e.target.value })} />
             </label>
           </div>
-          <label className="block text-[11px] font-semibold text-[var(--muted)]">
+          <label className="block text-[12px] font-semibold text-[var(--muted)]">
             Wording the invoice must print
             <textarea className={inputCls} rows={2} value={draft.wording} onChange={(e) => setDraft({ ...draft, wording: e.target.value })} />
           </label>
@@ -186,7 +186,7 @@ export default function TaxRulesPanel() {
       {state === "ready" && (
         <div className="overflow-x-auto border border-[var(--line)] rounded-xl">
           <table className="w-full text-[12px]">
-            <thead className="bg-slate-50 text-[10.5px] uppercase tracking-wider text-[var(--muted)]">
+            <thead className="bg-slate-50 text-[12px] uppercase tracking-wider text-[var(--muted)]">
               <tr>
                 <th className="text-left px-3 py-2">Jurisdiction · type</th>
                 <th className="text-left px-3 py-2">When it applies</th>
@@ -205,7 +205,7 @@ export default function TaxRulesPanel() {
                     <tr className="border-t border-[var(--line)] align-top">
                       <td className="px-3 py-2.5">
                         <div className="font-semibold">{r.jurisdiction}</div>
-                        <div className="text-[var(--muted)] font-mono text-[11px]">
+                        <div className="text-[var(--muted)] font-mono text-[12px]">
                           {TYPE_LABEL[r.type] || r.type} · {r.code}
                         </div>
                       </td>
@@ -226,7 +226,7 @@ export default function TaxRulesPanel() {
                       </td>
                       <td className="px-3 py-2.5">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                          className={`inline-block px-2 py-0.5 rounded-full text-[12px] font-bold ${
                             r.status === "confirmed" ? "bg-emerald-50 text-emerald-800 border border-emerald-200" : "bg-amber-50 text-amber-800 border border-amber-200"
                           }`}
                         >
@@ -235,7 +235,7 @@ export default function TaxRulesPanel() {
                         {isEditing ? (
                           <input className={`${inputCls} mt-1`} value={edit.source ?? r.source ?? ""} onChange={(e) => setEdit({ ...edit, source: e.target.value })} />
                         ) : (
-                          <div className="text-[var(--muted)] text-[11px] mt-1">{r.source || "—"}</div>
+                          <div className="text-[var(--muted)] text-[12px] mt-1">{r.source || "—"}</div>
                         )}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-right space-x-2">
@@ -316,15 +316,15 @@ export default function TaxRulesPanel() {
                       <tr className="bg-slate-50/70">
                         <td colSpan={7} className="px-3 py-3">
                           <div className="flex flex-wrap items-end gap-3">
-                            <label className="text-[11px] font-semibold text-[var(--muted)]">
+                            <label className="text-[12px] font-semibold text-[var(--muted)]">
                               New rate {r.rateType === "per_pax" ? "(per passenger)" : "(%)"}
                               <input className={inputCls} type="number" step="0.01" value={newRate.rate} onChange={(e) => setNewRate({ ...newRate, rate: e.target.value })} />
                             </label>
-                            <label className="text-[11px] font-semibold text-[var(--muted)]">
+                            <label className="text-[12px] font-semibold text-[var(--muted)]">
                               Starts on
                               <input className={inputCls} type="date" value={newRate.effectiveFrom} onChange={(e) => setNewRate({ ...newRate, effectiveFrom: e.target.value })} />
                             </label>
-                            <label className="text-[11px] font-semibold text-[var(--muted)] flex-1 min-w-[220px]">
+                            <label className="text-[12px] font-semibold text-[var(--muted)] flex-1 min-w-[220px]">
                               Wording
                               <input className={inputCls} value={newRate.wording} onChange={(e) => setNewRate({ ...newRate, wording: e.target.value })} />
                             </label>
@@ -348,7 +348,7 @@ export default function TaxRulesPanel() {
                     )}
                     {historyFor === r.code && (
                       <tr className="bg-slate-50/70">
-                        <td colSpan={7} className="px-3 py-2 text-[11px] text-[var(--muted)]">
+                        <td colSpan={7} className="px-3 py-2 text-[12px] text-[var(--muted)]">
                           {(r.history || []).length === 0
                             ? "No changes logged."
                             : (r.history || [])

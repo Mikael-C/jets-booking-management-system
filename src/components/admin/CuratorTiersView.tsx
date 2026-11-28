@@ -178,7 +178,7 @@ export default function CuratorTiersView() {
       <div className="bg-white border border-gray-200/80 rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[10px] font-bold text-gray-500 uppercase tracking-wider select-none">
+            <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[12px] font-bold text-gray-500 uppercase tracking-wider select-none">
               <tr>
                 <th className="py-3 px-4">TIER</th>
                 <th className="py-3 px-4">HANDLES TRIPS</th>
@@ -274,7 +274,7 @@ export default function CuratorTiersView() {
             {/* Left Column */}
             <div className="space-y-3">
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   PRICE
                 </span>
                 <span className="text-gray-900 font-semibold text-sm">
@@ -283,7 +283,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   PER REQUEST
                 </span>
                 <span className="text-gray-800 font-medium">
@@ -292,7 +292,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   AFTER SIGNATURE
                 </span>
                 <span className="text-gray-800">
@@ -301,7 +301,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   EARNED
                 </span>
                 <span className="text-gray-800">
@@ -310,7 +310,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   PAID EXPIRY
                 </span>
                 <span className="text-gray-800 font-medium">
@@ -322,7 +322,7 @@ export default function CuratorTiersView() {
             {/* Right Column */}
             <div className="space-y-3">
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   BUNDLES
                 </span>
                 <span className="text-gray-800 font-medium">
@@ -331,7 +331,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   FREE REVISIONS
                 </span>
                 <span className="text-gray-800 font-medium">
@@ -340,7 +340,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   RETURNED
                 </span>
                 <span className="text-gray-800 leading-snug block">
@@ -349,7 +349,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   ORDER OF USE
                 </span>
                 <span className="text-gray-800 font-medium">
@@ -358,7 +358,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
+                <span className="text-[12px] font-bold text-gray-400 uppercase tracking-wider block mb-0.5">
                   ASSIGNED LEADS
                 </span>
                 <span className="text-gray-800 font-medium">
@@ -373,7 +373,7 @@ export default function CuratorTiersView() {
         <div className="space-y-4 flex flex-col justify-between">
           {/* Top-up Card */}
           <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-2.5">
-            <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+            <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
               FOUNDING CURATOR TOP-UP
             </div>
             <p className="text-xs text-gray-700 leading-relaxed">
@@ -395,7 +395,7 @@ export default function CuratorTiersView() {
 
           {/* Direct Route Card */}
           <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-3 text-xs">
-            <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+            <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
               DIRECT ROUTE
             </div>
             <p className="text-gray-700 leading-relaxed">
@@ -403,7 +403,7 @@ export default function CuratorTiersView() {
             </p>
             <div className="space-y-2 pt-1">
               <div>
-                <label className="text-[11px] text-gray-500 block mb-1">
+                <label className="text-[12px] text-gray-500 block mb-1">
                   Assignment rule:
                 </label>
                 <input
@@ -415,7 +415,7 @@ export default function CuratorTiersView() {
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-500 block mb-1">
+                <label className="text-[12px] text-gray-500 block mb-1">
                   Standard mark-up:
                 </label>
                 <div className="flex items-center gap-2">
@@ -472,7 +472,7 @@ export default function CuratorTiersView() {
                 />
               </div>
 
-              <div className="text-[11px] text-gray-500">
+              <div className="text-[12px] text-gray-500">
                 Authorized by: Obi (MD) · Changes are logged in audit ledger.
               </div>
 

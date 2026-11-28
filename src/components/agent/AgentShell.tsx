@@ -5,23 +5,28 @@ import { usePathname } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { api } from "@/lib/api";
 import LoginScreen from "@/components/auth/LoginScreen";
+import FirstPasswordScreen from "@/components/auth/FirstPasswordScreen";
 import DocumentViewerModal from "@/components/documents/DocumentViewerModal";
 import TokenSubscriptionModal from "@/components/tokens/TokenSubscriptionModal";
+import GlobalSearch from "@/components/layout/GlobalSearch";
+import NotificationBell from "@/components/layout/NotificationBell";
 
+// Curator portal header (build pack §9). Right side: Price estimate, tokens, bell, gold "New request", name.
 const NAV = [
-  { label: "New request", href: "/agent/requests/new", also: ["/agent/estimate"] },
-  { label: "My requests", href: "/agent/requests", also: ["/agent/quotes"] },
-  { label: "My trips", href: "/agent/trips", also: [] },
-  { label: "My clients", href: "/agent/clients", also: [] },
-  { label: "Tokens", href: "/agent/tokens", also: [] },
-  { label: "Documents", href: "/agent/documents", also: [] }
+  { label: "Home", href: "/agent/overview", also: [] as string[] },
+  { label: "Requests and quotes", href: "/agent/requests", also: ["/agent/quotes"] },
+  { label: "Trips", href: "/agent/trips", also: [] as string[] },
+  { label: "Clients", href: "/agent/clients", also: [] as string[] },
+  { label: "Inbox", href: "/agent/messages", also: [] as string[] },
+  { label: "Earnings", href: "/agent/earnings", also: [] as string[] },
+  { label: "Documents", href: "/agent/documents", also: [] as string[] }
 ];
 
 export default function AgentShell({ children }: { children: React.ReactNode }) {
-  const { currentUser, isAuthenticated, logout } = useAviation();
+  const { currentUser, isAuthenticated, sessionChecked, logout } = useAviation();
   const pathname = usePathname() || "";
   const [showUserMenu, setShowUserMenu] = React.useState(false);
-  const [me, setMe] = React.useState<{ name: string; tokens: number; unreadRequests: number; unreadTrips: number } | null>(null);
+  const [me, setMe] = React.useState<{ name: string; tokens: number; unreadMessages: number; unreadRequests: number; unreadTrips: number; agreementSigned: boolean } | null>(null);
 
   // Top bar: name and token balance straight from the backend
   React.useEffect(() => {
@@ -37,6 +42,8 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
             setMe({
               name: res.data.name,
               tokens: Number(res.data.tokens) || 0,
+              unreadMessages: Number(res.data.unreadMessages) || 0,
+              agreementSigned: res.data.agreementSigned !== false,
               unreadRequests: Number(res.data.unreadRequests) || 0,
               unreadTrips: Number(res.data.unreadTrips) || 0
             })
@@ -45,7 +52,7 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
     load();
     window.addEventListener("curator-tokens-changed", load);
     window.addEventListener("curator-messages-changed", load);
-    // New desk messages show on My requests / My trips without a page reload
+    // New desk messages show on Inbox without a page reload
     const poll = window.setInterval(load, 60000);
     return () => {
       alive = false;
@@ -56,14 +63,16 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
   }, [isAuthenticated]);
 
   if (!isAuthenticated) {
+    if (!sessionChecked) return <div className="min-h-screen bg-white" aria-busy="true" />;
     return <LoginScreen />;
   }
+
+  if (currentUser?.mustChangePassword) return <FirstPasswordScreen />;
 
   const isActive = (item: (typeof NAV)[number]) => {
     if (item.href === "/agent/requests") {
       return (
         pathname === "/agent/requests" ||
-        pathname === "/agent/overview" ||
         (pathname.startsWith("/agent/requests/") && !pathname.startsWith("/agent/requests/new")) ||
         item.also.some((p) => pathname.startsWith(p))
       );
@@ -92,10 +101,11 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
               >
                 {item.label}
                 {(() => {
-                  const n = item.href === "/agent/requests" ? me?.unreadRequests || 0 : item.href === "/agent/trips" ? me?.unreadTrips || 0 : 0;
+                  // One badge for unread desk messages, on Inbox (build pack §10)
+                  const n = item.href === "/agent/messages" ? me?.unreadMessages || 0 : 0;
                   return n > 0 ? (
-                    <span className="ml-2 bg-[#C9A24A] text-[#0B121C] text-[11px] font-bold rounded-full px-2 py-0.5 leading-none whitespace-nowrap">
-                      {n} new message{n === 1 ? "" : "s"}
+                    <span className="ml-2 bg-[#C9A24A] text-[#0B121C] text-[12px] font-bold rounded-full min-w-[20px] px-1.5 py-0.5 leading-none text-center">
+                      {n}
                     </span>
                   ) : null;
                 })()}
@@ -105,10 +115,24 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
         </div>
 
         <div className="flex items-center gap-1.5 text-[15px] text-[#C7D0DC] shrink-0">
-          <Link href="/agent/tokens" className="hover:text-white">
+          {/* Search by reference: the Curator's own requests, quotes and trips (build pack §4) */}
+          <div className="hidden md:block w-[240px] mr-3">
+            <GlobalSearch />
+          </div>
+          <Link href="/agent/estimate" className="hover:text-white mr-2 whitespace-nowrap">
+            Price estimate
+          </Link>
+          <NotificationBell theme="dark" />
+          <Link href="/agent/tokens" className="hover:text-white ml-1">
             Tokens <span className="text-[#C9A24A] font-bold text-[17px]">{me ? me.tokens : "–"}</span>
           </Link>
-          <span className="text-[#5F6E82]">·</span>
+          <Link
+            href="/agent/requests/new"
+            className="ml-3 bg-[#C9A24A] text-[#0B121C] text-[14px] font-bold px-4 py-2 rounded-lg hover:bg-[#D7B05A] whitespace-nowrap"
+          >
+            New request
+          </Link>
+          <span className="text-[#5F6E82] ml-2">·</span>
           <div className="relative">
             <button type="button" onClick={() => setShowUserMenu(!showUserMenu)} className="hover:text-white">
               {name}
@@ -135,6 +159,15 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
         </div>
       </nav>
 
+      {/* Practice banner until the Curator agreement is signed (build pack §9, §7 F14) */}
+      {me && !me.agreementSigned && (
+        <div className="bg-[#C9A24A]/15 border-b border-[#C9A24A]/30 px-6 lg:px-8 py-2.5 text-[14px] text-[#E8D3A0] flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span>Practice account · everything works, but requests are not sent and no tokens are used until you sign the Curator agreement.</span>
+          <Link href="/agent/documents" className="font-semibold text-[#C9A24A] underline underline-offset-4">
+            Sign the Curator agreement
+          </Link>
+        </div>
+      )}
       <main className="mx-auto max-w-[1240px] px-6 lg:px-8 py-10">{children}</main>
 
       <div className="curator-keep">

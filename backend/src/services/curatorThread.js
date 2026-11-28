@@ -6,7 +6,7 @@
 const crypto = require('crypto');
 const AgentRequest = require('../models/AgentRequest');
 const Booking = require('../models/Booking');
-const { createNotification } = require('./notificationService');
+const { createNotification, notify, deskFor } = require('./notificationService');
 
 const DESK_ROLES = new Set(['super_admin', 'admin', 'finance', 'operations', 'system']);
 
@@ -62,9 +62,18 @@ function recordSent(doc, item) {
   doc.markModified('sentDocuments');
 }
 
-/** A notice for the desk (bell and Overview). */
-function notifyDesk({ title, message, entityId, link }) {
-  return createNotification({ type: 'info', title, message, entityId: entityId || '', entityType: 'booking', link: link || '', priority: 'high' }).catch(() => null);
+/**
+ * A notice for the desk's bell (build pack §10): the Curator's owner, or the stand-in while the owner is away.
+ * `email: true` also sends the email copy to those who keep copies on.
+ */
+async function notifyDesk({ title, message, entityId, link, curatorEmail = '', event = 'desk_notice', email = false, dedupe = false, priority = 'high' }) {
+  try {
+    const people = await deskFor(curatorEmail);
+    await notify(people, { event, ref: entityId || '', title, text: message, link: link || '', priority, email, dedupe });
+  } catch {
+    // the bell is best effort; the record itself is saved
+  }
+  return null;
 }
 
 module.exports = { postToCurator, recordSent, notifyDesk, requestFor, tripHolder, DESK_ROLES };

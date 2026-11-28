@@ -49,7 +49,7 @@ interface OverrideDraft {
   attachmentName: string;
 }
 
-const labelCls = "block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
+const labelCls = "block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
 const inputCls =
   "w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500";
 const pillCls = (on: boolean) =>
@@ -545,7 +545,7 @@ export default function TripItineraryTab({
                 <label className={labelCls}>
                   Departs (LT)
                   {savedLeg.departureEdited && (
-                    <span className="ml-1.5 align-middle text-[10px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
+                    <span className="ml-1.5 align-middle text-[12px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
                       EDITED
                     </span>
                   )}
@@ -565,7 +565,7 @@ export default function TripItineraryTab({
                 <label className={labelCls}>
                   Arrives (LT)
                   {savedLeg.arrivalEdited && (
-                    <span className="ml-1.5 align-middle text-[10px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
+                    <span className="ml-1.5 align-middle text-[12px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
                       EDITED
                     </span>
                   )}
@@ -599,7 +599,7 @@ export default function TripItineraryTab({
                 <label className={labelCls}>
                   Departure FBO
                   {savedLeg.departureFboChanged && (
-                    <span className="ml-1.5 align-middle text-[10px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
+                    <span className="ml-1.5 align-middle text-[12px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
                       CHANGED
                     </span>
                   )}
@@ -625,7 +625,7 @@ export default function TripItineraryTab({
                 <label className={labelCls}>
                   Arrival FBO
                   {savedLeg.arrivalFboChanged && (
-                    <span className="ml-1.5 align-middle text-[10px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
+                    <span className="ml-1.5 align-middle text-[12px] font-bold tracking-wider text-[#1F5FAE] bg-[#E6EEFA] px-1.5 py-0.5 rounded">
                       CHANGED
                     </span>
                   )}
@@ -1119,7 +1119,7 @@ function ContactRow({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mr-1">Contact on the brief</span>
+      <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mr-1">Contact on the brief</span>
       {(
         [
           ["crew_mobile", "Crew mobile"],

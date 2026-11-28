@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { scopeFilter } = require('../services/scopeService');
 const mongoose = require('mongoose');
 const { randomUUID } = require('crypto');
 const Joi = require('joi');
@@ -91,6 +92,11 @@ router.get('/', async (req, res) => {
     filter.agentEmail = req.user.email;
   } else if (agentEmail) {
     filter.agentEmail = agentEmail;
+  }
+  // Account managers see only their own Curators' work (build pack §2)
+  {
+    const sf = await scopeFilter(req.user);
+    if (sf) filter.$and = [...(filter.$and || []), sf];
   }
 
   if (status) filter.status = status;
@@ -304,7 +310,7 @@ router.delete('/:id', authorize('super_admin'), async (req, res) => {
 // PATCH /api/bookings/:id/status
 router.patch('/:id/status', async (req, res) => {
   if (req.userRole === 'agent') {
-    return res.status(403).json({ success: false, message: 'Agents cannot change booking status' });
+    return res.status(403).json({ success: false, message: 'Curators cannot change booking status' });
   }
 
   const { status } = req.body;
@@ -464,7 +470,7 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
   revisedData.isSupplementalRevision = isSupplementalRevision;
 
   // Preserve original primary invoice number
-  revisedData.originalInvoiceNumber = original.originalInvoiceNumber || original.invoiceNumber || `INV-${identifiers.token}-001`;
+  revisedData.originalInvoiceNumber = original.originalInvoiceNumber || original.invoiceNumber || `INV-${identifiers.token}-001-1`;
 
   // Credit notes and supplementary invoices
   revisedData.creditNotes = [...(original.creditNotes || [])];
@@ -472,7 +478,7 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
 
   if (delta < 0 || (!isSupplementalRevision && hasLineAdjustments && delta < 0)) {
     // Price reduction -> issue Credit Note (MOD-04)
-    const cnNumber = `CN-${identifiers.token}-${String(nextRevision).padStart(3, '0')}`;
+    const cnNumber = `CN-${identifiers.token}-${String(nextRevision).padStart(3, '0')}-1`;
     revisedData.creditNotes.push({
       id: `cn-${Date.now()}`,
       number: cnNumber,
@@ -491,7 +497,7 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
     });
   } else if (delta > 0) {
     // Price increase -> issue Supplementary Invoice (MOD-04)
-    const suppInvNumber = `INV-${identifiers.token}-${String(nextRevision).padStart(3, '0')}`;
+    const suppInvNumber = `INV-${identifiers.token}-${String(nextRevision).padStart(3, '0')}-1`;
     revisedData.invoiceNumber = suppInvNumber;
     revisedData.supplementaryInvoices.push({
       id: `inv-${Date.now()}`,

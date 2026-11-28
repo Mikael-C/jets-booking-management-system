@@ -245,7 +245,7 @@ export default function AgentRequestQuoteView() {
       <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
               BROKER REQUEST WORKSPACE
             </span>
             <span className="text-xs text-[#0F1420]/60">Standard Commission: 8%</span>
@@ -261,20 +261,20 @@ export default function AgentRequestQuoteView() {
         {/* Token Balance & Cost Badge */}
         <div className="flex items-center gap-3 p-3 rounded-xl bg-[#F5F2EC] border border-[#E0DAD0]">
           <div>
-            <div className="flex items-center gap-1 text-[10px] font-mono font-bold uppercase text-[#0F1420]/60">
+            <div className="flex items-center gap-1 text-[12px] font-mono font-bold uppercase text-[#0F1420]/60">
               <Coins className="w-3.5 h-3.5 text-[#C9A052]" /> Action Cost
             </div>
             <div className="text-xs font-black font-mono text-emerald-800">
               100 Tokens
             </div>
-            <p className="text-[10px] text-gray-500 font-mono">
+            <p className="text-[12px] text-gray-500 font-mono">
               Balance: {tokenBalance.toLocaleString()}
             </p>
           </div>
           <button
             type="button"
             onClick={() => openTokenModal("Top up tokens for quote generation")}
-            className="px-2.5 py-1.5 rounded-lg bg-[#C9A052] hover:bg-[#B88F42] text-[#0F1420] text-[10px] font-black uppercase tracking-wider transition-all shadow-sm"
+            className="px-2.5 py-1.5 rounded-lg bg-[#C9A052] hover:bg-[#B88F42] text-[#0F1420] text-[12px] font-black uppercase tracking-wider transition-all shadow-sm"
           >
             Refill
           </button>
@@ -337,7 +337,7 @@ export default function AgentRequestQuoteView() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Client Full Name *
                 </label>
                 <input
@@ -351,7 +351,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Company / Organization
                 </label>
                 <input
@@ -364,7 +364,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Client Tax / VAT ID
                 </label>
                 <input
@@ -377,7 +377,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Email Address *
                 </label>
                 <input
@@ -391,7 +391,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Phone / Mobile *
                 </label>
                 <input
@@ -405,7 +405,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Street Address
                 </label>
                 <input
@@ -418,7 +418,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div className="sm:col-span-2 md:col-span-3">
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   City, State / Postal Code & Country
                 </label>
                 <input
@@ -443,7 +443,7 @@ export default function AgentRequestQuoteView() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
               <div className="col-span-1 sm:col-span-2 md:col-span-4">
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Trip Format
                 </label>
                 <select
@@ -461,7 +461,7 @@ export default function AgentRequestQuoteView() {
               {tripType !== "multi_leg" ? (
                 <>
                   <div>
-                    <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                    <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                       Origin Airport
                     </label>
                     <AirportSearchSelect
@@ -471,7 +471,7 @@ export default function AgentRequestQuoteView() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                    <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                       Destination Airport
                     </label>
                     <AirportSearchSelect
@@ -481,7 +481,7 @@ export default function AgentRequestQuoteView() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                    <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                       Departure Flight Date
                     </label>
                     <input
@@ -495,7 +495,7 @@ export default function AgentRequestQuoteView() {
 
                   {tripType === "round_trip" && (
                     <div>
-                      <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                      <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                         Return Flight Date
                       </label>
                       <input
@@ -509,7 +509,7 @@ export default function AgentRequestQuoteView() {
                   )}
 
                   <div>
-                    <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                    <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                       Departure Time
                     </label>
                     <input
@@ -547,7 +547,7 @@ export default function AgentRequestQuoteView() {
                         className="p-3 bg-[#F5F2EC] rounded-xl border border-[#E0DAD0] grid grid-cols-1 sm:grid-cols-5 gap-3 items-center"
                       >
                         <div className="sm:col-span-1">
-                          <span className="text-[10px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
+                          <span className="text-[12px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
                             Leg {idx + 1} Origin
                           </span>
                           <AirportSearchSelect
@@ -557,7 +557,7 @@ export default function AgentRequestQuoteView() {
                         </div>
 
                         <div className="sm:col-span-1">
-                          <span className="text-[10px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
+                          <span className="text-[12px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
                             Leg {idx + 1} Destination
                           </span>
                           <AirportSearchSelect
@@ -567,7 +567,7 @@ export default function AgentRequestQuoteView() {
                         </div>
 
                         <div className="sm:col-span-1">
-                          <span className="text-[10px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
+                          <span className="text-[12px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
                             Flight Date
                           </span>
                           <input
@@ -580,7 +580,7 @@ export default function AgentRequestQuoteView() {
                         </div>
 
                         <div className="sm:col-span-1">
-                          <span className="text-[10px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
+                          <span className="text-[12px] font-mono font-bold uppercase text-gray-500 block mb-0.5">
                             Time
                           </span>
                           <input
@@ -611,7 +611,7 @@ export default function AgentRequestQuoteView() {
               )}
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Passenger Count (Pax)
                 </label>
                 <input
@@ -626,7 +626,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Aircraft Category Preference
                 </label>
                 <select
@@ -654,7 +654,7 @@ export default function AgentRequestQuoteView() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Luggage Items
                 </label>
                 <input
@@ -692,7 +692,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div className="col-span-1 sm:col-span-2 md:col-span-3">
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Special Needs / Passenger Accessibility
                 </label>
                 <textarea
@@ -757,7 +757,7 @@ export default function AgentRequestQuoteView() {
               </label>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">De-Icing Option</label>
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">De-Icing Option</label>
                 <select
                   value={deicingInsurance}
                   onChange={(e) => setDeicingInsurance(e.target.value as any)}
@@ -770,7 +770,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">Carbon Offset</label>
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">Carbon Offset</label>
                 <select
                   value={carbonOffset}
                   onChange={(e) => setCarbonOffset(e.target.value as any)}
@@ -789,7 +789,7 @@ export default function AgentRequestQuoteView() {
           <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   Target Budget / Commercial Notes
                 </label>
                 <input
@@ -801,7 +801,7 @@ export default function AgentRequestQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+                <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                   VIP Catering & Handling Wishes
                 </label>
                 <input

@@ -170,7 +170,7 @@ export default function FlightWatchView() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {/* Card 1: Airborne */}
         <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm">
-          <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+          <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider mb-1">
             AIRBORNE
           </div>
           <div className="text-2xl font-bold text-gray-900 font-sans">
@@ -183,7 +183,7 @@ export default function FlightWatchView() {
 
         {/* Card 2: Departing Next 6 H */}
         <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm">
-          <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+          <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider mb-1">
             DEPARTING NEXT 6 H
           </div>
           <div className="text-2xl font-bold text-gray-900 font-sans">
@@ -196,7 +196,7 @@ export default function FlightWatchView() {
 
         {/* Card 3: Delayed */}
         <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm">
-          <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+          <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider mb-1">
             DELAYED
           </div>
           <div className="text-2xl font-bold text-gray-900 font-sans">
@@ -209,7 +209,7 @@ export default function FlightWatchView() {
 
         {/* Card 4: Open Alerts */}
         <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm">
-          <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+          <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider mb-1">
             OPEN ALERTS
           </div>
           <div className="text-2xl font-bold text-gray-900 font-sans">
@@ -229,7 +229,7 @@ export default function FlightWatchView() {
           <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between bg-white">
             <div className="flex items-center gap-2">
               <span className="font-semibold text-gray-900 text-sm">Live map</span>
-              <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+              <span className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 ADS-B Active
               </span>
@@ -341,7 +341,7 @@ export default function FlightWatchView() {
 
             {/* Aircraft Floating Tag Card on Map */}
             <div
-              className="absolute left-[44%] top-[34%] bg-[#0B1320] text-white px-2.5 py-1 rounded-md shadow-lg border border-gray-700/80 flex items-center gap-2 text-[11px] font-sans font-medium pointer-events-auto cursor-pointer hover:bg-[#1E293B] transition-colors"
+              className="absolute left-[44%] top-[34%] bg-[#0B1320] text-white px-2.5 py-1 rounded-md shadow-lg border border-gray-700/80 flex items-center gap-2 text-[12px] font-sans font-medium pointer-events-auto cursor-pointer hover:bg-[#1E293B] transition-colors"
               onClick={() => handleOpenShareModal("FE4578-005")}
             >
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -349,7 +349,7 @@ export default function FlightWatchView() {
             </div>
 
             {/* Map bottom-left telemetry badge */}
-            <div className="absolute bottom-3 left-3 bg-white/90 backdrop-blur-sm px-2.5 py-1.5 rounded-md border border-gray-200/80 text-[10px] text-gray-600 font-mono flex items-center gap-3 shadow-xs">
+            <div className="absolute bottom-3 left-3 bg-white/90 backdrop-blur-sm px-2.5 py-1.5 rounded-md border border-gray-200/80 text-[12px] text-gray-600 font-mono flex items-center gap-3 shadow-xs">
               <span>ACTIVE: 1</span>
               <span>•</span>
               <span>RADAR ALT: FL410</span>
@@ -364,7 +364,7 @@ export default function FlightWatchView() {
           {/* Alert Card */}
           <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+              <span className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
                 ALERT · 08:52
               </span>
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
@@ -376,7 +376,7 @@ export default function FlightWatchView() {
               Crew duty start late. New ETD 09:10.
             </div>
             <div className="pt-1">
-              <span className="inline-block bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-[11px] font-medium px-2 py-0.5 rounded-md">
+              <span className="inline-block bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-[12px] font-medium px-2 py-0.5 rounded-md">
                 FW-02 sent to Curator and driver
               </span>
             </div>
@@ -385,12 +385,12 @@ export default function FlightWatchView() {
           {/* Alert Rules Card */}
           <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+              <span className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
                 ALERT RULES
               </span>
               <button
                 onClick={() => setIsRulesModalOpen(true)}
-                className="text-[11px] text-[#E59700] hover:underline font-medium"
+                className="text-[12px] text-[#E59700] hover:underline font-medium"
               >
                 Edit
               </button>
@@ -413,7 +413,7 @@ export default function FlightWatchView() {
 
           {/* Shared Live Link Card */}
           <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm space-y-2">
-            <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+            <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
               SHARED LIVE LINK
             </div>
             <p className="text-xs text-gray-600 leading-relaxed">
@@ -436,7 +436,7 @@ export default function FlightWatchView() {
       <div className="bg-white border border-gray-200/80 rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[10px] font-bold text-gray-500 uppercase tracking-wider select-none">
+            <thead className="bg-[#F8F9FA] border-b border-gray-200/80 text-[12px] font-bold text-gray-500 uppercase tracking-wider select-none">
               <tr>
                 <th className="py-3 px-4">TRIP</th>
                 <th className="py-3 px-4">AIRCRAFT</th>
@@ -481,22 +481,22 @@ export default function FlightWatchView() {
                   {/* Status */}
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     {f.status === "airborne_on_time" && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
                         {f.statusLabel || "Airborne · on time"}
                       </span>
                     )}
                     {f.status === "boarding" && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE]">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE]">
                         {f.statusLabel || "Boarding"}
                       </span>
                     )}
                     {f.status === "delayed" && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                         {f.statusLabel || "Delayed 40 min"}
                       </span>
                     )}
                     {f.status === "scheduled" && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
                         {f.statusLabel || "Scheduled"}
                       </span>
                     )}
@@ -545,7 +545,7 @@ export default function FlightWatchView() {
             </p>
 
             <div className="bg-gray-50 p-3.5 rounded-lg border border-gray-200 space-y-2">
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+              <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
                 READ-ONLY URL
               </div>
               <div className="flex items-center gap-2">
@@ -565,7 +565,7 @@ export default function FlightWatchView() {
               </div>
             </div>
 
-            <div className="text-[11px] text-gray-500 flex items-center justify-between">
+            <div className="text-[12px] text-gray-500 flex items-center justify-between">
               <span>Security: Tokenized & public</span>
               <span>Expires: 2 hours post-landing</span>
             </div>
@@ -612,7 +612,7 @@ export default function FlightWatchView() {
                   }
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs"
                 />
-                <span className="text-[11px] text-gray-500 mt-1 block">
+                <span className="text-[12px] text-gray-500 mt-1 block">
                   Triggers delay alert FW-02 to Curator and driver.
                 </span>
               </div>
@@ -629,7 +629,7 @@ export default function FlightWatchView() {
                   }
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs"
                 />
-                <span className="text-[11px] text-gray-500 mt-1 block">
+                <span className="text-[12px] text-gray-500 mt-1 block">
                   Triggered immediately upon squawk 7500 / 7600 / 7700 or heading deviation.
                 </span>
               </div>
@@ -646,7 +646,7 @@ export default function FlightWatchView() {
                   }
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs"
                 />
-                <span className="text-[11px] text-gray-500 mt-1 block">
+                <span className="text-[12px] text-gray-500 mt-1 block">
                   Escalates to operator dispatch control automatically.
                 </span>
               </div>

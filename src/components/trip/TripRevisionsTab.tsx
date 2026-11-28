@@ -59,11 +59,11 @@ const day = (iso: string | null) => {
 
 const STATE_CLS: Record<RevisionRow["state"], string> = {
   current: "text-emerald-600 font-medium",
-  booked: "bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded text-[11px]",
-  amended: "bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[11px]",
-  superseded: "bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[11px]",
-  cancelled: "bg-rose-50 text-rose-600 border border-rose-100 px-2 py-0.5 rounded text-[11px]",
-  cancelled_route: "bg-rose-50 text-rose-600 border border-rose-100 px-2 py-0.5 rounded text-[11px]"
+  booked: "bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded text-[12px]",
+  amended: "bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[12px]",
+  superseded: "bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[12px]",
+  cancelled: "bg-rose-50 text-rose-600 border border-rose-100 px-2 py-0.5 rounded text-[12px]",
+  cancelled_route: "bg-rose-50 text-rose-600 border border-rose-100 px-2 py-0.5 rounded text-[12px]"
 };
 
 export default function TripRevisionsTab({ trip, bookings, normalize, openDocument, onCreditNote, onLoaded }: Props) {
@@ -245,7 +245,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead>
-              <tr className="border-b border-slate-100 text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+              <tr className="border-b border-slate-100 text-slate-400 font-bold uppercase text-[12px] tracking-wider">
                 <th className="py-2.5 pr-3">VERSION</th>
                 <th className="py-2.5 px-3">TYPE</th>
                 <th className="py-2.5 px-3">WHAT CHANGED</th>
@@ -303,7 +303,8 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
                       <div className="flex items-center gap-2 text-xs text-blue-600 font-medium">
                         {isCurrent ? (
                           <>
-                            {link(row, "quotation", "Quote")}
+                            {/* A booking prints its (revised) agreement, not a quote (build pack §15 #13) */}
+                            {row.type === "Quote" ? link(row, "quotation", "Quote") : link(row, "charter_agreement", "Agreement")}
                             {row.totalInvoice ? invoiceLinks(row) : row.documents.invoice && link(row, "invoice", "Invoice")}
                             {row.documents.creditNote && (
                               <button type="button" onClick={onCreditNote} className="hover:underline">
@@ -315,6 +316,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
                           link(row, "quotation", "Quote PDF")
                         ) : (
                           <>
+                            {link(row, "charter_agreement", "Agreement")}
                             {row.totalInvoice ? invoiceLinks(row) : row.amountIsTotal && link(row, "invoice", "Invoice PDF")}
                             {link(row, "flight_brief", "Brief PDF")}
                           </>
@@ -330,7 +332,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
 
         <p className="text-xs text-slate-400 pt-2 leading-relaxed m-0">
           Revise always opens the full form with the latest details. Saving with &quot;Complete Booking&quot; creates the next number, saves it
-          and brings you back here (R-008). A booking revision adds to or subtracts from the booking rather than replacing it: each one has its own revision invoice (or credit note) and the total invoice for the whole booking.
+          and brings you back here. A booking revision adds to or subtracts from the booking rather than replacing it: each one has its own revision invoice (or credit note) and the total invoice for the whole booking.
         </p>
       </div>
 
@@ -343,7 +345,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
           <>
             <div className="flex items-center gap-3 flex-wrap text-xs">
               <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">FROM</label>
+                <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider">FROM</label>
                 <select
                   value={diffFrom}
                   onChange={(e) => setDiffFrom(Number(e.target.value))}
@@ -357,7 +359,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
                 </select>
               </div>
               <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">TO</label>
+                <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider">TO</label>
                 <select
                   value={diffTo}
                   onChange={(e) => setDiffTo(Number(e.target.value))}

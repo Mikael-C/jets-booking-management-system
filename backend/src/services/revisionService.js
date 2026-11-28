@@ -196,16 +196,16 @@ function buildRevisions(versions, names = new Map()) {
     let revisionInvoice = null;
     let totalInvoice = null;
     if (booked) {
-      const pending = (v.supplementaryInvoices || []).find((x) => x && x.invoiceNumber === `INV-${token}-${pad3(n)}`);
-      const credit = (v.creditNotes || []).find((x) => x && (x.number || x.creditNoteNumber) === `CN-${token}-${pad3(n)}`);
+      const pending = (v.supplementaryInvoices || []).find((x) => x && [`INV-${token}-${pad3(n)}`, `INV-${token}-${pad3(n)}-1`].includes(x.invoiceNumber));
+      const credit = (v.creditNotes || []).find((x) => x && [`CN-${token}-${pad3(n)}`, `CN-${token}-${pad3(n)}-1`].includes(x.number || x.creditNoteNumber));
       if (firstBooked) {
-        revisionInvoice = { kind: 'invoice', number: v.originalInvoiceNumber || v.invoiceNumber || `INV-${token}-${pad3(n)}`, amount: totalOf(v), currency: c };
+        revisionInvoice = { kind: 'invoice', number: v.originalInvoiceNumber || v.invoiceNumber || `INV-${token}-${pad3(n)}-1`, amount: totalOf(v), currency: c };
       } else if (amountChange > 0) {
-        revisionInvoice = { kind: 'invoice', number: `INV-${token}-${pad3(n)}`, amount: round2(pending?.amount ?? amountChange), currency: c };
+        revisionInvoice = { kind: 'invoice', number: (pending && pending.invoiceNumber) || `INV-${token}-${pad3(n)}-1`, amount: round2(pending?.amount ?? amountChange), currency: c };
       } else if (amountChange < 0) {
         revisionInvoice = {
           kind: 'credit_note',
-          number: `CN-${token}-${pad3(n)}`,
+          number: (credit && (credit.number || credit.creditNoteNumber)) || `CN-${token}-${pad3(n)}-1`,
           amount: round2(credit?.amount ?? Math.abs(amountChange)),
           currency: c,
           note: credit || null
@@ -213,7 +213,7 @@ function buildRevisions(versions, names = new Map()) {
       }
       totalInvoice = {
         kind: 'invoice',
-        number: v.originalInvoiceNumber || `INV-${token}-001`,
+        number: v.originalInvoiceNumber || `INV-${token}-001-1`,
         amount: totalOf(v),
         currency: c,
         parts: ordered

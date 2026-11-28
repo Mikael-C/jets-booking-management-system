@@ -1,26 +1,23 @@
 import { AppSettings } from "@/types/aviation";
 
 export const initialSettings: AppSettings = {
+  // Company details printed on every document. Legal name and seat as decided (build pack §15 #6, §19 #1);
+  // registry, VAT and contact details are entered in Settings → Company and documents. Nothing invented.
   company: {
-    name: "Orbelo Jet Management",
-    legalEntity: "Orbelo Private Aviation & Executive Charter Ltd",
-    representativeName: "Charter Flight Operations Desk",
-    address: "Terminal 1 Executive Apron, London Stansted Airport, CM24 1QW, United Kingdom",
-    phone: "+44 20 7946 0920",
-    phone24_7: "+44 20 7946 0999 (24/7 Operations)",
-    email: "charter@orbelo.com",
-    vatNumber: "GB 303 612 155",
-    additionalVatNumbers: [
-      "CHE-492.810.334 MWST",
-      "FR 66 830 821 799",
-      "DE 286 551 690",
-      "IT 00268829991"
-    ],
-    courtOfJurisdiction: "Commercial Court of London",
-    commercialRegistry: "UK CAA AOC No. GB-8422 • EASA TCO Certified",
-    registrationNumber: "OC-1049281-UK",
-    vatExemptionClause: "Zero-rated VAT for international passenger charter flights under VAT Act 1994, Schedule 8, Group 8.",
-    vatWording: "Zero-rated VAT for international air passenger transport pursuant to standard international charter rules."
+    name: "Orbelo",
+    legalEntity: "OrbAero GmbH",
+    representativeName: "",
+    address: "Linz, Austria",
+    phone: "",
+    phone24_7: "",
+    email: "",
+    vatNumber: "",
+    additionalVatNumbers: [],
+    courtOfJurisdiction: "",
+    commercialRegistry: "",
+    registrationNumber: "",
+    vatExemptionClause: "",
+    vatWording: ""
   },
   documents: {
     paymentTerms: "100 % on signature, and in all cases before departure",
@@ -56,28 +53,8 @@ export const initialSettings: AppSettings = {
       marginPercent: 8
     }
   ],
+  // Bank accounts are entered in Settings → Company and documents (none invented)
   bankAccounts: [
-    {
-      id: "bank-eur",
-      currency: "EUR",
-      bankName: "Barclays Private Aviation Banking (Geneva)",
-      accountHolder: "Orbelo Jet Management Ltd",
-      iban: "CH93 0024 0240 5000 1234 5",
-      bic: "BUKBCHGG",
-      address: "10 Rue du Rhône, 1204 Genève, Switzerland",
-      isDefault: true
-    },
-    {
-      id: "bank-usd",
-      currency: "USD",
-      bankName: "Barclays Private Banking (London)",
-      accountHolder: "Orbelo Jet Management Ltd",
-      iban: "GB29 BUKB 2020 1555 9210 44",
-      bic: "BUKBGB22",
-      routingNumber: "026002574",
-      address: "1 Churchill Place, Canary Wharf, London, E14 5HP, UK",
-      isDefault: true
-    }
   ],
   termsVersions: [
     {
@@ -134,9 +111,10 @@ export const initialSettings: AppSettings = {
   tokens: {
     freeTokensOnSignup: 3,
     bundles: [
-      { id: "bundle-starter", tokens: 5, price: 250, currency: "EUR" },
-      { id: "bundle-pro", tokens: 15, price: 600, currency: "EUR", popular: true },
-      { id: "bundle-enterprise", tokens: 30, price: 1000, currency: "EUR" }
+      // $10 per token (R-069)
+      { id: "bundle-5", tokens: 5, price: 50, currency: "USD" },
+      { id: "bundle-15", tokens: 15, price: 150, currency: "USD", popular: true },
+      { id: "bundle-30", tokens: 30, price: 300, currency: "USD" }
     ]
   },
   requestOverdueMinutes: 30,

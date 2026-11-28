@@ -22,7 +22,7 @@ export default function AgentDashboard() {
       <div className="bg-gradient-to-r from-[#0F1420] via-[#141A29] to-[#0F1420] border border-gold/30 rounded-2xl p-6 shadow-2xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-xl">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/30 uppercase">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-gold/20 text-gold border border-gold/30 uppercase">
               Charter Broker Workspace
             </span>
             <span className="text-gray-400 text-xs">Standard Commission: 8.0%</span>
@@ -48,11 +48,11 @@ export default function AgentDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Commission Earned */}
         <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-5 shadow-lg">
-          <span className="text-[11px] font-mono uppercase text-gray-400 font-semibold">EARNED BROKERAGE COMMISSION</span>
+          <span className="text-[12px] font-mono uppercase text-gray-400 font-semibold">EARNED BROKERAGE COMMISSION</span>
           <div className="text-2xl font-extrabold text-gold font-mono mt-1">
             {formatCurrency(totalEarnedCommission, "EUR")}
           </div>
-          <p className="text-[11px] text-emerald-400 mt-2 flex items-center gap-1">
+          <p className="text-[12px] text-emerald-400 mt-2 flex items-center gap-1">
             <TrendingUp className="w-3.5 h-3.5" />
             <span>From {myWonDeals.length} confirmed charter flights</span>
           </p>
@@ -60,22 +60,22 @@ export default function AgentDashboard() {
 
         {/* Pipeline Potential */}
         <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-5 shadow-lg">
-          <span className="text-[11px] font-mono uppercase text-gray-400 font-semibold">PIPELINE COMMISSION IN REVIEW</span>
+          <span className="text-[12px] font-mono uppercase text-gray-400 font-semibold">PIPELINE COMMISSION IN REVIEW</span>
           <div className="text-2xl font-extrabold text-white font-mono mt-1">
             {formatCurrency(potentialCommission, "EUR")}
           </div>
-          <p className="text-[11px] text-amber-400 mt-2">
+          <p className="text-[12px] text-amber-400 mt-2">
             Across {myOpenQuotes.length} pending client proposals
           </p>
         </div>
 
         {/* Closing Ratio */}
         <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-5 shadow-lg">
-          <span className="text-[11px] font-mono uppercase text-gray-400 font-semibold">CLOSING CONVERSION RATE</span>
+          <span className="text-[12px] font-mono uppercase text-gray-400 font-semibold">CLOSING CONVERSION RATE</span>
           <div className="text-2xl font-extrabold text-white font-mono mt-1">
             {myBookings.length > 0 ? Math.round((myWonDeals.length / myBookings.length) * 100) : 0}%
           </div>
-          <p className="text-[11px] text-gray-400 mt-2">
+          <p className="text-[12px] text-gray-400 mt-2">
             European & Global business jet charters
           </p>
         </div>
@@ -94,7 +94,7 @@ export default function AgentDashboard() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#080C14] text-gray-400 font-mono text-[11px] uppercase tracking-wider border-b border-gray-800">
+            <thead className="bg-[#080C14] text-gray-400 font-mono text-[12px] uppercase tracking-wider border-b border-gray-800">
               <tr>
                 <th className="py-3 px-4">Trip Reference</th>
                 <th className="py-3 px-4">Client</th>
@@ -114,19 +114,19 @@ export default function AgentDashboard() {
                   <tr key={b.id} className="hover:bg-[#141A29]/70 text-gray-300">
                     <td className="py-3.5 px-4 font-mono font-bold text-white">
                       {b.tripNumber}
-                      <span className={`block text-[10px] uppercase font-normal ${isWon ? "text-emerald-400" : "text-amber-400"}`}>
+                      <span className={`block text-[12px] uppercase font-normal ${isWon ? "text-emerald-400" : "text-amber-400"}`}>
                         {b.status.replace("_", " ")}
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="font-semibold text-white">{b.client.fullName}</span>
-                      <span className="block text-[10px] text-gray-500">{b.client.email}</span>
+                      <span className="block text-[12px] text-gray-500">{b.client.email}</span>
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="text-gray-200">{b.aircraft.name}</span>
-                      <span className="block text-[10px] text-gold font-mono">{b.aircraft.categoryLabel}</span>
+                      <span className="block text-[12px] text-gold font-mono">{b.aircraft.categoryLabel}</span>
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-[11px]">
+                    <td className="py-3.5 px-4 font-mono text-[12px]">
                       {b.legs.map((l) => `${l.origin.icao} → ${l.destination.icao}`).join(" • ")}
                     </td>
                     <td className="py-3.5 px-4 font-mono font-bold text-white">

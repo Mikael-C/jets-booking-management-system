@@ -35,6 +35,14 @@ const publicPayRoutes = require('./routes/publicPay');
 const curatorPortalRoutes = require('./routes/curatorPortal');
 const curatorInboxRoutes = require('./routes/curatorInbox');
 const taxRuleRoutes = require('./routes/taxRules');
+const settingsRoutes = require('./routes/settings');
+const searchRoutes = require('./routes/search');
+const curatorsRoutes = require('./routes/curators');
+const badgesRoutes = require('./routes/badges');
+const payoutsRoutes = require('./routes/payouts');
+const clientLinksRoutes = require('./routes/clientLinks');
+const publicTripRoutes = require('./routes/publicTrip');
+const publicQuoteRoutes = require('./routes/publicQuote');
 const signingRoutes = require('./routes/signing');
 const notificationRoutes = require('./routes/notifications');
 const auditLogRoutes = require('./routes/auditLog');
@@ -190,6 +198,16 @@ app.use('/api/pay', publicPayRoutes);
 app.use('/api/sign', signingRoutes.publicRouter); // public: the link carries a private key
 app.use('/api/agreements', authenticate, signingRoutes.deskRouter);
 app.use('/api/tax-rules', authenticate, taxRuleRoutes);
+// Settings: /public needs no login; the rest checks it per route
+app.use('/api/settings', settingsRoutes);
+// Search by reference core (build pack §4)
+app.use('/api/search', authenticate, searchRoutes);
+app.use('/api/curators', authenticate, curatorsRoutes);
+app.use('/api/badges', authenticate, badgesRoutes);
+app.use('/api/payouts', authenticate, payoutsRoutes);
+app.use('/api/client-links', authenticate, clientLinksRoutes);
+app.use('/api/public/trip', publicTripRoutes); // public: the link carries a long random token
+app.use('/api/public/quote', publicQuoteRoutes); // public: the quote's signing key
 app.use('/api/curator', authenticate, curatorPortalRoutes);
 app.use('/api/curator-inbox', authenticate, authorize('super_admin', 'admin', 'operations', 'finance'), curatorInboxRoutes);
 app.use('/api/notifications', authenticate, notificationRoutes);

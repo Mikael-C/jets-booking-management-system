@@ -186,7 +186,7 @@ export default function NewQuoteModal() {
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] uppercase font-mono tracking-wider text-gold font-bold">
+              <span className="text-[12px] uppercase font-mono tracking-wider text-gold font-bold">
                 QUOTE & CHARTER GENERATOR
               </span>
               <h2 className="text-base font-bold text-white">New Private Jet Quotation</h2>
@@ -287,11 +287,11 @@ export default function NewQuoteModal() {
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-bold text-white text-xs">{aircraft.name}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-800 text-gold font-mono">
+                      <span className="text-[12px] px-1.5 py-0.5 rounded bg-gray-800 text-gold font-mono">
                         {aircraft.categoryLabel}
                       </span>
                     </div>
-                    <p className="text-[11px] text-gray-400 mb-2">Cap: {aircraft.passengers} seats • Range: {aircraft.range} nm</p>
+                    <p className="text-[12px] text-gray-400 mb-2">Cap: {aircraft.passengers} seats • Range: {aircraft.range} nm</p>
                     <div className="flex items-center justify-between pt-2 border-t border-gray-800 text-xs">
                       <span className="text-gray-400 font-mono">€{aircraft.pricePerHour}/hr</span>
                       {isSelected && <Check className="w-4 h-4 text-gold" />}
@@ -320,7 +320,7 @@ export default function NewQuoteModal() {
               {legs.map((leg, idx) => (
                 <div key={idx} className="p-3 bg-[#080C14] rounded-lg border border-gray-800 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-gold text-[11px]">LEG #{idx + 1}</span>
+                    <span className="font-mono font-bold text-gold text-[12px]">LEG #{idx + 1}</span>
                     {legs.length > 1 && (
                       <button
                         type="button"
@@ -334,7 +334,7 @@ export default function NewQuoteModal() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                     <div>
-                      <label className="block text-gray-400 text-[10px] mb-1">Origin Airport (ICAO/IATA)</label>
+                      <label className="block text-gray-400 text-[12px] mb-1">Origin Airport (ICAO/IATA)</label>
                       <AirportSearchSelect
                         value={leg.originIcao}
                         onChange={(value) => handleLegChange(idx, "originIcao", value)}
@@ -342,7 +342,7 @@ export default function NewQuoteModal() {
                     </div>
 
                     <div>
-                      <label className="block text-gray-400 text-[10px] mb-1">Destination Airport</label>
+                      <label className="block text-gray-400 text-[12px] mb-1">Destination Airport</label>
                       <AirportSearchSelect
                         value={leg.destIcao}
                         onChange={(value) => handleLegChange(idx, "destIcao", value)}
@@ -350,7 +350,7 @@ export default function NewQuoteModal() {
                     </div>
 
                     <div>
-                      <label className="block text-gray-400 text-[10px] mb-1">Flight Date</label>
+                      <label className="block text-gray-400 text-[12px] mb-1">Flight Date</label>
                       <input
                         type="date"
                         value={leg.flightDate}
@@ -360,7 +360,7 @@ export default function NewQuoteModal() {
                     </div>
 
                     <div>
-                      <label className="block text-gray-400 text-[10px] mb-1">Departure Time (Local)</label>
+                      <label className="block text-gray-400 text-[12px] mb-1">Departure Time (Local)</label>
                       <input
                         type="time"
                         value={leg.departureTime}
@@ -370,7 +370,7 @@ export default function NewQuoteModal() {
                     </div>
 
                     <div>
-                      <label className="block text-gray-400 text-[10px] mb-1">Passengers (Pax)</label>
+                      <label className="block text-gray-400 text-[12px] mb-1">Passengers (Pax)</label>
                       <input
                         type="number"
                         min="1"
@@ -421,7 +421,7 @@ export default function NewQuoteModal() {
               </label>
 
               <div className="flex flex-col">
-                <label className="text-gray-400 text-[10px] mb-1">De-icing Insurance</label>
+                <label className="text-gray-400 text-[12px] mb-1">De-icing Insurance</label>
                 <select
                   value={services.deicingInsurance}
                   onChange={(e) => setServices({ ...services, deicingInsurance: e.target.value as any })}
@@ -434,7 +434,7 @@ export default function NewQuoteModal() {
               </div>
 
               <div className="flex flex-col">
-                <label className="text-gray-400 text-[10px] mb-1">Carbon Offset Program</label>
+                <label className="text-gray-400 text-[12px] mb-1">Carbon Offset Program</label>
                 <select
                   value={services.carbonOffset}
                   onChange={(e) => setServices({ ...services, carbonOffset: e.target.value as any })}
@@ -448,7 +448,7 @@ export default function NewQuoteModal() {
               </div>
 
               <div className="flex flex-col">
-                <label className="text-gray-400 text-[10px] mb-1">Trip Type Format</label>
+                <label className="text-gray-400 text-[12px] mb-1">Trip Type Format</label>
                 <select
                   value={tripType}
                   onChange={(e) => setTripType(e.target.value as any)}
@@ -465,12 +465,12 @@ export default function NewQuoteModal() {
           {/* Live Pricing Preview Bar */}
           <div className="bg-gradient-to-r from-gold/10 to-transparent p-4 rounded-xl border border-gold/40 flex items-center justify-between">
             <div>
-              <span className="text-[10px] uppercase font-mono tracking-wider text-gold">CALCULATED TOTAL FLIGHT PRICE</span>
+              <span className="text-[12px] uppercase font-mono tracking-wider text-gold">CALCULATED TOTAL FLIGHT PRICE</span>
               <p className="text-xl font-bold text-white font-mono">
                 {formatCurrency(estimatedPricing.totalFlightPrice, "EUR")}
               </p>
             </div>
-            <div className="text-right text-[11px] text-gray-400">
+            <div className="text-right text-[12px] text-gray-400">
               <p>Flight Base: {formatCurrency(estimatedPricing.flightPrice, "EUR")}</p>
               <p>Fees & Taxes: {formatCurrency(estimatedPricing.airportFees + estimatedPricing.passengerFees + estimatedPricing.inboundPassengerTax * 2, "EUR")}</p>
             </div>

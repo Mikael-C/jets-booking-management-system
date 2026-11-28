@@ -26,7 +26,7 @@ interface BriefRow {
 
 type Filter = "next7" | "draft" | "sent" | "final" | "cancelled" | null;
 
-const thCls = "text-left text-[11px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
+const thCls = "text-left text-[12px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
 
 const STATUS = {
   draft: { text: "Draft", cls: "bg-slate-100 text-slate-700" },
@@ -200,7 +200,7 @@ export default function FlightBriefsListView() {
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
                           {r.readiness.map((item) => (
-                            <span key={item} className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full whitespace-nowrap">
+                            <span key={item} className="text-[12px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full whitespace-nowrap">
                               ▲ {item}
                             </span>
                           ))}
@@ -209,7 +209,7 @@ export default function FlightBriefsListView() {
                     </td>
                     <td className="px-4 py-3.5 text-slate-900 whitespace-nowrap">{r.sentTo || "—"}</td>
                     <td className="px-4 py-3.5">
-                      <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.text}</span>
+                      <span className={`text-[12px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.text}</span>
                     </td>
                   </tr>
                 );
@@ -218,7 +218,7 @@ export default function FlightBriefsListView() {
           </table>
         </div>
         <TablePager {...paged} label="briefs" scrollToId="briefs-table" />
-        <p className="text-[11px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
+        <p className="text-[12px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
           A brief exists only for a booking and always belongs to one version. It can be sent once the readiness checks are green, or sent as
           a draft with the missing items listed.
         </p>

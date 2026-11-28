@@ -103,7 +103,8 @@ const createBookingIdentifiers = async ({
   const tripNumberStr = `TRI-${token}-${version}`;
   const quoteIdStr = `QUO-${token}-${version}`;
   const agreementNumberStr = `CA-${token}-${version}`;
-  const invoiceNumberStr = `INV-${token}-${version}`;
+  // INV-ROOT-version-n: the first invoice of a version is -1 (build pack §4)
+  const invoiceNumberStr = `INV-${token}-${version}-1`;
   const flightBriefNumberStr = `FB-${token}-${version}`;
   const creditNoteNumberStr = `CN-${token}-${version}`;
 

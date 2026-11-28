@@ -99,6 +99,98 @@ function endSession() {
 
 const NO_RENEW = ["/auth/login", "/auth/refresh", "/auth/logout"];
 
+export interface ClientLinkState {
+  state: "not_shared" | "shared" | "revoked" | "expired";
+  showPrices: boolean;
+  url: string;
+  authorisedBy: string;
+  authorisedByRole?: string;
+  authorisedAt: string | null;
+  revokedAt: string | null;
+  revokedBy?: string;
+  expiresAt: string | null;
+  hasCurator?: boolean;
+}
+export interface PayoutRow {
+  id: string;
+  token: string;
+  trip: string;
+  agreement: string;
+  curatorName: string;
+  curatorEmail: string;
+  client: string;
+  amount: number;
+  ratePct: number;
+  currency: string;
+  lastFlight: string | null;
+  readyAt: string | null;
+  status: "not_due" | "blocked" | "ready" | "authorised" | "paid" | "cancelled";
+  statusLabel: string;
+  reason: string;
+  paidInFull: boolean;
+  authorisedAt: string | null;
+  authorisedBy: string;
+  paidAt: string | null;
+  bankRef: string;
+}
+export interface BellItem {
+  id: string;
+  title: string;
+  message: string;
+  link: string;
+  ref: string;
+  event: string;
+  priority: string;
+  read: boolean;
+  createdAt: string;
+}
+export interface CuratorThreadMessage {
+  id: string;
+  from: string;
+  fromDesk: boolean;
+  system?: boolean;
+  text: string;
+  at: string;
+  read: boolean;
+  key: string;
+  tag: string;
+  href: string;
+}
+export interface CuratorThreadTopic { key: string; tag: string; label: string; href: string; lastAt: string | null }
+export interface CuratorHeader {
+  id: string;
+  name: string;
+  email: string;
+  tier: string;
+  city: string;
+  since: string | null;
+  signed: boolean;
+  active: boolean;
+  tokens: number;
+  owner: { id: string; name: string; away: boolean } | null;
+  standin: { id: string; name: string } | null;
+}
+export interface CuratorRow extends CuratorHeader {
+  waiting: number;
+  newRequests: number;
+  openQuotes: number;
+  trips: number;
+  unread: number;
+}
+export interface StaffAbsence { from: string; to: string; note?: string }
+export interface StaffRow { id: string; name: string; email: string; role: string; roleLabel: string; away: boolean; absences?: StaffAbsence[] }
+export interface CuratorWaiting { kind: string; tone: "bad" | "warn" | "info"; detail: string; href: string; action: string; at?: string }
+export interface CuratorChannel {
+  curator: CuratorHeader;
+  waiting: CuratorWaiting[];
+  unread: number;
+  requests: { id: string; ref: string; route: string; date: string; pax: number; source?: string; status: string; createdAt?: string; href: string; client?: string; email?: string; deposit?: number }[];
+  quotes: { id: string; ref: string; route: string; client: string; state: string; total: number; currency: string; createdAt?: string; href: string }[];
+  trips: { token: string; ref: string; route: string; client: string; firstFlight: string; status: string; total: number; commission: number; currency: string; flown: boolean; departure: string | null; href: string }[];
+  documents: { ref: string; type: string; date?: string; href: string }[];
+  earnings: { earnedThisYear: number; dueAfterFlights: number; currency: string };
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
   const url = `${API_BASE_URL}${cleanEndpoint}`;
@@ -519,6 +611,43 @@ export const api = {
 
   // Public payment link page (no login)
   /** Settings · Taxes (R-091), kept by the tax adviser. */
+  // Search by reference core (build pack §4): "FE1013", "QUO-FE1013-002", "fe10"
+  search: (q: string) =>
+    request<{
+      success: boolean;
+      data: {
+        query: string;
+        core: string;
+        open: string | null;
+        groups: { core: string; exact: boolean; items: { type: string; ref: string; label: string; href: string; version?: string }[] }[];
+      };
+    }>(`/search?q=${encodeURIComponent(q)}`),
+
+  // Desk · Curators (build pack §8): list, one channel per Curator, reassign, invite
+  curators: {
+    list: () => request<{ success: boolean; data: CuratorRow[] }>("/curators"),
+    staff: () => request<{ success: boolean; data: StaffRow[] }>("/curators/staff"),
+    get: (id: string) => request<{ success: boolean; data: CuratorChannel }>(`/curators/${encodeURIComponent(id)}`),
+    update: (id: string, patch: { tier?: string; city?: string; ownerStaffId?: string | null; standinStaffId?: string | null }) =>
+      request<{ success: boolean; data: { changed: boolean; changes?: string[] } }>(`/curators/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }),
+    absences: (staffId: string, absences: { from: string; to: string; note?: string }[]) =>
+      request<{ success: boolean; data: { absences: StaffAbsence[] } }>(`/curators/staff/${encodeURIComponent(staffId)}/absences`, { method: "PUT", body: JSON.stringify({ absences }) }),
+    dutyRota: () => request<{ success: boolean; data: { staffIds: string[] } }>("/curators/duty-rota"),
+    saveDutyRota: (staffIds: string[]) =>
+      request<{ success: boolean; data: { staffIds: string[] } }>("/curators/duty-rota", { method: "PUT", body: JSON.stringify({ staffIds }) }),
+    direct: () =>
+      request<{ success: boolean; data: { onRota: boolean; requests: CuratorChannel["requests"]; quotes: CuratorChannel["quotes"]; trips: CuratorChannel["trips"]; waiting?: CuratorChannel["waiting"] } }>("/curators/direct"),
+    invite: (body: { name: string; email: string; tier: string; city?: string; ownerStaffId?: string; standinStaffId?: string }) =>
+      request<{ success: boolean; data: { id: string; emailed: boolean; firstPassword?: string } }>("/curators/invite", { method: "POST", body: JSON.stringify(body) })
+  },
+
+  // Settings of the whole app, stored on the server (Super admin saves; everyone reads)
+  settings: {
+    get: () => request<{ success: boolean; data: any }>("/settings"),
+    save: (value: any) => request<{ success: boolean; data: any }>("/settings", { method: "PUT", body: JSON.stringify(value) }),
+    getPublic: () => request<{ success: boolean; data: any }>("/settings/public")
+  },
+
   taxRules: {
     list: () => request<{ success: boolean; data: any[] }>("/tax-rules"),
     create: (row: any) => request<{ success: boolean; data: any }>("/tax-rules", { method: "POST", body: JSON.stringify(row) }),
@@ -585,6 +714,16 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ message })
       }),
+    /** The one thread with the desk: every message, tagged with its record (build pack §12). */
+    earnings: () => request<{ success: boolean; data: { rows: any[]; totals: { earnedThisYear: number; withTheMd: number; paidOut: number; upcoming: number }; currency: string } }>(`/curator/earnings`),
+    shareClientLink: (tripId: string, showPrices: boolean) =>
+      request<{ success: boolean; data: ClientLinkState & { emailed?: boolean } }>(`/curator/trips/${encodeURIComponent(tripId)}/client-link`, {
+        method: "POST",
+        body: JSON.stringify({ showPrices, origin: typeof window !== "undefined" ? window.location.origin : "" })
+      }),
+    revokeClientLink: (tripId: string) =>
+      request<{ success: boolean; data: ClientLinkState }>(`/curator/trips/${encodeURIComponent(tripId)}/client-link`, { method: "DELETE" }),
+    threadAll: () => request<{ success: boolean; data: { messages: CuratorThreadMessage[]; unread: number; topics: CuratorThreadTopic[] } }>(`/curator/thread`),
     requests: () => request<{ success: boolean; data: any }>(`/curator/requests`),
     requestDetail: (id: string) => request<{ success: boolean; data: any }>(`/curator/requests/${encodeURIComponent(id)}`),
     createRequest: (data: any) =>
@@ -595,8 +734,12 @@ export const api = {
         body: JSON.stringify({ message }),
       }),
     quote: (id: string) => request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}`),
-    confirmQuote: (id: string) =>
-      request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}/confirm`, { method: "POST" }),
+    /** Single quote: the client agrees. Options quote: pass the chosen letter (creates the next version). */
+    confirmQuote: (id: string, option?: string) =>
+      request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}/confirm`, {
+        method: "POST",
+        body: JSON.stringify(option ? { option } : {})
+      }),
     /** The charter agreement signed by the client, uploaded for the desk to confirm (by quote or by request). */
     uploadSignedAgreement: (
       target: { quoteId?: string; requestId?: string },
@@ -611,6 +754,9 @@ export const api = {
     /** Signed agreement or signature certificate of a booked trip. */
     tripFile: (id: string, kind: "agreement" | "certificate" | "signed_upload") =>
       request<{ success: boolean; data: { fileName: string; dataUrl: string } }>(`/curator/trips/${encodeURIComponent(id)}/files/${kind}`),
+    /** After booking: ask the desk for a change (build pack §7 F10). */
+    askTripChange: (id: string, message: string) =>
+      request<{ success: boolean }>(`/curator/trips/${encodeURIComponent(id)}/change`, { method: "POST", body: JSON.stringify({ message }) }),
     askChange: (id: string, message: string) =>
       request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}/change`, {
         method: "POST",
@@ -783,6 +929,9 @@ export const api = {
         body: JSON.stringify(data),
       }),
     /** The quote or the charter agreement to the Curator: a message in their conversation, the document on their pages, an email. */
+    /** Recheck after the Curator's choice: "not_available" tells the Curator a replacement follows. */
+    recheck: (id: string, result: "available" | "not_available", note?: string) =>
+      request<{ success: boolean; data: any }>(`/quotes/${encodeURIComponent(id)}/recheck`, { method: "POST", body: JSON.stringify({ result, note }) }),
     sendToCurator: (id: string, document: "quotation" | "charter_agreement") =>
       request<{ success: boolean; data: { ref: string; sentAt: string; emailed: boolean; curator: string } }>(
         `/quotes/${encodeURIComponent(id)}/send-to-curator`,
@@ -825,7 +974,7 @@ export const api = {
   notifications: {
     list: (read?: boolean) => {
       const q = read !== undefined ? `?read=${read}` : "";
-      return request<{ notifications: any[]; unreadCount: number }>(`/notifications${q}`);
+      return request<{ notifications: BellItem[]; unreadCount: number }>(`/notifications${q}`);
     },
     markRead: (id: string) =>
       request<any>(`/notifications/${id}/read`, {
@@ -836,6 +985,38 @@ export const api = {
         method: "PATCH",
       }),
   },
+
+  /** Client trip page (build pack §7 F12). Public: no login, the token is the key. */
+  publicTrip: {
+    get: (token: string) => request<{ success: boolean; data: any }>(`/public/trip/${encodeURIComponent(token)}`),
+    passport: (token: string, body: { index: number; passportNumber: string; nationality?: string; passportExpiry?: string; dateOfBirth?: string }) =>
+      request<{ success: boolean }>(`/public/trip/${encodeURIComponent(token)}/passport`, { method: "POST", body: JSON.stringify(body) })
+  },
+  /** Client quote link (direct clients): see the options and choose one. Public: the token is the key. */
+  publicQuote: {
+    get: (token: string) => request<{ success: boolean; data: any }>(`/public/quote/${encodeURIComponent(token)}`),
+    choose: (token: string, option: string) =>
+      request<{ success: boolean; data: { option: string; ref: string } }>(`/public/quote/${encodeURIComponent(token)}/choose`, { method: "POST", body: JSON.stringify({ option }) })
+  },
+  /** Desk: the client trip page card (read-only for a Curator's trip; share for direct clients). */
+  clientLinks: {
+    get: (tripToken: string) => request<{ success: boolean; data: ClientLinkState | null }>(`/client-links/${encodeURIComponent(tripToken)}`),
+    share: (tripToken: string, showPrices: boolean) =>
+      request<{ success: boolean; data: ClientLinkState }>(`/client-links/${encodeURIComponent(tripToken)}`, {
+        method: "POST",
+        body: JSON.stringify({ showPrices, origin: typeof window !== "undefined" ? window.location.origin : "" })
+      }),
+    revoke: (tripToken: string) => request<{ success: boolean; data: ClientLinkState }>(`/client-links/${encodeURIComponent(tripToken)}`, { method: "DELETE" })
+  },
+  /** Payments → Curator payouts (build pack §7 F13). Only the MD authorises; Finance records the bank reference. */
+  payouts: {
+    list: () => request<{ success: boolean; data: { rows: PayoutRow[]; totals: Record<string, number>; canAuthorise: boolean } }>("/payouts"),
+    authorise: (token: string) => request<{ success: boolean; data: PayoutRow }>(`/payouts/${encodeURIComponent(token)}/authorise`, { method: "POST" }),
+    paid: (token: string, bankRef: string) =>
+      request<{ success: boolean; data: PayoutRow }>(`/payouts/${encodeURIComponent(token)}/paid`, { method: "POST", body: JSON.stringify({ bankRef }) })
+  },
+  /** Menu badges (build pack §10): counts that need someone; `red` when overdue. */
+  badges: () => request<{ success: boolean; data: Record<"curators" | "direct" | "requests" | "quotes" | "payments" | "inbox", { count: number; red: boolean }> }>("/badges"),
 
   // Users (Super Admin & Admin management)
   users: {

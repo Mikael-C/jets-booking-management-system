@@ -27,6 +27,11 @@ const notificationSchema = new mongoose.Schema(
     entityId: { type: String, default: '' },
     entityType: { type: String, default: '' },
     link: { type: String, default: '' },
+    // Build pack §10: the event behind the bell entry and the record it is about (REQ-…, QUO-…, TRI-…)
+    event: { type: String, default: '' },
+    ref: { type: String, default: '' },
+    readAt: { type: Date, default: null },
+    emailedAt: { type: Date, default: null },
     priority: {
       type: String,
       enum: ['low', 'medium', 'high', 'urgent'],

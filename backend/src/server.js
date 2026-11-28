@@ -6,16 +6,12 @@ const logger = require('./middleware/logger');
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-  // Start before the DB connects so slow startup work is measured too.
-  require('./middleware/healthMonitor').startHealthMonitor();
   try {
     // Connect to MongoDB
     await connectDB();
     logger.info('✅ MongoDB connected successfully');
 
-    // Starter data (users, accounts, operators, fleet; no bookings) is loaded automatically when the
-    // database is completely empty, e.g. right after switching to a new cluster. A database that already
-    // has users is never touched. Set AUTO_SEED=false to turn this off, FORCE_SEED=true to wipe and reload.
+    // Auto-seed initial data if database is empty or FORCE_SEED=true
     try {
       const User = require('./models/User');
       const Client = require('./models/Client');
@@ -23,8 +19,7 @@ const startServer = async () => {
       const userCount = await User.countDocuments();
       const clientCount = await Client.countDocuments();
       const bookingCount = await Booking.countDocuments();
-      const autoSeed = process.env.AUTO_SEED !== 'false';
-      if (process.env.FORCE_SEED === 'true' || (autoSeed && userCount === 0)) {
+      if (userCount === 0 || clientCount === 0 || process.env.FORCE_SEED === 'true') {
         logger.info('🌱 Empty database detected on startup — automatically seeding initial data...');
         const { seedDatabase } = require('./scripts/seed');
         await seedDatabase(process.env.FORCE_SEED === 'true');
@@ -36,6 +31,20 @@ const startServer = async () => {
       // Synchronize chronological REQ-FE###, QUO-FE###, TRI-FE### IDs
       const { migrateLegacyIdentifiers } = require('./services/migrateIdentifiers');
       await migrateLegacyIdentifiers();
+      // Token price is $10 (R-069): replace the old $15 default and its bundles where they were never changed
+      try {
+        const CuratorTierConfig = require('./models/CuratorTierConfig');
+        await CuratorTierConfig.updateMany(
+          { 'tokenRules.pricePerToken': 15 },
+          { $set: { 'tokenRules.pricePerToken': 10 } }
+        );
+        await CuratorTierConfig.updateMany(
+          { 'tokenRules.bundles': '15 · $200 / 25 · $310 / 50 · $560' },
+          { $set: { 'tokenRules.bundles': '15 · $135 / 25 · $210 / 50 · $375' } }
+        );
+      } catch (e) {
+        logger.warn(`Token price update skipped: ${e.message}`);
+      }
     } catch (seedErr) {
       logger.warn('Auto-seed check notice: ' + seedErr.message);
     }

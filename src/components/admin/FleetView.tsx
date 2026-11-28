@@ -400,7 +400,7 @@ export default function FleetView() {
         <div className="overflow-x-auto">
           <table id="aircraft-types-table" className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+              <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                 <th className="py-3 px-4 font-semibold">MODEL</th>
                 <th className="py-3 px-4 font-semibold">CATEGORY</th>
                 <th className="py-3 px-4 font-semibold">SEATS</th>
@@ -444,11 +444,11 @@ export default function FleetView() {
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       {isFullyPhotographed ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                           Ext ✓ · Cabin ✓
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                           ▲ Cabin missing
                         </span>
                       )}
@@ -464,7 +464,7 @@ export default function FleetView() {
         </div>
         <TablePager {...paged} label="aircraft types" scrollToId="aircraft-types-table" />
 
-        <div className="p-4 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
+        <div className="p-4 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed">
           The single list behind every aircraft dropdown: Request (category), New quote builder (model within category), Sourcing (offer aircraft). Specs are typical values for the type; an operator&apos;s own aircraft can differ and its offer overrides them on the quote.
         </div>
       </div>

@@ -152,7 +152,7 @@ export default function ClientPortalView() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30 uppercase">
+              <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30 uppercase">
                 CLIENT PORTAL PREVIEW
               </span>
               <span className="text-xs text-[#0F1420]/60">Simulating the client experience</span>
@@ -223,7 +223,7 @@ export default function ClientPortalView() {
                 <h3 className="text-sm font-bold text-[#0F1420]">Charter Quote — {booking.tripNumber}</h3>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full font-bold">
+                <span className="text-[12px] font-mono bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full font-bold">
                   Valid until: {booking.quoteExpirationDate}
                 </span>
                 <button onClick={() => openDocument(booking, "quotation")} className="flex items-center gap-1 text-xs text-[#C9A052] hover:text-[#B88F42] font-bold">
@@ -240,24 +240,24 @@ export default function ClientPortalView() {
                   <div className="flex-1 grid grid-cols-3 gap-2">
                     <div>
                       <p className="font-bold text-[#0F1420] font-mono">{leg.origin.icao}</p>
-                      <p className="text-gray-500 text-[10px]">{leg.origin.city}</p>
-                      <p className="text-gray-500 text-[10px]">{leg.departureTimeLocal}</p>
+                      <p className="text-gray-500 text-[12px]">{leg.origin.city}</p>
+                      <p className="text-gray-500 text-[12px]">{leg.departureTimeLocal}</p>
                     </div>
                     <div className="flex items-center justify-center">
                       <div className="text-center">
                         <Plane className="w-4 h-4 text-[#C9A052] mx-auto" />
-                        <p className="text-[10px] text-gray-500 mt-0.5">{leg.flightTimeFormatted}</p>
+                        <p className="text-[12px] text-gray-500 mt-0.5">{leg.flightTimeFormatted}</p>
                       </div>
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-[#0F1420] font-mono">{leg.destination.icao}</p>
-                      <p className="text-gray-500 text-[10px]">{leg.destination.city}</p>
-                      <p className="text-gray-500 text-[10px]">{leg.arrivalTimeLocal}</p>
+                      <p className="text-gray-500 text-[12px]">{leg.destination.city}</p>
+                      <p className="text-gray-500 text-[12px]">{leg.arrivalTimeLocal}</p>
                     </div>
                   </div>
                   <div className="text-right">
                     <p className="font-bold text-[#0F1420]">{leg.flightDate}</p>
-                    <p className="text-[10px] text-gray-500">{leg.paxCount} pax</p>
+                    <p className="text-[12px] text-gray-500">{leg.paxCount} pax</p>
                   </div>
                 </div>
               ))}
@@ -269,7 +269,7 @@ export default function ClientPortalView() {
                 <p className="font-bold text-[#0F1420]">{booking.aircraft.name}</p>
                 <p className="text-gray-500">{booking.aircraft.categoryLabel} · {booking.aircraft.passengers} seats</p>
               </div>
-              <p className="text-[10px] text-gray-400 font-mono text-right max-w-xs">
+              <p className="text-[12px] text-gray-400 font-mono text-right max-w-xs">
                 Operator identity disclosed in the confirmed flight brief
               </p>
             </div>
@@ -282,7 +282,7 @@ export default function ClientPortalView() {
                   {formatCurrency(booking.pricing.totalFlightPrice, booking.pricing.currency)}
                 </span>
               </div>
-              <p className="text-[10px] text-gray-500 mt-1">
+              <p className="text-[12px] text-gray-500 mt-1">
                 {booking.pricing.vatRate === 0
                   ? "VAT exempt — international private charter"
                   : `Incl. ${(booking.pricing.vatRate * 100).toFixed(0)}% VAT`}
@@ -391,7 +391,7 @@ export default function ClientPortalView() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#0F1420]/70 font-mono mb-1.5">
+                <label className="block text-[12px] font-bold uppercase tracking-wider text-[#0F1420]/70 font-mono mb-1.5">
                   Type Your Full Legal Name to Sign *
                 </label>
                 <input
@@ -424,7 +424,7 @@ export default function ClientPortalView() {
                 Sign Charter Agreement
               </button>
 
-              <p className="text-[10px] text-center text-gray-400">
+              <p className="text-[12px] text-center text-gray-400">
                 Your signature, timestamp, IP address, and device fingerprint are recorded and stored with the document hash.
               </p>
             </div>
@@ -474,7 +474,7 @@ export default function ClientPortalView() {
                   { label: "Dietary / Special Requests", field: "specialRequests" as const, placeholder: "Gluten-free, wheelchair..." },
                 ].map(({ label, field, placeholder }) => (
                   <div key={field}>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#0F1420]/60 font-mono mb-1">{label}</label>
+                    <label className="block text-[12px] font-bold uppercase tracking-wider text-[#0F1420]/60 font-mono mb-1">{label}</label>
                     <input
                       type="text"
                       placeholder={placeholder}
@@ -488,7 +488,7 @@ export default function ClientPortalView() {
               {/* Passport Upload (CLI-5) */}
               <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#F5F2EC] border border-dashed border-[#D1C9BC] cursor-pointer hover:bg-[#EAE6DE] transition-all">
                 <Upload className="w-3.5 h-3.5 text-[#C9A052]" />
-                <span className="text-[11px] text-[#0F1420]/70">Upload passport scan (optional) — PDF, JPG, PNG</span>
+                <span className="text-[12px] text-[#0F1420]/70">Upload passport scan (optional) — PDF, JPG, PNG</span>
               </div>
             </div>
           ))}
@@ -578,7 +578,7 @@ export default function ClientPortalView() {
                 </div>
               </div>
               <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg">
-                <p className="text-amber-700 font-bold text-[11px]">Always include reference: <span className="font-mono">{booking.invoiceNumber}</span></p>
+                <p className="text-amber-700 font-bold text-[12px]">Always include reference: <span className="font-mono">{booking.invoiceNumber}</span></p>
               </div>
             </div>
           )}
@@ -590,7 +590,7 @@ export default function ClientPortalView() {
               <button className="w-full py-3 rounded-xl bg-[#635BFF] hover:bg-[#4F48CC] text-white font-bold text-xs transition-all mt-1">
                 Pay {formatCurrency(booking.pricing.totalFlightPrice, booking.pricing.currency)} securely via Stripe →
               </button>
-              <p className="text-[10px] text-gray-400 text-center">256-bit SSL · PCI DSS Level 1 compliant</p>
+              <p className="text-[12px] text-gray-400 text-center">256-bit SSL · PCI DSS Level 1 compliant</p>
             </div>
           )}
 
@@ -616,7 +616,7 @@ export default function ClientPortalView() {
               <h3 className="text-sm font-bold text-[#0F1420]">Flight Brief — {booking.tripNumber}</h3>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono bg-[#0F1420] text-white px-2 py-0.5 rounded font-bold">
+              <span className="text-[12px] font-mono bg-[#0F1420] text-white px-2 py-0.5 rounded font-bold">
                 v{booking.quoteVersion || 1}
               </span>
               <button onClick={() => openDocument(booking, "flight_brief")} className="flex items-center gap-1 text-xs text-[#C9A052] font-bold">
@@ -627,24 +627,24 @@ export default function ClientPortalView() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3 bg-[#F5F2EC] rounded-xl">
-              <p className="text-[10px] font-mono uppercase text-gray-400 mb-1">Aircraft</p>
+              <p className="text-[12px] font-mono uppercase text-gray-400 mb-1">Aircraft</p>
               <p className="font-bold text-[#0F1420]">{booking.aircraft.name}</p>
               <p className="text-gray-500">Reg: {booking.legs[0]?.aircraftRegistration || "TBC"}</p>
             </div>
             {booking.legs.map((leg) => (
               <div key={leg.legNumber} className="p-3 bg-[#F5F2EC] rounded-xl">
-                <p className="text-[10px] font-mono uppercase text-gray-400 mb-1">Leg {leg.legNumber} — {leg.flightDate}</p>
+                <p className="text-[12px] font-mono uppercase text-gray-400 mb-1">Leg {leg.legNumber} — {leg.flightDate}</p>
                 <p className="font-bold text-[#0F1420] font-mono">{leg.origin.icao} → {leg.destination.icao}</p>
                 <p className="text-gray-500">{leg.departureTimeLocal} → {leg.arrivalTimeLocal} · {leg.flightTimeFormatted}</p>
-                <p className="text-gray-500 mt-1 text-[10px]">Dep FBO: {leg.departureHandling?.name || "TBC"}</p>
-                <p className="text-gray-500 text-[10px]">Arr FBO: {leg.arrivalHandling?.name || "TBC"}</p>
+                <p className="text-gray-500 mt-1 text-[12px]">Dep FBO: {leg.departureHandling?.name || "TBC"}</p>
+                <p className="text-gray-500 text-[12px]">Arr FBO: {leg.arrivalHandling?.name || "TBC"}</p>
               </div>
             ))}
           </div>
 
           {/* Version history */}
           <div className="border-t border-[#E0DAD0] pt-3">
-            <p className="text-[10px] font-mono uppercase text-gray-400 mb-2">Version History</p>
+            <p className="text-[12px] font-mono uppercase text-gray-400 mb-2">Version History</p>
             <div className="space-y-1 text-xs">
               <div className="flex justify-between py-1 border-b border-[#F5F2EC]">
                 <span className="font-bold text-[#0F1420]">Version {booking.quoteVersion || 1} (Current)</span>

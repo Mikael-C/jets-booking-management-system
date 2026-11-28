@@ -3,35 +3,63 @@ const router = express.Router();
 const Notification = require('../models/Notification');
 const { authorize } = require('../middleware/auth');
 
+/**
+ * The bell (build pack §10): each person sees only their own entries, the last 30, newest first.
+ * Entries without a person (old broadcast notices) are not shown.
+ */
+const mine = (req) => {
+  const or = [];
+  if (req.user && req.user._id) or.push({ userId: req.user._id });
+  if (req.user && req.user.email) or.push({ userId: null, userEmail: String(req.user.email).toLowerCase() });
+  return or.length ? { $or: or } : { _id: null };
+};
+const ALL = ['super_admin', 'admin', 'finance', 'operations', 'agent'];
+
 // GET /api/notifications
-router.get('/', authorize('super_admin', 'admin', 'finance', 'operations', 'agent'), async (req, res) => {
-  const { read, limit = 50 } = req.query;
-  const filter = {};
+router.get('/', authorize(...ALL), async (req, res) => {
+  const { read } = req.query;
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
+  const filter = { ...mine(req) };
   if (read === 'false') filter.read = false;
   if (read === 'true') filter.read = true;
-  const notifications = await Notification.find(filter)
-    .sort({ createdAt: -1 })
-    .limit(parseInt(limit));
-  const unreadCount = await Notification.countDocuments({ read: false });
-  res.json({ notifications, unreadCount });
-});
-
-// PATCH /api/notifications/:id/read
-router.patch('/:id/read', authorize('super_admin', 'admin', 'finance', 'operations', 'agent'), async (req, res) => {
-  const notification = await Notification.findByIdAndUpdate(req.params.id, { read: true }, { new: true });
-  if (!notification) return res.status(404).json({ message: 'Notification not found' });
-  res.json(notification);
+  const [notifications, unreadCount] = await Promise.all([
+    Notification.find(filter).sort({ createdAt: -1 }).limit(limit).lean(),
+    Notification.countDocuments({ ...mine(req), read: false })
+  ]);
+  res.json({
+    notifications: notifications.map((n) => ({
+      id: String(n._id),
+      title: n.title,
+      message: n.message,
+      link: n.link || '',
+      ref: n.ref || n.entityId || '',
+      event: n.event || n.type,
+      priority: n.priority,
+      read: Boolean(n.read),
+      createdAt: n.createdAt
+    })),
+    unreadCount
+  });
 });
 
 // PATCH /api/notifications/mark-all-read
-router.patch('/mark-all-read', authorize('super_admin', 'admin', 'finance', 'operations', 'agent'), async (req, res) => {
-  await Notification.updateMany({ read: false }, { $set: { read: true } });
+router.patch('/mark-all-read', authorize(...ALL), async (req, res) => {
+  await Notification.updateMany({ ...mine(req), read: false }, { $set: { read: true, readAt: new Date() } });
   res.json({ message: 'All notifications marked as read' });
 });
 
+// PATCH /api/notifications/:id/read
+router.patch('/:id/read', authorize(...ALL), async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ message: 'Notification not found' });
+  const notification = await Notification.findOneAndUpdate({ _id: req.params.id, ...mine(req) }, { read: true, readAt: new Date() }, { new: true });
+  if (!notification) return res.status(404).json({ message: 'Notification not found' });
+  res.json({ id: String(notification._id), read: true });
+});
+
 // DELETE /api/notifications/:id
-router.delete('/:id', authorize('super_admin', 'admin'), async (req, res) => {
-  const notification = await Notification.findByIdAndDelete(req.params.id);
+router.delete('/:id', authorize(...ALL), async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ message: 'Notification not found' });
+  const notification = await Notification.findOneAndDelete({ _id: req.params.id, ...mine(req) });
   if (!notification) return res.status(404).json({ message: 'Notification not found' });
   res.json({ message: 'Notification deleted' });
 });

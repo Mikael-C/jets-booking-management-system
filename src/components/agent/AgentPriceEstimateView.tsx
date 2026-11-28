@@ -14,6 +14,10 @@ interface EstimateRow {
   flyingTime: string;
   low: number;
   high: number;
+  publicRate?: number;
+  markup?: number;
+  markupPct?: number;
+  estimate?: number;
 }
 
 const usd = (n: number) => n.toLocaleString("en-US");
@@ -82,7 +86,7 @@ export default function AgentPriceEstimateView() {
     if (!rows || !rows.length) return "";
     const first = rows[0];
     const route = `${cityOf(fromAp, from)}–${cityOf(toAp, to)}${trip === "return" ? " return" : ""}`;
-    return `${route}${pax ? `, ${pax} pax` : ""}, ${first.label.toLowerCase()} from about $${usd(first.low)}. Shall I get you a firm offer?`;
+    return `${route}${pax ? `, ${pax} pax` : ""}, ${first.label.toLowerCase()} about $${usd(first.estimate ?? first.low)} (estimate, not a quote). Shall I get you a firm offer?`;
   }, [rows, fromAp, toAp, from, to, trip, pax]);
 
   const copy = async () => {
@@ -106,7 +110,9 @@ export default function AgentPriceEstimateView() {
   return (
     <div>
       <h1 className="text-[32px] leading-tight font-bold text-white tracking-tight m-0">Price estimate</h1>
-      <p className="text-[15px] text-[#93A1B5] mt-1.5 mb-6">A quick range to share in conversation. Not an offer: the desk confirms the real price within hours.</p>
+      <p className="text-[15px] text-[#93A1B5] mt-1.5 mb-6">
+        Estimate, not a quote: the public market rate plus OrbAero&apos;s mark-up. Your own mark-up is not included. The desk confirms the real price.
+      </p>
 
       <div className={`${cardCls} p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6`}>
         <div>
@@ -154,7 +160,7 @@ export default function AgentPriceEstimateView() {
                 <th className={thCls}>Category</th>
                 <th className={thCls}>Seats</th>
                 <th className={thCls}>Flying time each way</th>
-                <th className={thCls}>Estimated range, {trip === "return" ? "return" : "one way"}, all-in</th>
+                <th className={`${thCls} text-right`}>Estimate, {trip === "return" ? "return" : "one way"} · not a quote</th>
                 <th className={thCls} />
               </tr>
             </thead>
@@ -178,12 +184,24 @@ export default function AgentPriceEstimateView() {
                   <td className={`${tdCls} font-bold text-white text-[16px]`}>{r.label}</td>
                   <td className={tdCls}>{r.seats}</td>
                   <td className={tdCls}>{r.flyingTime}</td>
-                  <td className={`${tdCls} text-right font-bold text-[#E0C17C] whitespace-nowrap`}>
-                    $ {usd(r.low)} – {usd(r.high)}
+                  <td className={`${tdCls} text-right whitespace-nowrap`}>
+                    {r.estimate !== undefined ? (
+                      <>
+                        <div className="font-bold text-[#E0C17C] text-[17px]">$ {usd(r.estimate)}</div>
+                        <div className="text-[13px] text-[#93A1B5]">Public rate $ {usd(r.publicRate || 0)}</div>
+                        <div className="text-[13px] text-[#93A1B5]">
+                          OrbAero mark-up {r.markupPct} % · $ {usd(r.markup || 0)}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="font-bold text-[#E0C17C]">
+                        $ {usd(r.low)} – {usd(r.high)}
+                      </span>
+                    )}
                   </td>
                   <td className={`${tdCls} whitespace-nowrap`}>
                     <button type="button" onClick={() => requestThis(r)} className={goldLinkCls}>
-                      Request this
+                      Turn into a request
                     </button>
                   </td>
                 </tr>
@@ -195,10 +213,10 @@ export default function AgentPriceEstimateView() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6">
         <div className={`${cardCls} p-6`}>
-          <h3 className="text-[19px] font-bold text-white m-0 mb-3">How the range is built</h3>
+          <h3 className="text-[19px] font-bold text-white m-0 mb-3">How the estimate is built</h3>
           <p className="text-[15px] text-[#A8B3C2] leading-relaxed m-0">
-            Hourly rates by category from OrbAero&apos;s rate table (updated monthly from real quotes) × flying time both ways, plus typical positioning,
-            landing, handling and waiting fees, plus your margin and OrbAero&apos;s fee. December peak season adds 10–20 %.
+            Public rate: hourly rates by category from the rate table in Settings × flying time, plus typical landing, handling and waiting fees.
+            Then OrbAero&apos;s mark-up (Settings). December peak season adds about 15 %. Your own mark-up comes on top when the desk quotes.
             {placeholders ? " Ranges shown are placeholders until the rate table is filled." : ""}
           </p>
         </div>

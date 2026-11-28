@@ -1,0 +1,80 @@
+/* Orbelo Revamp · design tokens · v1.0 (build pack §14)
+   Loaded before globals.css (see app/layout.tsx); fonts are loaded in app/layout.tsx.
+   Variables, the ID component, buttons, pills, badges and cards apply everywhere. Rules for bare elements
+   (headings, tables, forms) are scoped to .ds so existing screens are not restyled at once; new and
+   rebuilt Revamp screens put .ds on their root. */
+:root{
+  /* type */
+  --font-sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  --fs-12:12px;   /* labels, captions, table headers (minimum size anywhere) */
+  --fs-14:14px;   /* body, tables, menus, buttons */
+  --fs-16:16px;   /* section titles (h2) */
+  --fs-20:20px;   /* record titles, big figures */
+  --fs-28:28px;   /* page title (h1) */
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600;
+  --lh:1.45;
+  /* colour */
+  --ink:#16202b; --sub:#4d5763; --mute:#7a838d; --line:#e3e6ea; --bg:#f6f7f9; --card:#ffffff;
+  --nav:#0f1a26; --nav-text:#d3d8de; --nav-active:#22344a;
+  --gold:#b8913f; --gold-tint:#f6eedb; --cream:#fbf8f2;   /* Curator portal background */
+  --blue:#1f4f80; --blue-tint:#e4edf6;
+  --green:#2e6b3f; --green-tint:#e3f1e6;
+  --amber:#8a5a00; --amber-tint:#fbf0d9;
+  --red:#9b2c25; --red-tint:#f8e3e1;
+  --grey-tint:#eef0f2;
+  /* shape and spacing */
+  --radius:8px; --radius-card:12px; --pill:999px;
+  --sp-4:4px; --sp-8:8px; --sp-12:12px; --sp-16:16px; --sp-24:24px; --sp-32:32px;
+  --border:1px solid var(--line);
+  /* IDs: prefix and suffix are one third smaller than the core */
+  --id-affix-scale:.67; --id-affix-min:10px; --id-affix-opacity:.7;
+}
+
+.ds{font-family:var(--font-sans);font-size:var(--fs-14);line-height:var(--lh);color:var(--ink)}
+/* headings inside new Revamp screens */
+.ds h1{font-size:var(--fs-28);font-weight:var(--fw-semibold);margin:0}
+.ds h2{font-size:var(--fs-16);font-weight:var(--fw-semibold);margin:0 0 10px}
+.ds h3{font-size:var(--fs-14);font-weight:var(--fw-semibold);margin:0 0 6px}
+.text-sub{color:var(--sub)} .text-mute{color:var(--mute);font-size:var(--fs-12)}
+
+/* ID component: <span class="oid"><span class="oid-px">QUO-</span>FE1013<span class="oid-sx">-002</span></span>
+   Core = 2 letters + 4 digits (the searchable part). */
+.oid{font-family:var(--font-mono);font-weight:var(--fw-medium);letter-spacing:.01em;white-space:nowrap}
+.oid-px,.oid-sx{font-size:max(calc(var(--id-affix-scale) * 1em),var(--id-affix-min));font-weight:var(--fw-regular);opacity:var(--id-affix-opacity)}
+
+/* amounts */
+.amount{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* buttons: one primary per screen */
+.btn{font:inherit;font-size:var(--fs-14);border:1px solid #c9ced4;background:#fff;color:var(--ink);border-radius:var(--radius);padding:7px 13px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#f1f3f5}
+.btn-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn-primary:hover{background:#2b3846}
+.btn-gold{background:var(--gold);border-color:var(--gold);color:var(--ink)}   /* Curator portal "New request" only */
+.btn-sm{font-size:var(--fs-12);padding:4px 10px}
+.link{color:var(--blue);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+
+/* cards, pills, badges */
+.card{background:var(--card);border:var(--border);border-radius:var(--radius-card);padding:16px 18px}
+.pill{display:inline-block;font-size:var(--fs-12);padding:2px 8px;border-radius:var(--pill);white-space:nowrap}
+.pill-ok{background:var(--green-tint);color:var(--green)} .pill-warn{background:var(--amber-tint);color:var(--amber)}
+.pill-bad{background:var(--red-tint);color:var(--red)} .pill-info{background:var(--blue-tint);color:var(--blue)}
+.pill-grey{background:var(--grey-tint);color:var(--sub)} .pill-gold{background:var(--gold-tint);color:#6b5121}
+.badge{background:var(--gold);color:var(--ink);border-radius:var(--pill);padding:0 7px;font-size:var(--fs-12);font-weight:var(--fw-semibold);min-width:20px;text-align:center}
+.badge-urgent{background:#e0675e;color:#fff}
+
+/* tables */
+/* tables and forms inside new Revamp screens */
+.ds table{width:100%;border-collapse:collapse}
+.ds th{font-size:var(--fs-12);color:var(--mute);font-weight:var(--fw-medium);text-align:left;padding:8px 10px;border-bottom:var(--border)}
+.ds td{padding:11px 10px;border-bottom:var(--border);vertical-align:middle}
+
+.ds tr.clickable{cursor:pointer} 
+.ds tr.clickable:hover td{background:#f8f9fb}
+
+/* forms */
+.ds label{display:block;font-size:var(--fs-12);color:var(--sub);margin-bottom:4px}
+.ds input,.ds select,.ds textarea{font:inherit;font-size:var(--fs-14);border:1px solid #c9ced4;border-radius:var(--radius);padding:8px 10px;background:#fff;color:var(--ink)}
+.ds input[readonly]{background:var(--bg);color:var(--sub)}
+.field-missing{border-color:#e0a73a}

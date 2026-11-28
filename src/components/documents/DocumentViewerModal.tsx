@@ -73,21 +73,22 @@ export default function DocumentViewerModal() {
       setRecipientEmail(activeBooking.client?.email || "");
       setEmailSubject(`Orbelo Private Charter — ${activeDocType.replace("_", " ").toUpperCase()} (${activeBooking.tripNumber})`);
 
+      // The quote's own Curator: from the trip, else the request it was built from (never a sample name)
+      const srcReqId = (activeBooking as any).sourceAgentRequestId;
       const linkedReq = agentRequests.find(
         (r) =>
-          r.bookingId === activeBooking.id ||
-          r.generatedBookingId === activeBooking.id ||
-          r.agentEmail === activeBooking.agentEmail ||
-          r.clientEmail === activeBooking.client?.email
+          (srcReqId && (r.id === srcReqId || (r as any)._id === srcReqId || r.requestNumber === srcReqId)) ||
+          (r.bookingId && r.bookingId === activeBooking.id) ||
+          (r.generatedBookingId && r.generatedBookingId === activeBooking.id)
       );
 
-      const resolvedAgentEmail = activeBooking.agentEmail || linkedReq?.agentEmail || "marcus.vance@orbelo-brokerage.com";
-      const resolvedAgentName = activeBooking.agentName || linkedReq?.agentName || "Marcus Vance";
+      const resolvedAgentEmail = activeBooking.agentEmail || linkedReq?.agentEmail || "";
+      const resolvedAgentName = activeBooking.agentName || linkedReq?.agentName || "";
 
       setShareAgentEmail(resolvedAgentEmail);
       setShareAgentName(resolvedAgentName);
       setShareCustomNote(
-        `Hello ${resolvedAgentName}, official ${activeDocType.replace("_", " ")} document for trip ${activeBooking.tripNumber} (${activeBooking.client?.fullName}) has been compiled and is ready for your client.`
+        `Hello${resolvedAgentName ? ` ${resolvedAgentName}` : ""}, official ${activeDocType.replace("_", " ")} document for trip ${activeBooking.tripNumber} (${activeBooking.client?.fullName}) has been compiled and is ready for your client.`
       );
     }
   }, [activeDocType, activeBooking, agentRequests]);
@@ -275,16 +276,16 @@ export default function DocumentViewerModal() {
             </div>
           </div>
 
-          {/* Action Buttons: Share with Agent, Email, Share Link, Direct PDF Download, Print, Close */}
+          {/* Action Buttons: Send to Curator, Email, Share Link, Direct PDF Download, Print, Close */}
           <div className="flex items-center gap-2">
             {/* Share & Deliver to Agent */}
             <button
               onClick={() => setIsShareModalOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C9A052]/20 hover:bg-[#C9A052]/30 text-[#C9A052] border border-[#C9A052]/40 text-xs font-bold transition-colors cursor-pointer"
-              title="Share document directly with the requesting Broker Agent via in-app message and email"
+              title="Send this document to the Curator in the message thread and by email"
             >
               <Send className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Share with Agent</span>
+              <span className="hidden sm:inline">Send to Curator</span>
             </button>
 
             {/* In-App Messages Direct Navigation */}
@@ -382,7 +383,7 @@ export default function DocumentViewerModal() {
                 );
               })}
           </div>
-          <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-gray-400">
+          <div className="hidden sm:flex items-center gap-2 text-[12px] font-mono text-gray-400">
             <span>Ref: {activeBooking.quoteReference || activeBooking.tripNumber}</span>
             <span>•</span>
             <span className="text-emerald-400">Official Document</span>
@@ -429,12 +430,12 @@ export default function DocumentViewerModal() {
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-1">
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
                 <p className="text-xs font-bold text-emerald-800">Document Dispatched Successfully!</p>
-                <p className="text-[11px] text-emerald-700">Sent to {recipientEmail}. Delivery and open-tracking active.</p>
+                <p className="text-[12px] text-emerald-700">Sent to {recipientEmail}. Delivery and open-tracking active.</p>
               </div>
             ) : (
               <form onSubmit={handleSendEmail} className="space-y-3 text-xs">
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Recipient Email</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Recipient Email</label>
                   <input
                     type="email"
                     value={recipientEmail}
@@ -444,7 +445,7 @@ export default function DocumentViewerModal() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Subject Line</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Subject Line</label>
                   <input
                     type="text"
                     value={emailSubject}
@@ -454,10 +455,10 @@ export default function DocumentViewerModal() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Document Attachment</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Document Attachment</label>
                   <div className="p-2.5 bg-[#F5F2EC] rounded-xl border border-[#E0DAD0] flex items-center justify-between">
                     <span className="font-bold text-[#0F1420] capitalize">{currentDoc.replace("_", " ")}.pdf</span>
-                    <span className="text-[10px] font-mono text-emerald-700 font-bold">Encrypted PDF Attached</span>
+                    <span className="text-[12px] font-mono text-emerald-700 font-bold">Encrypted PDF Attached</span>
                   </div>
                 </div>
 
@@ -481,7 +482,7 @@ export default function DocumentViewerModal() {
             )}
 
             {sentLog.length > 0 && (
-              <div className="border-t border-[#E0DAD0] pt-2 text-[10px] text-gray-500 space-y-1">
+              <div className="border-t border-[#E0DAD0] pt-2 text-[12px] text-gray-500 space-y-1">
                 <p className="font-mono font-bold text-gray-700">Recent Dispatch Log:</p>
                 {sentLog.map((log, i) => (
                   <div key={i} className="flex justify-between font-mono">
@@ -506,9 +507,9 @@ export default function DocumentViewerModal() {
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-[#0F1420]">
-                    Share Document with Broker Agent
+                    Send document to the Curator
                   </h3>
-                  <p className="text-[11px] text-gray-500 font-mono">
+                  <p className="text-[12px] text-gray-500 font-mono">
                     Trip Reference: {activeBooking.tripNumber} • {currentDoc.replace("_", " ").toUpperCase()}
                   </p>
                 </div>
@@ -524,20 +525,20 @@ export default function DocumentViewerModal() {
             {shareSuccess ? (
               <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-2">
                 <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-                <h4 className="text-sm font-bold text-emerald-900">Delivered Successfully to Agent!</h4>
+                <h4 className="text-sm font-bold text-emerald-900">Sent to the Curator</h4>
                 <p className="text-xs text-emerald-700">
                   Document sent via in-app notification & chat thread to <span className="font-bold">{shareAgentName}</span> ({shareAgentEmail}).
                 </p>
-                <p className="text-[11px] text-emerald-600 font-mono">
-                  Linked Agent Request marked as Completed.
+                <p className="text-[12px] text-emerald-600 font-mono">
+                  The Curator's request is marked as quoted.
                 </p>
               </div>
             ) : (
               <form onSubmit={handleShareWithAgent} className="space-y-3.5 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">
-                      Agent Name
+                    <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">
+                      Curator name
                     </label>
                     <input
                       type="text"
@@ -548,8 +549,8 @@ export default function DocumentViewerModal() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">
-                      Agent Email
+                    <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">
+                      Curator email
                     </label>
                     <input
                       type="email"
@@ -562,7 +563,7 @@ export default function DocumentViewerModal() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">
                     Broker Brief / Accompanying Note
                   </label>
                   <textarea
@@ -606,12 +607,12 @@ export default function DocumentViewerModal() {
                     {isSharing ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-[#0F1420]" />
-                        <span>Transmitting to Agent...</span>
+                        <span>Sending to the Curator…</span>
                       </>
                     ) : (
                       <>
                         <Send className="w-4 h-4" />
-                        <span>Deliver to Agent ({shareAgentName})</span>
+                        <span>Send to {shareAgentName || "the Curator"}</span>
                       </>
                     )}
                   </button>

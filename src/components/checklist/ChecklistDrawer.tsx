@@ -31,7 +31,7 @@ export default function ChecklistDrawer() {
               <CheckSquare className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] uppercase font-mono tracking-wider text-gold font-bold">
+              <span className="text-[12px] uppercase font-mono tracking-wider text-gold font-bold">
                 OPERATIONAL DISPATCH CHECKLIST
               </span>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -61,7 +61,7 @@ export default function ChecklistDrawer() {
           {/* Progress Bar */}
           <div>
             <div className="flex justify-between items-center text-xs mb-1.5">
-              <span className="text-gray-400 font-mono text-[11px]">Dispatch Readiness</span>
+              <span className="text-gray-400 font-mono text-[12px]">Dispatch Readiness</span>
               <span className={`font-bold font-mono text-xs ${percentComplete === 100 ? "text-emerald-400" : "text-gold"}`}>
                 {completedSteps}/{totalSteps} Cleared ({percentComplete}%)
               </span>
@@ -107,20 +107,20 @@ export default function ChecklistDrawer() {
                       {step.label}
                     </p>
                     {step.requiredForDispatch && (
-                      <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                      <span className="text-[12px] uppercase tracking-wider px-1.5 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
                         Mandatory
                       </span>
                     )}
                   </div>
 
                   {step.notes && (
-                    <p className="text-[11px] text-gray-400 italic bg-black/30 p-1.5 rounded border border-gray-800">
+                    <p className="text-[12px] text-gray-400 italic bg-black/30 p-1.5 rounded border border-gray-800">
                       {step.notes}
                     </p>
                   )}
 
                   {isDone && step.completedAt && (
-                    <div className="flex items-center gap-2 text-[10px] text-gray-400 font-mono pt-0.5">
+                    <div className="flex items-center gap-2 text-[12px] text-gray-400 font-mono pt-0.5">
                       <Clock className="w-3 h-3 text-emerald-400" />
                       <span>{step.completedAt}</span>
                       {step.completedBy && <span>by {step.completedBy}</span>}
@@ -134,7 +134,7 @@ export default function ChecklistDrawer() {
 
         {/* Footer Actions */}
         <div className="p-4 bg-[#080C14] border-t border-gray-800 flex items-center justify-between gap-3">
-          <div className="text-[11px] text-gray-400">
+          <div className="text-[12px] text-gray-400">
             Status: <span className="uppercase font-bold text-white font-mono">{activeBooking.status}</span>
           </div>
 

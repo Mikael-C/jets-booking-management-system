@@ -18,7 +18,7 @@ export default function AdminDashboard() {
       <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/30 uppercase flex items-center gap-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-gold/20 text-gold border border-gold/30 uppercase flex items-center gap-1">
               <Shield className="w-3 h-3" />
               ADMINISTRATOR CONTROL CENTER
             </span>
@@ -97,7 +97,7 @@ export default function AdminDashboard() {
                 <span className="text-xs font-bold text-white truncate max-w-[120px]">{jet.name}</span>
                 <span className="h-2 w-2 rounded-full bg-emerald-400" title="Airworthy & Available" />
               </div>
-              <div className="text-[11px] text-gray-400 space-y-0.5">
+              <div className="text-[12px] text-gray-400 space-y-0.5">
                 <p>Tail: <strong className="text-gold font-mono">{jet.registration || "OE-FFB"}</strong></p>
                 <p>Seats: <strong className="text-gray-200">{jet.passengers} Pax</strong></p>
                 <p>Rate: <strong className="text-gray-200 font-mono">€{jet.pricePerHour}/hr</strong></p>

@@ -937,7 +937,7 @@ export default function GenerateQuoteView() {
       <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
               ORBELO CHARTER ENGINE
             </span>
             <span className="text-xs text-[#0F1420]/60 font-mono">Bespoke Proposal Pipeline</span>
@@ -998,7 +998,7 @@ export default function GenerateQuoteView() {
 
             {/* Quick Prefill from CRM */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-[#0F1420]/70 font-semibold hidden sm:inline">
+              <span className="text-[12px] text-[#0F1420]/70 font-semibold hidden sm:inline">
                 Quick Select Client:
               </span>
               <select
@@ -1018,7 +1018,7 @@ export default function GenerateQuoteView() {
           {/* Document Reference Identifiers */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 p-4 bg-[#F5F2EC] rounded-xl border border-[#E0DAD0]">
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Trip Type
               </label>
               <select
@@ -1031,7 +1031,7 @@ export default function GenerateQuoteView() {
                 <option value="one_way">One-Way Charter</option>
                 <option value="multi_leg">Multiple Legs</option>
               </select>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-[#0F1420]/70" aria-live="polite">
+              <p className="mt-1.5 text-[12px] leading-relaxed text-[#0F1420]/70" aria-live="polite">
                 {tripType === "one_way" && "One-way route · 1 flight leg input"}
                 {tripType === "round_trip" && "Round-trip route · 2 legs (return departure locked to leg 1 arrival)"}
                 {tripType === "multi_leg" &&
@@ -1040,7 +1040,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Contract Date
               </label>
               <input
@@ -1053,7 +1053,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Quote ID (assigned on save)
               </label>
               <input
@@ -1065,7 +1065,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Account Number
               </label>
               <input
@@ -1079,7 +1079,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Quote Expiration
               </label>
               <input
@@ -1092,7 +1092,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+              <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                 Quote Status
               </label>
               <select
@@ -1111,7 +1111,7 @@ export default function GenerateQuoteView() {
           {/* Client Details Form */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Client Name / Lead Passenger *
               </label>
               <input
@@ -1124,7 +1124,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Company Name
               </label>
               <input
@@ -1136,7 +1136,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Client VAT / Tax ID
               </label>
               <input
@@ -1149,7 +1149,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Email Address *
               </label>
               <input
@@ -1162,7 +1162,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Telephone / Mobile *
               </label>
               <input
@@ -1175,7 +1175,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Street Address
               </label>
               <input
@@ -1187,7 +1187,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div className="sm:col-span-2 md:col-span-3">
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 City, State / Postal Code & Country
               </label>
               <input
@@ -1215,7 +1215,7 @@ export default function GenerateQuoteView() {
               {isHandledByPa && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-[#FAF9F6] border border-[#E0DAD0] rounded-xl mt-2">
                   <div>
-                    <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                       PA / Rep Full Name *
                     </label>
                     <input
@@ -1227,7 +1227,7 @@ export default function GenerateQuoteView() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                       PA Direct Email *
                     </label>
                     <input
@@ -1239,7 +1239,7 @@ export default function GenerateQuoteView() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+                    <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                       PA Mobile / WhatsApp *
                     </label>
                     <input
@@ -1276,7 +1276,7 @@ export default function GenerateQuoteView() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
+              <label className="block text-[12px] font-bold text-[#0F1420]/80 uppercase font-mono mb-1">
                 Select Sourced Operator (AOC Holder)
               </label>
               <select
@@ -1290,7 +1290,7 @@ export default function GenerateQuoteView() {
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-[#0F1420]/60 italic">
+              <p className="mt-1 text-[12px] text-[#0F1420]/60 italic">
                 * Note (MOD-15): Carrier identity is masked on client/curator documents as &quot;approved AOC holder (the operating carrier)&quot;.
               </p>
             </div>
@@ -1306,16 +1306,16 @@ export default function GenerateQuoteView() {
                         {op?.name || op?.tradingName || op?.legalName || "Standard Partner Carrier"}
                       </span>
                       {op?.documentsPending ? (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                        <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300">
                           Documents Pending
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                           AOC Approved
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] font-mono text-[#0F1420]/70 block">
+                    <span className="text-[12px] font-mono text-[#0F1420]/70 block">
                       AOC: {op?.aocNumber || "AOC-EU-8921"} • Country: {op?.country || "Malta"}
                     </span>
                   </div>
@@ -1398,7 +1398,7 @@ export default function GenerateQuoteView() {
                 <span className="font-bold font-mono uppercase text-[#9A7A35] block">
                   Multiple Legs Mode Active — Individual Jet Selection Enabled
                 </span>
-                <span className="text-[11px] text-[#0F1420]/80">
+                <span className="text-[12px] text-[#0F1420]/80">
                   You can assign different aircraft to individual legs below in Section 3. The aircraft configured here sets the default proposal specifications and imagery.
                 </span>
               </div>
@@ -1467,12 +1467,12 @@ export default function GenerateQuoteView() {
                         />
                         <div>
                           <div className="font-extrabold text-xs text-[#0F1420]">{jet.name}</div>
-                          <div className="text-[11px] text-gray-500">
+                          <div className="text-[12px] text-gray-500">
                             {jet.manufacturer} • {jet.categoryLabel}
                           </div>
                         </div>
                       </div>
-                      <div className="text-right text-[11px] font-mono">
+                      <div className="text-right text-[12px] font-mono">
                         <span className="font-bold text-[#0F1420]">{jet.passengers} Seats</span>
                         <div className="text-[#9A7A35] font-bold">€{jet.pricePerHour.toLocaleString()}/hr</div>
                       </div>
@@ -1496,12 +1496,12 @@ export default function GenerateQuoteView() {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-black text-[#0F1420]">{effectiveAircraft.name}</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
+                  <span className="px-2 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
                     {effectiveAircraft.categoryLabel}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5">{effectiveAircraft.manufacturer}</p>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-[#0F1420]/80 mt-1">
+                <div className="flex flex-wrap items-center gap-3 text-[12px] font-mono text-[#0F1420]/80 mt-1">
                   <span>Capacity: <strong>{effectiveAircraft.passengers} Seats</strong></span>
                   <span>•</span>
                   <span>Speed: <strong>{effectiveAircraft.cruiseSpeed}</strong></span>
@@ -1525,15 +1525,15 @@ export default function GenerateQuoteView() {
           {/* Manual Aircraft Details Overrides (Year of make, refurbishment date, seats, smoking cabin, pictures) */}
           <div className="p-4 bg-[#F5F2EC] rounded-xl border border-[#E0DAD0] space-y-3">
             <div className="flex items-center justify-between border-b border-[#E0DAD0] pb-2">
-              <span className="text-[11px] font-mono font-bold uppercase text-[#0F1420]">
+              <span className="text-[12px] font-mono font-bold uppercase text-[#0F1420]">
                 Manual Aircraft Overrides (Year of Make, Refurbishment, Seats, Smoking & Photos)
               </span>
-              <span className="text-[10px] text-gray-500 font-mono">Customizes proposal PDF</span>
+              <span className="text-[12px] text-gray-500 font-mono">Customizes proposal PDF</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-xs">
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                   Model Label
                 </label>
                 <input
@@ -1545,7 +1545,7 @@ export default function GenerateQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                   Year of Make (YOM)
                 </label>
                 <input
@@ -1558,7 +1558,7 @@ export default function GenerateQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                   Refurbishment Date
                 </label>
                 <input
@@ -1571,7 +1571,7 @@ export default function GenerateQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                   Passenger Seats
                 </label>
                 <input
@@ -1584,7 +1584,7 @@ export default function GenerateQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                   Smoking Cabin
                 </label>
                 <select
@@ -1598,7 +1598,7 @@ export default function GenerateQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/70 mb-1">
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/70 mb-1">
                   Enclosed Lavatory
                 </label>
                 <select
@@ -1637,7 +1637,7 @@ export default function GenerateQuoteView() {
             <div className="pt-3 border-t border-[#E0DAD0] grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-mono uppercase text-[#0F1420]/70 flex items-center gap-1 font-bold">
+                  <label className="text-[12px] font-mono uppercase text-[#0F1420]/70 flex items-center gap-1 font-bold">
                     <ImageIcon className="w-3 h-3 text-[#C9A052]" />
                     Aircraft Exterior Photo
                   </label>
@@ -1645,7 +1645,7 @@ export default function GenerateQuoteView() {
                     <button
                       type="button"
                       onClick={() => setExteriorImageOverride(currentAircraft.imageExterior || "")}
-                      className="text-[10px] font-mono text-gray-500 hover:text-gray-800 flex items-center gap-1 cursor-pointer"
+                      className="text-[12px] font-mono text-gray-500 hover:text-gray-800 flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-2.5 h-2.5" /> Reset
                     </button>
@@ -1663,10 +1663,10 @@ export default function GenerateQuoteView() {
                   />
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-white text-center p-2">
                     <Camera className="w-5 h-5 text-[#C9A052]" />
-                    <span className="text-[11px] font-bold">Click to Upload / Replace</span>
-                    <span className="text-[9px] text-gray-300 font-mono">PNG, JPG, WEBP</span>
+                    <span className="text-[12px] font-bold">Click to Upload / Replace</span>
+                    <span className="text-[12px] text-gray-300 font-mono">PNG, JPG, WEBP</span>
                   </div>
-                  <div className="absolute bottom-1.5 left-2 px-2 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[9px] font-mono font-bold text-white flex items-center gap-1">
+                  <div className="absolute bottom-1.5 left-2 px-2 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[12px] font-mono font-bold text-white flex items-center gap-1">
                     <Upload className="w-2.5 h-2.5 text-[#C9A052]" /> Click to replace
                   </div>
                 </div>
@@ -1674,7 +1674,7 @@ export default function GenerateQuoteView() {
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-mono uppercase text-[#0F1420]/70 flex items-center gap-1 font-bold">
+                  <label className="text-[12px] font-mono uppercase text-[#0F1420]/70 flex items-center gap-1 font-bold">
                     <ImageIcon className="w-3 h-3 text-[#C9A052]" />
                     VIP Cabin Interior Photo
                   </label>
@@ -1682,7 +1682,7 @@ export default function GenerateQuoteView() {
                     <button
                       type="button"
                       onClick={() => setInteriorImageOverride(currentAircraft.imageInterior || "")}
-                      className="text-[10px] font-mono text-gray-500 hover:text-gray-800 flex items-center gap-1 cursor-pointer"
+                      className="text-[12px] font-mono text-gray-500 hover:text-gray-800 flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-2.5 h-2.5" /> Reset
                     </button>
@@ -1700,10 +1700,10 @@ export default function GenerateQuoteView() {
                   />
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-white text-center p-2">
                     <Camera className="w-5 h-5 text-[#C9A052]" />
-                    <span className="text-[11px] font-bold">Click to Upload / Replace</span>
-                    <span className="text-[9px] text-gray-300 font-mono">PNG, JPG, WEBP</span>
+                    <span className="text-[12px] font-bold">Click to Upload / Replace</span>
+                    <span className="text-[12px] text-gray-300 font-mono">PNG, JPG, WEBP</span>
                   </div>
-                  <div className="absolute bottom-1.5 left-2 px-2 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[9px] font-mono font-bold text-white flex items-center gap-1">
+                  <div className="absolute bottom-1.5 left-2 px-2 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[12px] font-mono font-bold text-white flex items-center gap-1">
                     <Upload className="w-2.5 h-2.5 text-[#C9A052]" /> Click to replace
                   </div>
                 </div>
@@ -1720,7 +1720,7 @@ export default function GenerateQuoteView() {
               <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-[#0F1420]">
                 3. Flight Routing, Airport Names & Respective FBO Handling
               </h3>
-              <span className="text-[10px] font-mono font-bold text-[#9A7A35] bg-[#C9A052]/10 border border-[#C9A052]/20 rounded-full px-2.5 py-1">
+              <span className="text-[12px] font-mono font-bold text-[#9A7A35] bg-[#C9A052]/10 border border-[#C9A052]/20 rounded-full px-2.5 py-1">
                 {tripType === "one_way" && "1 LEG (ONE-WAY CHARTER)"}
                 {tripType === "round_trip" && "2 LEGS (ROUND-TRIP ROUTE)"}
                 {tripType === "multi_leg" && `${activeLegs.length} LEGS (MULTIPLE LEGS)`}
@@ -1777,7 +1777,7 @@ export default function GenerateQuoteView() {
                         )}
                       </span>
                       {tripType === "round_trip" && index === 1 && (
-                        <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded px-2 py-0.5 flex items-center gap-1">
+                        <span className="text-[12px] font-mono font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded px-2 py-0.5 flex items-center gap-1">
                           <Lock className="w-3 h-3" /> Return Route Locked
                         </span>
                       )}
@@ -1843,7 +1843,7 @@ export default function GenerateQuoteView() {
                         <button
                           type="button"
                           onClick={() => handleRemoveLeg(index)}
-                          className="flex items-center gap-1 text-[11px] font-bold text-red-600 hover:text-red-800 bg-red-100 hover:bg-red-200 px-2.5 py-1.5 rounded-lg transition-colors"
+                          className="flex items-center gap-1 text-[12px] font-bold text-red-600 hover:text-red-800 bg-red-100 hover:bg-red-200 px-2.5 py-1.5 rounded-lg transition-colors"
                         >
                           <Trash2 className="w-3 h-3" />
                           <span>Remove</span>
@@ -1859,10 +1859,10 @@ export default function GenerateQuoteView() {
                         {/* Origin Airport */}
                         <div className="md:col-span-2">
                           <div className="flex items-center justify-between mb-1">
-                            <label className="text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 flex items-center gap-1">
+                            <label className="text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 flex items-center gap-1">
                               <span>Origin Airport</span>
                               {tripType === "round_trip" && index === 1 && (
-                                <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300 flex items-center gap-0.5">
+                                <span className="text-[12px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300 flex items-center gap-0.5">
                                   <Lock className="w-2.5 h-2.5" /> Locked to Leg 1 Arrival
                                 </span>
                               )}
@@ -1882,11 +1882,11 @@ export default function GenerateQuoteView() {
                             />
                           )}
                           {tripType === "round_trip" && index === 1 ? (
-                            <p className="mt-1 text-[10px] text-amber-800 font-medium">
+                            <p className="mt-1 text-[12px] text-amber-800 font-medium">
                               Automatically locked to the arrival airport of Leg #1 ({origAirport.name}).
                             </p>
                           ) : (
-                            <p className="text-[10px] text-gray-500 mt-1 truncate">
+                            <p className="text-[12px] text-gray-500 mt-1 truncate">
                               {origAirport.name} ({origAirport.country})
                             </p>
                           )}
@@ -1895,10 +1895,10 @@ export default function GenerateQuoteView() {
                         {/* Destination Airport */}
                         <div className="md:col-span-2">
                           <div className="flex items-center justify-between mb-1">
-                            <label className="text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 flex items-center gap-1">
+                            <label className="text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 flex items-center gap-1">
                               <span>Destination Airport</span>
                               {tripType === "round_trip" && index === 1 && (
-                                <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300 flex items-center gap-0.5">
+                                <span className="text-[12px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300 flex items-center gap-0.5">
                                   <Lock className="w-2.5 h-2.5" /> Locked to Leg 1 Departure
                                 </span>
                               )}
@@ -1918,18 +1918,18 @@ export default function GenerateQuoteView() {
                             />
                           )}
                           {tripType === "round_trip" && index === 1 ? (
-                            <p className="mt-1 text-[10px] text-amber-800 font-medium">
+                            <p className="mt-1 text-[12px] text-amber-800 font-medium">
                               Automatically locked to the departure airport of Leg #1 ({destAirport.name}).
                             </p>
                           ) : (
-                            <p className="text-[10px] text-gray-500 mt-1 truncate">
+                            <p className="text-[12px] text-gray-500 mt-1 truncate">
                               {destAirport.name} ({destAirport.country})
                             </p>
                           )}
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+                          <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                             Flight Date
                           </label>
                           <input
@@ -1942,7 +1942,7 @@ export default function GenerateQuoteView() {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
+                          <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1">
                             Passengers (Pax)
                           </label>
                           <input
@@ -1967,14 +1967,14 @@ export default function GenerateQuoteView() {
                                 Jet Option for Flight Leg #{index + 1}
                               </label>
                             </div>
-                            <span className="text-[10px] font-mono font-bold text-[#9A7A35] bg-[#C9A052]/10 border border-[#C9A052]/30 px-2.5 py-0.5 rounded-full">
+                            <span className="text-[12px] font-mono font-bold text-[#9A7A35] bg-[#C9A052]/10 border border-[#C9A052]/30 px-2.5 py-0.5 rounded-full">
                               Individual Leg Jet Selection Active
                             </span>
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-center">
                             <div className="md:col-span-2">
-                              <label className="block text-[10px] font-mono text-gray-500 uppercase font-bold mb-1">
+                              <label className="block text-[12px] font-mono text-gray-500 uppercase font-bold mb-1">
                                 Change Jet for Leg #{index + 1} (Aircraft Fleet)
                               </label>
                               <select
@@ -1988,7 +1988,7 @@ export default function GenerateQuoteView() {
                                   </option>
                                 ))}
                               </select>
-                              <p className="mt-1 text-[10px] text-gray-500">
+                              <p className="mt-1 text-[12px] text-gray-500">
                                 This jet and hourly charter rate apply directly to Flight Leg #{index + 1}.
                               </p>
                             </div>
@@ -2014,10 +2014,10 @@ export default function GenerateQuoteView() {
                                   />
                                   <div className="min-w-0 flex-1 text-xs">
                                     <div className="font-extrabold text-[#0F1420] truncate">{legJet.name}</div>
-                                    <div className="text-[10px] font-mono text-gray-500">
+                                    <div className="text-[12px] font-mono text-gray-500">
                                       {legJet.passengers} Seats • €{legJet.pricePerHour.toLocaleString()}/hr
                                     </div>
-                                    <div className="text-[11px] font-mono font-bold text-[#9A7A35] mt-0.5">
+                                    <div className="text-[12px] font-mono font-bold text-[#9A7A35] mt-0.5">
                                       Leg Price: €{legFlightPrice.toLocaleString()}
                                     </div>
                                   </div>
@@ -2035,7 +2035,7 @@ export default function GenerateQuoteView() {
                               Assigned Jet: <strong>{effectiveAircraft.name}</strong> ({effectiveAircraft.passengers} seats · €{effectiveAircraft.pricePerHour.toLocaleString()}/hr)
                             </span>
                           </div>
-                          <span className="text-[10px] font-mono font-bold text-gray-500 bg-[#F5F2EC] px-2 py-1 rounded border border-[#E0DAD0]">
+                          <span className="text-[12px] font-mono font-bold text-gray-500 bg-[#F5F2EC] px-2 py-1 rounded border border-[#E0DAD0]">
                             {tripType === "round_trip" ? "Round-Trip Jet (Synced from Section 2)" : "Assigned in Section 2"}
                           </span>
                         </div>
@@ -2058,10 +2058,10 @@ export default function GenerateQuoteView() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs bg-white/80 p-3.5 rounded-xl border border-[#E0DAD0]">
                               <div>
                                 <div className="flex items-center justify-between mb-1">
-                                  <label className="text-[10px] font-mono font-bold uppercase text-[#0F1420]/70">
+                                  <label className="text-[12px] font-mono font-bold uppercase text-[#0F1420]/70">
                                     Departure Time (LT)
                                   </label>
-                                  <span className="text-[10px] font-mono text-gray-500 font-bold">
+                                  <span className="text-[12px] font-mono text-gray-500 font-bold">
                                     {tzCalc.departureTimeUtc}
                                   </span>
                                 </div>
@@ -2073,17 +2073,17 @@ export default function GenerateQuoteView() {
                                   required
                                   className="w-full bg-white border border-[#E0DAD0] rounded-lg px-2 py-1.5 text-xs text-[#0F1420] font-mono font-bold focus:outline-none focus:border-[#C9A052]"
                                 />
-                                <span className="text-[9px] font-mono text-gray-400 mt-0.5 block">
+                                <span className="text-[12px] font-mono text-gray-400 mt-0.5 block">
                                   Zone: {tzCalc.origTz.tzName} ({tzCalc.origTz.label})
                                 </span>
                               </div>
 
                               <div>
                                 <div className="flex items-center justify-between mb-1">
-                                  <label className="text-[10px] font-mono font-bold uppercase text-[#0F1420]/70">
+                                  <label className="text-[12px] font-mono font-bold uppercase text-[#0F1420]/70">
                                     Flight Duration Override
                                   </label>
-                                  <span className="text-[10px] font-mono text-[#C9A052] font-bold">
+                                  <span className="text-[12px] font-mono text-[#C9A052] font-bold">
                                     Auto: {formatFlightTime(autoMin)}
                                   </span>
                                 </div>
@@ -2100,19 +2100,19 @@ export default function GenerateQuoteView() {
                                     }}
                                     className="w-full bg-white border border-[#E0DAD0] rounded-lg px-2 py-1.5 text-xs text-[#0F1420] font-mono font-bold focus:outline-none focus:border-[#C9A052]"
                                   />
-                                  <span className="absolute right-2 top-1.5 text-[10px] font-mono text-gray-400">min</span>
+                                  <span className="absolute right-2 top-1.5 text-[12px] font-mono text-gray-400">min</span>
                                 </div>
-                                <span className="text-[9px] font-mono text-gray-400 mt-0.5 block">
+                                <span className="text-[12px] font-mono text-gray-400 mt-0.5 block">
                                   {leg.durationOverrideMinutes ? `Manual: ${formatFlightTime(leg.durationOverrideMinutes)}` : "Estimated by distance"}
                                 </span>
                               </div>
 
                               <div>
                                 <div className="flex items-center justify-between mb-1">
-                                  <label className="text-[10px] font-mono font-bold uppercase text-[#0F1420]/70">
+                                  <label className="text-[12px] font-mono font-bold uppercase text-[#0F1420]/70">
                                     Arrival Time (LT)
                                   </label>
-                                  <span className="text-[10px] font-mono text-gray-500 font-bold">
+                                  <span className="text-[12px] font-mono text-gray-500 font-bold">
                                     {tzCalc.arrivalTimeUtc}
                                   </span>
                                 </div>
@@ -2125,10 +2125,10 @@ export default function GenerateQuoteView() {
                                   className="w-full bg-white border border-[#E0DAD0] rounded-lg px-2 py-1.5 text-xs text-[#0F1420] font-mono font-bold focus:outline-none focus:border-[#C9A052]"
                                 />
                                 <div className="flex items-center justify-between mt-0.5">
-                                  <span className="text-[9px] font-mono text-gray-400">
+                                  <span className="text-[12px] font-mono text-gray-400">
                                     Zone: {tzCalc.destTz.tzName} ({tzCalc.destTz.label})
                                   </span>
-                                  <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300">
+                                  <span className="text-[12px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300">
                                     {tzCalc.tzDiffLabel}
                                   </span>
                                 </div>
@@ -2138,7 +2138,7 @@ export default function GenerateQuoteView() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-white/70 p-3.5 rounded-xl border border-[#E0DAD0]">
                               {/* Departure FBO Dropdown for Origin Airport */}
                               <div>
-                                <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1 flex items-center gap-1">
+                                <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1 flex items-center gap-1">
                                   <Building className="w-3 h-3 text-[#C9A052]" />
                                   Departure Station FBO
                                 </label>
@@ -2166,7 +2166,7 @@ export default function GenerateQuoteView() {
 
                               {/* Arrival FBO Dropdown for Destination Airport */}
                               <div>
-                                <label className="block text-[10px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1 flex items-center gap-1">
+                                <label className="block text-[12px] font-mono font-bold uppercase text-[#0F1420]/70 mb-1 flex items-center gap-1">
                                   <Building className="w-3 h-3 text-[#C9A052]" />
                                   Arrival Station FBO
                                 </label>
@@ -2228,7 +2228,7 @@ export default function GenerateQuoteView() {
                       {leg.pets?.hasPets && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                           <div>
-                            <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Pet Count</label>
+                            <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Pet Count</label>
                             <input
                               type="number"
                               min={1}
@@ -2244,7 +2244,7 @@ export default function GenerateQuoteView() {
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Total Weight (kg)</label>
+                            <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Total Weight (kg)</label>
                             <input
                               type="number"
                               min={1}
@@ -2260,7 +2260,7 @@ export default function GenerateQuoteView() {
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Breed / Type</label>
+                            <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Breed / Type</label>
                             <input
                               type="text"
                               value={leg.pets.petType || ""}
@@ -2288,7 +2288,7 @@ export default function GenerateQuoteView() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Suitcases</label>
+                          <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Suitcases</label>
                           <input
                             type="number"
                             min={0}
@@ -2304,7 +2304,7 @@ export default function GenerateQuoteView() {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Total Pieces</label>
+                          <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Total Pieces</label>
                           <input
                             type="number"
                             min={0}
@@ -2320,7 +2320,7 @@ export default function GenerateQuoteView() {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Weight (kg)</label>
+                          <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Weight (kg)</label>
                           <input
                             type="number"
                             min={0}
@@ -2341,7 +2341,7 @@ export default function GenerateQuoteView() {
                   {/* TAB 4: Ground Handling Agent Details */}
                   {currentTab === "handling" && (
                     <div className="bg-white p-4 rounded-xl border border-[#E0DAD0] space-y-3">
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-[#0F1420]">
+                      <div className="flex items-center gap-1.5 text-[12px] font-mono font-bold uppercase text-[#0F1420]">
                         <Building className="w-3.5 h-3.5 text-[#C9A052]" />
                         <span>FBO Ground Handling Contact Details for Leg #{index + 1}</span>
                       </div>
@@ -2349,7 +2349,7 @@ export default function GenerateQuoteView() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                         {/* Departure Handler */}
                         <div className="p-3 bg-[#F9F8F5] rounded-xl border border-[#E0DAD0] space-y-2">
-                          <span className="text-[10px] font-mono font-bold uppercase text-[#9A7A35]">
+                          <span className="text-[12px] font-mono font-bold uppercase text-[#9A7A35]">
                             Departure FBO ({origAirport.name})
                           </span>
                           <input
@@ -2376,7 +2376,7 @@ export default function GenerateQuoteView() {
 
                         {/* Arrival Handler */}
                         <div className="p-3 bg-[#F9F8F5] rounded-xl border border-[#E0DAD0] space-y-2">
-                          <span className="text-[10px] font-mono font-bold uppercase text-emerald-800">
+                          <span className="text-[12px] font-mono font-bold uppercase text-emerald-800">
                             Arrival FBO ({destAirport.name})
                           </span>
                           <input
@@ -2475,7 +2475,7 @@ export default function GenerateQuoteView() {
               <span className="text-xs font-bold uppercase tracking-wider text-[#0F1420] font-mono">
                 Cancellation Policy
               </span>
-              <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-200 px-2 py-0.5 rounded">
+              <span className="text-[12px] font-mono font-bold text-gray-500 bg-gray-200 px-2 py-0.5 rounded">
                 Will be updated later
               </span>
             </div>
@@ -2508,7 +2508,7 @@ export default function GenerateQuoteView() {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono">
             <div>
-              <label className="block text-[10px] text-gray-500 mb-1">Base Flight Price</label>
+              <label className="block text-[12px] text-gray-500 mb-1">Base Flight Price</label>
               <input
                 type="number"
                 value={effectivePricing.flightPrice}
@@ -2519,7 +2519,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] text-gray-500 mb-1">Airport & Handling Fees</label>
+              <label className="block text-[12px] text-gray-500 mb-1">Airport & Handling Fees</label>
               <input
                 type="number"
                 value={effectivePricing.airportFees}
@@ -2530,7 +2530,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] text-gray-500 mb-1">Passenger Surcharges</label>
+              <label className="block text-[12px] text-gray-500 mb-1">Passenger Surcharges</label>
               <input
                 type="number"
                 value={effectivePricing.passengerFees}
@@ -2541,7 +2541,7 @@ export default function GenerateQuoteView() {
             </div>
 
             <div>
-              <label className="block text-[10px] text-gray-500 mb-1">Total Charter Flight Price</label>
+              <label className="block text-[12px] text-gray-500 mb-1">Total Charter Flight Price</label>
               <div className="w-full bg-[#FAF9F6] border border-[#C9A052]/40 rounded-xl px-3 py-2 text-xs font-black text-[#9A7A35]">
                 {formatCurrency(effectivePricing.totalFlightPrice, currency)}
               </div>
@@ -2554,18 +2554,18 @@ export default function GenerateQuoteView() {
               <span className="text-xs font-mono font-bold uppercase text-[#0F1420]">
                 Internal Margin Tier &amp; Curator Mark-up (MOD-05, NF-01)
               </span>
-              <span className="text-[11px] font-mono text-[#9A7A35] font-bold">
+              <span className="text-[12px] font-mono text-[#9A7A35] font-bold">
                 Tier: {effectivePricing.flightPrice < 25000 ? "10% (< €25k)" : effectivePricing.flightPrice <= 60000 ? "8% (€25k - €60k)" : "6% (> €60k)"}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
               <div>
-                <label className="block text-[10px] text-gray-500 mb-1">
+                <label className="block text-[12px] text-gray-500 mb-1">
                   Company Margin (% tier or override)
                 </label>
                 <div className="space-y-1.5">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-[#0F1420]">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[12px] text-[#0F1420]">
                     <input
                       type="checkbox"
                       checked={isMarginOverride}
@@ -2591,7 +2591,7 @@ export default function GenerateQuoteView() {
               </div>
 
               <div>
-                <label className="block text-[10px] text-gray-500 mb-1">
+                <label className="block text-[12px] text-gray-500 mb-1">
                   Curator Mark-up (5% - 12%): <strong>{curatorMarkupPct}%</strong>
                 </label>
                 <input
@@ -2602,12 +2602,12 @@ export default function GenerateQuoteView() {
                   onChange={(e) => setCuratorMarkupPct(Number(e.target.value))}
                   className="w-full accent-[#C9A052] cursor-pointer"
                 />
-                <span className="text-[10px] text-gray-500 block">
+                <span className="text-[12px] text-gray-500 block">
                   Amount: {formatCurrency(Math.round(effectivePricing.flightPrice * (curatorMarkupPct / 100)), currency)}
                 </span>
               </div>
 
-              <div className="p-2.5 bg-amber-50 rounded-lg border border-amber-200 text-[11px] text-amber-900 leading-snug">
+              <div className="p-2.5 bg-amber-50 rounded-lg border border-amber-200 text-[12px] text-amber-900 leading-snug">
                 <strong>MOD-09 &amp; MOD-15 Notice:</strong> Internal company margin and Curator mark-up are folded directly into the charter price on client documents.
               </div>
             </div>
@@ -2637,7 +2637,7 @@ export default function GenerateQuoteView() {
             {itemizePassengerFees && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
                 <div>
-                  <label className="block text-[10px] text-gray-500 mb-1">Applicable Legs</label>
+                  <label className="block text-[12px] text-gray-500 mb-1">Applicable Legs</label>
                   <select
                     value={paxFeeLegOption}
                     onChange={(e) => setPaxFeeLegOption(e.target.value as any)}
@@ -2650,7 +2650,7 @@ export default function GenerateQuoteView() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] text-gray-500 mb-1">Fee Basis</label>
+                  <label className="block text-[12px] text-gray-500 mb-1">Fee Basis</label>
                   <select
                     value={paxFeeCalculation}
                     onChange={(e) => setPaxFeeCalculation(e.target.value as any)}
@@ -2662,7 +2662,7 @@ export default function GenerateQuoteView() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] text-gray-500 mb-1">Unit Fee ({currency})</label>
+                  <label className="block text-[12px] text-gray-500 mb-1">Unit Fee ({currency})</label>
                   <input
                     type="number"
                     value={paxFeeAmount}
@@ -2672,7 +2672,7 @@ export default function GenerateQuoteView() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] text-gray-500 mb-1">Passenger Count</label>
+                  <label className="block text-[12px] text-gray-500 mb-1">Passenger Count</label>
                   <input
                     type="number"
                     value={customPaxCount}
@@ -2740,23 +2740,23 @@ export default function GenerateQuoteView() {
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono">
             <div>
-              <span className="text-gray-400 text-[10px]">BASE FLIGHT</span>
+              <span className="text-gray-400 text-[12px]">BASE FLIGHT</span>
               <p className="font-bold text-gray-200">{formatCurrency(effectivePricing.flightPrice, currency)}</p>
             </div>
             <div>
-              <span className="text-gray-400 text-[10px]">AIRPORT FEES</span>
+              <span className="text-gray-400 text-[12px]">AIRPORT FEES</span>
               <p className="font-bold text-gray-200">{formatCurrency(effectivePricing.airportFees, currency)}</p>
             </div>
             <div>
-              <span className="text-gray-400 text-[10px]">PASSENGER FEES</span>
+              <span className="text-gray-400 text-[12px]">PASSENGER FEES</span>
               <p className="font-bold text-gray-200">{formatCurrency(effectivePricing.passengerFees, currency)}</p>
             </div>
             <div>
-              <span className="text-gray-400 text-[10px]">SERVICES</span>
+              <span className="text-gray-400 text-[12px]">SERVICES</span>
               <p className="font-bold text-gray-200">{formatCurrency(effectivePricing.additionalServicesTotal, currency)}</p>
             </div>
             <div>
-              <span className="text-[#C9A052] text-[10px]">ALL-INCLUSIVE TOTAL</span>
+              <span className="text-[#C9A052] text-[12px]">ALL-INCLUSIVE TOTAL</span>
               <p className="font-black text-[#C9A052] text-sm">{formatCurrency(effectivePricing.totalFlightPrice, currency)}</p>
             </div>
           </div>

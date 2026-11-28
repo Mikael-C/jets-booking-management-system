@@ -113,6 +113,16 @@ export default function AgentNewRequestWizard() {
   // 3 · Aircraft
   const prefCategory = CATEGORY_FROM_KEY[params?.get("category") || ""] || "";
   const [aircraftMode, setAircraftMode] = useState<"same" | "per_leg">("same");
+  // How many options the desk should offer (build pack §6 F1 step 3)
+  const [optionsWanted, setOptionsWanted] = useState(1);
+  // Practice account: every step works, Send stays off until the Curator agreement is signed (§7 F14)
+  const [practice, setPractice] = useState(false);
+  React.useEffect(() => {
+    api.curator
+      .me()
+      .then((r) => setPractice(r?.data ? r.data.agreementSigned === false : false))
+      .catch(() => undefined);
+  }, []);
   const [aircraft, setAircraft] = useState<LegAircraft[]>([{ category: prefCategory, model: "", why: "" }]);
 
   // 4 · Passengers, luggage, pets
@@ -266,7 +276,8 @@ export default function AgentNewRequestWizard() {
         deicing,
         meetAssist,
         notes,
-        marginPct: Number(marginPct) || 0
+        marginPct: Number(marginPct) || 0,
+        optionsWanted
       });
       announceTokens();
       toast(`Request ${created?.data?.requestNumber || ""} has been sent to the desk. ${tokenCost} token${tokenCost === 1 ? "" : "s"} used.`.replace("  ", " "));
@@ -482,7 +493,20 @@ export default function AgentNewRequestWizard() {
           {/* ───────── 3 · Aircraft ───────── */}
           {step === 3 && (
             <div>
-              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Aircraft</h2>
+              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Aircraft and options</h2>
+              <div className="mb-6">
+                <div className="text-[14px] text-[#A8B3C2] mb-2">How many options should the desk offer?</div>
+                <div className="flex flex-wrap gap-3">
+                  {[1, 2, 3, 4].map((n) => (
+                    <button key={n} type="button" onClick={() => setOptionsWanted(n)} className={pillCls(optionsWanted === n)}>
+                      {n === 1 ? "1 · one aircraft" : `${n} options`}
+                    </button>
+                  ))}
+                </div>
+                {optionsWanted > 1 && (
+                  <p className="text-[13px] text-[#93A1B5] mt-2 mb-0">The desk compares {optionsWanted} aircraft. Add the categories to compare below (one per leg or one for all).</p>
+                )}
+              </div>
               {flightLegs.length > 1 && (
                 <div className="flex flex-wrap gap-3 mb-5">
                   <button type="button" onClick={() => setAircraftMode("same")} className={pillCls(aircraftMode === "same")}>
@@ -873,10 +897,18 @@ export default function AgentNewRequestWizard() {
               )}
               <div className="flex items-center gap-3 mt-6">
                 <GhostButton onClick={() => go(5)}>Back</GhostButton>
-                <GoldButton onClick={submit} disabled={sending}>
-                  {sending ? "Sending…" : `Send request · ${tokenCost} token${tokenCost === 1 ? "" : "s"}`}
+                <GoldButton onClick={submit} disabled={sending || practice}>
+                  {practice ? "Sign your Curator agreement first" : sending ? "Sending…" : `Send request · ${tokenCost} token${tokenCost === 1 ? "" : "s"}`}
                 </GoldButton>
               </div>
+              {practice && (
+                <p className="text-[14px] text-[#E8D3A0] mt-3 mb-0">
+                  Practice account: everything works except sending, and no tokens are used.{" "}
+                  <Link href="/agent/documents" className={goldLinkCls}>
+                    Sign the Curator agreement
+                  </Link>
+                </p>
+              )}
             </div>
           )}
 

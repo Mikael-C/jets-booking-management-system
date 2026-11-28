@@ -15,7 +15,9 @@ import {
   Modal,
   Ref,
   Tone,
+  cardCls,
   fieldCls,
+  refText,
   goldLinkCls,
   labelCls,
   money,
@@ -24,6 +26,8 @@ import {
   useOpenTripDocument
 } from "./curatorUi";
 import { DeskThread, DeskThreadModal, MessageDeskButton } from "./DeskThread";
+import ClientTripPageCard from "./ClientTripPageCard";
+import type { ClientLinkState } from "@/lib/api";
 import { downloadCuratorFile } from "./AgreementActions";
 
 interface TripData {
@@ -49,6 +53,7 @@ interface TripData {
     creditNote?: any;
   }[];
   commission: { pct: number; amount: number; currency: string; note: string };
+  clientLink?: ClientLinkState | null;
   threadKey?: string;
 }
 
@@ -69,6 +74,9 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
   const [passportForm, setPassportForm] = useState<Record<string, { passportNumber: string; nationality: string; passportExpiry: string; dateOfBirth: string }>>({});
   const [sendingPassports, setSendingPassports] = useState(false);
   const [messaging, setMessaging] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [changeText, setChangeText] = useState("");
+  const [sendingChange, setSendingChange] = useState(false);
 
   if (!t) {
     return (
@@ -130,6 +138,22 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
     }
   };
 
+  const askChange = async () => {
+    if (!changeText.trim()) return;
+    setSendingChange(true);
+    try {
+      await api.curator.askTripChange(t.token, changeText.trim());
+      setChanging(false);
+      setChangeText("");
+      setNotice({ tone: "ok", text: "Sent to the desk. You see the revised trip here once it is saved." });
+      toast("Change request sent to the desk.");
+    } catch (err: any) {
+      toast(err?.message || "The change could not be sent.", "error");
+    } finally {
+      setSendingChange(false);
+    }
+  };
+
   return (
     <div>
       <h1 className="text-[40px] leading-tight font-bold text-white tracking-tight m-0 flex flex-wrap items-baseline gap-x-3">
@@ -152,10 +176,26 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
             ▲ {t.badges.missingPassports} passport{t.badges.missingPassports === 1 ? "" : "s"} missing
           </Badge>
         )}
-        <span className="ml-auto">
+        <span className="ml-auto flex items-center gap-3">
+          {!t.badges.cancelled && t.badges.contract === "signed" && (
+            <GhostButton onClick={() => setChanging((x) => !x)}>Ask for a change</GhostButton>
+          )}
           <MessageDeskButton onClick={() => setMessaging(true)} />
         </span>
       </div>
+      {changing && (
+        <div className={`${cardCls} p-5 mb-6 space-y-3`}>
+          <div className="text-[16px] font-semibold text-white">Ask for a change · {refText(t.ref)}</div>
+          <p className="text-[14px] text-[#93A1B5] m-0">The desk revises the booking: date, route or aircraft changes need a revised agreement; same-day times are only logged.</p>
+          <textarea value={changeText} onChange={(e) => setChangeText(e.target.value)} rows={3} className={`${fieldCls} resize-none`} placeholder="e.g. Move the return flight one day later" autoFocus />
+          <div className="flex justify-end gap-2">
+            <GhostButton onClick={() => setChanging(false)}>Cancel</GhostButton>
+            <GoldButton onClick={askChange} disabled={sendingChange || !changeText.trim()}>
+              {sendingChange ? "Sending…" : "Send to the desk"}
+            </GoldButton>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-6 items-start">
         <div className="space-y-6">
@@ -258,9 +298,11 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
             <DeskThread threadKey={t.threadKey || `TRI-${t.token}`} height="max-h-[360px]" />
           </Card>
 
-          <Card title="My commission">
+          {t.clientLink && <ClientTripPageCard tripId={t.bookingId || t.token} initial={t.clientLink} />}
+
+          <Card title="Your mark-up">
             <div className="flex items-center justify-between text-[17px] text-white">
-              <span>{t.commission.pct ? `${t.commission.pct} % of charter` : "Commission"}</span>
+              <span>Mark-up on this trip</span>
               <span>{money(t.commission.amount, t.commission.currency, 2)}</span>
             </div>
             <div className="text-[15px] text-[#93A1B5] mt-2">{t.commission.note}</div>

@@ -50,6 +50,10 @@ export type DocumentType = "quotation" | "invoice" | "flight_brief" | "charter_a
 
 export interface UserProfile {
   id?: string;
+  /** The password was set by someone else: the user must choose their own before using the app */
+  mustChangePassword?: boolean;
+  /** Email copies of bell notifications (build pack §10) */
+  notifyEmail?: boolean;
   name: string;
   email: string;
   role: UserRole;
@@ -243,121 +247,9 @@ export const initialOperators: OperatorRecord[] = [
   }
 ];
 
-export const initialNotifications: Notification[] = [
-  {
-    id: "notif-1",
-    type: "warning",
-    title: "AOC Expiry Warning",
-    message: "Alpine Jet Services AOC (FR.AOC.0842) expires in 9 days (30.10.2026). Renewal verification required.",
-    timestamp: "10 mins ago",
-    read: false,
-    entityId: "op-3",
-    entityType: "operator"
-  },
-  {
-    id: "notif-2",
-    type: "info",
-    title: "New Agent RFQ Received",
-    message: "Marcus Vance submitted a quote request for LSGG ⇄ LIMJ (Edward Brinkmann, 4 pax).",
-    timestamp: "25 mins ago",
-    read: false,
-    entityId: "req-1",
-    entityType: "request"
-  },
-  {
-    id: "notif-3",
-    type: "warning",
-    title: "AOC Document Renewal",
-    message: "Zenith Aviation AOC verification audit due for quarterly review.",
-    timestamp: "1 hour ago",
-    read: false,
-    entityId: "op-2",
-    entityType: "operator"
-  },
-  {
-    id: "notif-4",
-    type: "info",
-    title: "Slot & Schedule Advisory",
-    message: "Eurocontrol CTOT slot updates published for European airspace.",
-    timestamp: "3 hours ago",
-    read: true,
-    entityId: "sys-1",
-    entityType: "system"
-  },
-  {
-    id: "notif-5",
-    type: "info",
-    title: "Insurance Renewal Due",
-    message: "Zenith Executive Aviation third party liability policy certificate requires renewal by 28.11.2026.",
-    timestamp: "Yesterday",
-    read: true,
-    entityId: "op-2",
-    entityType: "operator"
-  }
-];
+export const initialNotifications: Notification[] = [];
 
-export const initialAuditLog: AuditLogEntry[] = [
-  {
-    id: "aud-1",
-    timestamp: "2026-10-21 21:45:10",
-    userEmail: "admin@orbelo.com",
-    userName: "Capt. Alexander Vance",
-    action: "STATUS_UPDATE",
-    entityType: "System",
-    entityId: "SYS-INIT",
-    details: "Initialized system operations and audit ledger"
-  },
-  {
-    id: "aud-2",
-    timestamp: "2026-10-21 20:30:15",
-    userEmail: "finance@orbelo.com",
-    userName: "Elena Rostova",
-    action: "LEDGER_VERIFIED",
-    entityType: "Finance",
-    entityId: "FIN-INIT",
-    details: "Reconciled treasury banking accounts with multi-currency ledgers"
-  },
-  {
-    id: "aud-3",
-    timestamp: "2026-10-21 19:12:00",
-    userEmail: "ops@orbelo.com",
-    userName: "David Schneider",
-    action: "DISPATCH_CHECKLIST",
-    entityType: "Fleet",
-    entityId: "FLT-INIT",
-    details: "Verified fleet airworthiness certificates and operator ARC validity"
-  },
-  {
-    id: "aud-6",
-    timestamp: "2026-10-21 14:10:22",
-    userEmail: "agent@orbelo.com",
-    userName: "Marcus Vance",
-    action: "REQUEST_SUBMITTED",
-    entityType: "AgentRequest",
-    entityId: "req-1",
-    details: "Submitted charter quotation request for route LSGG ⇄ LIMJ"
-  },
-  {
-    id: "aud-7",
-    timestamp: "2026-10-21 11:00:05",
-    userEmail: "admin@orbelo.com",
-    userName: "Capt. Alexander Vance",
-    action: "OPERATOR_QUALIFICATION",
-    entityType: "Operator",
-    entityId: "op-2",
-    details: "Updated qualification status to 'approved_with_conditions' pending insurance renewal"
-  },
-  {
-    id: "aud-8",
-    timestamp: "2026-10-21 09:00:00",
-    userEmail: "super_admin@orbelo.com",
-    userName: "Maximilian von Bern",
-    action: "USER_LOGIN",
-    entityType: "Security",
-    entityId: "SESSION-9921",
-    details: "Authenticated via SSO with Role Super Admin"
-  }
-];
+export const initialAuditLog: AuditLogEntry[] = [];
 
 export const formatAuditDetails = (details: any): string => {
   if (details === null || details === undefined) return "Activity recorded";
@@ -811,6 +703,9 @@ function requestLegs(request: any): RequestLegItem[] | undefined {
 interface AviationContextType {
   // Auth state
   isAuthenticated: boolean;
+  /** True once a saved sign-in has been checked on page load */
+  sessionChecked: boolean;
+  completePasswordChange: (tokens?: { accessToken?: string; refreshToken?: string }) => void;
   currentUser: UserProfile | null;
   role: UserRole;
   login: (roleOrEmail: UserRole | string, emailOrPassword?: string, name?: string, password?: string) => Promise<{ success: boolean; role: UserRole; error?: string }> | void;
@@ -1013,6 +908,8 @@ const AviationContext = createContext<AviationContextType | undefined>(undefined
 export function AviationProvider({ children }: { children: React.ReactNode }) {
   // Auth state - starts unauthenticated so landing page is always the login page on load
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  // False until a saved sign-in has been checked with the server on page load (so a reload never shows the login)
+  const [sessionChecked, setSessionChecked] = useState<boolean>(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [role, setRoleState] = useState<UserRole>("admin");
 
@@ -1036,60 +933,38 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>(initialNotifications);
   const [settings, setSettings] = useState<AppSettings>(initialSettings);
 
+  const mergeSettings = (prev: AppSettings, next: Partial<AppSettings>): AppSettings => ({
+    ...prev,
+    ...next,
+    company: next.company ? { ...prev.company, ...next.company } : prev.company,
+    tokens: next.tokens ? { ...prev.tokens, ...next.tokens } : prev.tokens,
+    notifications: next.notifications ? { ...prev.notifications, ...next.notifications } : prev.notifications,
+    documents: next.documents ? { ...(prev.documents || {}), ...next.documents } : prev.documents
+  });
+
+  /** Saves Settings on the server (Super admin) so every user and every document uses the same values. */
   const updateSettings = (newSettings: Partial<AppSettings>) => {
-    setSettings((prev) => ({
-      ...prev,
-      ...newSettings,
-      company: newSettings.company ? { ...prev.company, ...newSettings.company } : prev.company,
-      tokens: newSettings.tokens ? { ...prev.tokens, ...newSettings.tokens } : prev.tokens,
-      notifications: newSettings.notifications ? { ...prev.notifications, ...newSettings.notifications } : prev.notifications
-    }));
+    let merged: AppSettings | null = null;
+    setSettings((prev) => {
+      merged = mergeSettings(prev, newSettings);
+      return merged;
+    });
+    setTimeout(() => {
+      if (!merged) return;
+      api.settings
+        .save(merged)
+        .then(() => toast("Settings saved", "success"))
+        .catch((err: any) => toast(err?.message || "Settings could not be saved", "error"));
+    }, 0);
   };
   const [messages, setMessages] = useState<AppMessage[]>(initialMessages);
 
   // Tokenomics State (Agent role)
-  const [tokenBalance, setTokenBalance] = useState<number>(11);
+  const [tokenBalance, setTokenBalance] = useState<number>(0);
   const [tokenTier, setTokenTier] = useState<"free" | "standard" | "pro" | "enterprise">("standard");
   const [subscriptionStatus, setSubscriptionStatus] = useState<"none" | "active" | "expired">("active");
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | undefined>("2026-12-31T23:59:59Z");
-  const [tokenTransactions, setTokenTransactions] = useState<TokenTransaction[]>([
-    {
-      id: "tx-4",
-      type: "debit",
-      amount: 1,
-      balanceAfter: 11,
-      action: "Request RQ-0430",
-      description: "Request RQ-0430",
-      createdAt: "2026-11-14T14:20:00Z"
-    },
-    {
-      id: "tx-3",
-      type: "credit",
-      amount: 5,
-      balanceAfter: 12,
-      action: "Free tokens · conversion",
-      description: "Free tokens · conversion",
-      createdAt: "2026-11-10T09:00:00Z"
-    },
-    {
-      id: "tx-2",
-      type: "debit",
-      amount: 3,
-      balanceAfter: 7,
-      action: "3 requests",
-      description: "3 requests",
-      createdAt: "2026-11-06T18:00:00Z"
-    },
-    {
-      id: "tx-1",
-      type: "credit",
-      amount: 10,
-      balanceAfter: 10,
-      action: "Bought 10",
-      description: "Bought 10",
-      createdAt: "2026-11-02T11:30:00Z"
-    }
-  ]);
+  const [tokenTransactions, setTokenTransactions] = useState<TokenTransaction[]>([]);
   const [isTokenModalOpen, setIsTokenModalOpen] = useState<boolean>(false);
   const [tokenModalPrompt, setTokenModalPrompt] = useState<string>("");
 
@@ -1484,18 +1359,18 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     let targetRole: UserRole = "admin";
     let targetEmail = "";
     let targetName = "";
-    let targetPassword = "orbelo2026!";
+    let targetPassword = "";
 
     if (knownRoles.includes(roleOrEmail as UserRole)) {
       // Legacy call signature: login(role, email, name, password)
       targetRole = roleOrEmail as UserRole;
       targetEmail = emailOrPassword || "";
       targetName = name || "";
-      targetPassword = password || "orbelo2026!";
+      targetPassword = password || "";
     } else {
       // Modern unified credentials call: login(email, password)
       targetEmail = (roleOrEmail || "").trim().toLowerCase();
-      targetPassword = emailOrPassword || "orbelo2026!";
+      targetPassword = emailOrPassword || "";
 
       // Match against registered users
       const matched = users.find((u) => u.email.toLowerCase() === targetEmail);
@@ -1533,6 +1408,18 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    // The server checks the password first: nobody is signed in on a guess of the email alone
+    if (!targetEmail || !targetPassword) throw new Error("Please enter your email and password.");
+    let backendLogin: any;
+    try {
+      backendLogin = await api.auth.login(targetEmail, targetPassword);
+    } catch (err: any) {
+      throw new Error(err?.message || "Invalid email or password.");
+    }
+    if (!backendLogin?.data?.user) throw new Error("Invalid email or password.");
+    if (backendLogin.data.user.role) targetRole = backendLogin.data.user.role;
+    if (backendLogin.data.user.name) targetName = backendLogin.data.user.name;
+
     const details = getRoleDetails(targetRole, targetEmail, targetName);
     const finalEmail = targetEmail || details.email;
     const finalName = targetName || details.name;
@@ -1557,7 +1444,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
 
     // Authenticate with backend API in background & persist JWT
     try {
-      const res = await api.auth.login(finalEmail, targetPassword);
+      const res = backendLogin;
       const token = res?.data?.accessToken || res?.data?.token;
       if (token) {
         localStorage.setItem("orbelo_access_token", token);
@@ -1583,7 +1470,9 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
           subscriptionStatus: bUser.subscriptionStatus,
           subscriptionExpiresAt: bUser.subscriptionExpiresAt,
           notificationPreferences: bUser.notificationPreferences,
-          tokenTransactions: bUser.tokenTransactions
+          tokenTransactions: bUser.tokenTransactions,
+          mustChangePassword: Boolean(bUser.mustChangePassword),
+          notifyEmail: bUser.notifyEmail !== false
         });
 
         if (typeof bUser.tokens === "number") {
@@ -1794,6 +1683,17 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  /** The user chose their own password: store the fresh tokens and lift the first-sign-in block. */
+  const completePasswordChange = (tokens?: { accessToken?: string; refreshToken?: string }) => {
+    try {
+      if (tokens?.accessToken) localStorage.setItem("orbelo_access_token", tokens.accessToken);
+      if (tokens?.refreshToken) localStorage.setItem("orbelo_refresh_token", tokens.refreshToken);
+    } catch {
+      /* ignore */
+    }
+    setCurrentUser((u) => (u ? { ...u, mustChangePassword: false } : u));
+  };
+
   const logout = () => {
     if (currentUser) {
       addAuditEntry({
@@ -1827,6 +1727,108 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("orbelo-session-expired", onExpired);
     return () => window.removeEventListener("orbelo-session-expired", onExpired);
+  }, []);
+
+  // Keep the sign-in across reloads and new tabs: the saved token is checked with the server and the user restored.
+  useEffect(() => {
+    let alive = true;
+    const saved = (() => {
+      try {
+        return localStorage.getItem("orbelo_access_token") || localStorage.getItem("orbelo_refresh_token");
+      } catch {
+        return null;
+      }
+    })();
+    if (!saved) {
+      setSessionChecked(true);
+      return;
+    }
+    api.auth
+      .me()
+      .then((res: any) => {
+        const bUser = res?.data;
+        if (!alive || !bUser) return;
+        const bRole: UserRole = bUser.role || "admin";
+        setCurrentUser({
+          id: bUser.id || bUser._id,
+          role: bRole,
+          name: bUser.name,
+          email: bUser.email,
+          title: bUser.title || getRoleDetails(bRole, bUser.email, bUser.name).title,
+          phone: bUser.phone,
+          company: bUser.company,
+          location: bUser.location,
+          bio: bUser.bio,
+          tokens: bUser.tokens,
+          tokenTier: bUser.tokenTier,
+          subscriptionStatus: bUser.subscriptionStatus,
+          subscriptionExpiresAt: bUser.subscriptionExpiresAt,
+          notificationPreferences: bUser.notificationPreferences,
+          tokenTransactions: bUser.tokenTransactions,
+          mustChangePassword: Boolean(bUser.mustChangePassword),
+          notifyEmail: bUser.notifyEmail !== false
+        });
+        setRoleState(bRole);
+        setActiveNav(getRoleDefaultNav(bRole));
+        if (typeof bUser.tokens === "number") setTokenBalance(bUser.tokens);
+        if (bUser.tokenTier) setTokenTier(bUser.tokenTier);
+        if (bUser.subscriptionStatus) setSubscriptionStatus(bUser.subscriptionStatus);
+        if (bUser.subscriptionExpiresAt) setSubscriptionExpiresAt(bUser.subscriptionExpiresAt);
+        setIsAuthenticated(true);
+        refreshMessages().catch(() => {});
+      })
+      .catch(() => {
+        /* not signed in any more: the login screen shows */
+      })
+      .finally(() => {
+        if (alive) setSessionChecked(true);
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Settings come from the server: public part for everyone, full Settings once signed in
+  useEffect(() => {
+    let alive = true;
+    const load = isAuthenticated ? api.settings.get() : api.settings.getPublic();
+    load
+      .then((res: any) => {
+        if (alive && res?.data && typeof res.data === "object") setSettings((prev) => mergeSettings(prev, res.data));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
+
+  // Tabs stay in step: signing out in one tab signs out all; another user signing in reloads the other tabs.
+  useEffect(() => {
+    const userOf = (token: string | null) => {
+      if (!token) return null;
+      try {
+        const part = token.split(".")[1];
+        const json = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+        return String(json.userId || json.id || json.sub || "");
+      } catch {
+        return null;
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== "orbelo_access_token") return;
+      if (!e.newValue) {
+        setIsAuthenticated(false);
+        setCurrentUser(null);
+        return;
+      }
+      const before = userOf(e.oldValue);
+      const after = userOf(e.newValue);
+      if (after && before !== after) window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   const setRole = (newRole: UserRole) => {
@@ -2176,22 +2178,9 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     const target = bookings.find((booking) => booking.id === bookingId) || bookingCandidate;
     if (!target || target.isCancelled) throw new Error("This quote iteration cannot be booked.");
 
-    let persisted: Booking;
-    try {
-      const response = await api.quotes.convertToBooking(bookingId, bookingCandidate);
-      persisted = normalizeBooking(response?.data || response);
-    } catch (err: any) {
-      console.warn("Backend convertToBooking notice (converting locally):", err?.message);
-      persisted = {
-        ...target,
-        isBooked: true,
-        status: "confirmed",
-        quoteStatus: "accepted",
-        paymentStatus: target.paymentStatus || "unpaid",
-        bookingRevisionId: target.tripNumber || `TRI-${target.id}`,
-        updatedAt: new Date().toISOString()
-      };
-    }
+    // Only the server can book (it refuses unless the agreement is signed); nothing is booked on this device alone
+    const response = await api.quotes.convertToBooking(bookingId, bookingCandidate);
+    const persisted: Booking = normalizeBooking(response?.data || response);
 
     const familyKey = getQuoteIterationGroupKey(target);
     const updatedAt = new Date().toISOString();
@@ -2366,7 +2355,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     const newNotif: Notification = {
       id: `notif-${Date.now()}`,
       type: "info",
-      title: "New Agent RFQ Received",
+      title: "New Curator request",
       message: `${newReq.agentName} submitted a ${newReq.type} request for ${newReq.route} (${newReq.clientName}).`,
       timestamp: "Just now",
       read: false,
@@ -2721,7 +2710,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       action: "ACCOUNT_CREATED",
       entityType: "Account",
       entityId: acc.accountNumber || acc.id,
-      details: `Created new account "${acc.name}" (${acc.accountType}) in ${acc.country}${acc.isAgent ? " [Designated Agent Account]" : ""}`
+      details: `Created new account "${acc.name}" (${acc.accountType}) in ${acc.country}${acc.isAgent ? " [Curator account]" : ""}`
     });
   };
 
@@ -2893,7 +2882,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
         {
           id: `act-${Date.now()}`,
           action: "CREDIT_NOTE_ISSUED",
-          details: `Official Credit Note ${creditNoteNumber} issued. Amount: €${creditRecord.amount.toLocaleString()}. Balance: Client owes €${note.clientOwes}, We owe €${note.weOweClient}, Net Balance: €${note.netBalance}.`,
+          details: `Official Credit Note ${creditNoteNumber} issued. Amount: €${creditRecord.amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Balance: Client owes €${note.clientOwes}, We owe €${note.weOweClient}, Net Balance: €${note.netBalance}.`,
           timestamp: new Date().toLocaleString(),
           author: currentUser?.name || "Finance Operations",
           docType: "credit_note"
@@ -3170,7 +3159,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
             action: "AGENT_QUOTE_CONFIRMED",
             details: `Charter agent ${currentUser?.name || "Agent"} confirmed quote. Awaiting Super Admin final confirmation & payment verification.`,
             timestamp: new Date().toLocaleString(),
-            author: currentUser?.name || "Charter Agent",
+            author: currentUser?.name || "Curator",
             docType: "quotation"
           },
           ...(b.tripActionAudit || [])
@@ -3196,8 +3185,8 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       {
         id: `notif-agent-conf-${Date.now()}`,
         type: "warning",
-        title: "Agent Confirmed Quote - Super Admin Approval Required",
-        message: `Agent ${currentUser?.name || "Marcus Vance"} confirmed quote ${targetBooking?.quoteReference || bookingId}. Pending Super Admin confirmation and payment clearing.`,
+        title: "Curator confirmed a quote",
+        message: `Curator ${currentUser?.name || ""} confirmed quote ${targetBooking?.quoteReference || bookingId}. Pending Super Admin confirmation and payment clearing.`,
         timestamp: "Just now",
         read: false,
         entityId: bookingId,
@@ -3594,7 +3583,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
           id: `notif-${Date.now()}`,
           type: "success",
           title: "Tokens Credited",
-          message: `Successfully topped up 2,000 tokens (${currency === "USD" ? "$600" : "£500"}). New balance: ${res.data.tokens.toLocaleString()} tokens.`,
+          message: `Successfully topped up 2,000 tokens (${currency === "USD" ? "$600" : "£500"}). New balance: ${res.data.tokens.toLocaleString("en-GB")} tokens.`,
           timestamp: "Just now",
           read: false
         };
@@ -3638,7 +3627,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       id: `notif-${Date.now()}`,
       type: "success",
       title: "Tokens Credited",
-      message: `Successfully topped up 2,000 tokens (${currency === "USD" ? "$600" : "£500"}). New balance: ${newBal.toLocaleString()} tokens.`,
+      message: `Successfully topped up 2,000 tokens (${currency === "USD" ? "$600" : "£500"}). New balance: ${newBal.toLocaleString("en-GB")} tokens.`,
       timestamp: "Just now",
       read: false
     };
@@ -3699,14 +3688,14 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     }
     if (tokenBalance < cost) {
       setTokenModalPrompt(
-        `You need ${cost} tokens to ${actionName}. Your current balance is ${tokenBalance.toLocaleString()} tokens. Please subscribe or refill to continue accessing broker functionalities.`
+        `You need ${cost} tokens to ${actionName}. Your current balance is ${tokenBalance.toLocaleString("en-GB")} tokens. Please subscribe or refill to continue accessing broker functionalities.`
       );
       setIsTokenModalOpen(true);
       const notif: Notification = {
         id: `notif-${Date.now()}`,
         type: "warning",
         title: "Insufficient Tokens",
-        message: `Action blocked: You need ${cost} tokens to ${actionName}. Current balance: ${tokenBalance.toLocaleString()} tokens.`,
+        message: `Action blocked: You need ${cost} tokens to ${actionName}. Current balance: ${tokenBalance.toLocaleString("en-GB")} tokens.`,
         timestamp: "Just now",
         read: false
       };
@@ -3793,6 +3782,8 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     <AviationContext.Provider
       value={{
         isAuthenticated,
+        sessionChecked,
+        completePasswordChange,
         currentUser,
         role,
         login,

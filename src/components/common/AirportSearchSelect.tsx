@@ -154,13 +154,13 @@ export default function AirportSearchSelect({
           </div>
 
           {/* Quick Stats / Filter Info */}
-          <div className="flex items-center justify-between px-1 pb-1.5 text-[10px] font-mono text-gray-400 border-b border-[#E0DAD0]/60 mb-1">
+          <div className="flex items-center justify-between px-1 pb-1.5 text-[12px] font-mono text-gray-400 border-b border-[#E0DAD0]/60 mb-1">
             <span>
               {isSearchPending
                 ? "Searching airports…"
                 : `Showing ${visibleAirports.length} of ${filteredAirports.length} matches`}
             </span>
-            <span className="text-[9px] uppercase tracking-wider">
+            <span className="text-[12px] uppercase tracking-wider">
               CODE • IATA • CITY
             </span>
           </div>
@@ -178,7 +178,7 @@ export default function AirportSearchSelect({
               <div className="py-6 text-center text-xs text-gray-400">
                 <MapPin className="w-6 h-6 text-gray-300 mx-auto mb-1.5" />
                 <p className="font-semibold text-gray-600">No airports found</p>
-                <p className="text-[11px] mt-0.5 text-gray-400">
+                <p className="text-[12px] mt-0.5 text-gray-400">
                   Try searching by airport code (e.g. LSGG), IATA (e.g. GVA), or city
                 </p>
               </div>
@@ -200,7 +200,7 @@ export default function AirportSearchSelect({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 mb-0.5">
                         <span
-                          className={`px-1.5 py-0.5 rounded font-mono font-bold text-[11px] ${
+                          className={`px-1.5 py-0.5 rounded font-mono font-bold text-[12px] ${
                             isSelected
                               ? "bg-[#C9A052] text-[#0F1420]"
                               : "bg-[#0F1420] text-[#C9A052]"
@@ -210,7 +210,7 @@ export default function AirportSearchSelect({
                         </span>
                         {airport.iata && (
                           <span
-                            className={`px-1 py-0.5 rounded font-mono text-[10px] font-semibold ${
+                            className={`px-1 py-0.5 rounded font-mono text-[12px] font-semibold ${
                               isSelected
                                 ? "bg-white/20 text-white"
                                 : "bg-[#C9A052]/20 text-[#9A7A35] border border-[#C9A052]/40"
@@ -221,7 +221,7 @@ export default function AirportSearchSelect({
                         )}
                         {airport.popular && (
                           <span
-                            className={`text-[9px] font-mono uppercase px-1 py-0.2 rounded font-bold ${
+                            className={`text-[12px] font-mono uppercase px-1 py-0.2 rounded font-bold ${
                               isSelected
                                 ? "bg-emerald-500/30 text-emerald-300 border border-emerald-400/30"
                                 : "bg-emerald-100 text-emerald-800 border border-emerald-300"
@@ -235,7 +235,7 @@ export default function AirportSearchSelect({
                         </span>
                       </div>
                       <div
-                        className={`text-[10px] truncate ${
+                        className={`text-[12px] truncate ${
                           isSelected ? "text-gray-300" : "text-gray-500"
                         }`}
                       >

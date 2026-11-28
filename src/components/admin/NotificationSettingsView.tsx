@@ -110,7 +110,7 @@ export default function NotificationSettingsView() {
             <Settings className="w-4 h-4 text-[#C9A052]" />
             <h3 className="text-sm font-bold text-[#0F1420]">Event Preferences</h3>
           </div>
-          <div className="flex items-center gap-6 text-[10px] font-mono uppercase text-[#0F1420]/60 font-bold">
+          <div className="flex items-center gap-6 text-[12px] font-mono uppercase text-[#0F1420]/60 font-bold">
             <span className="flex items-center gap-1"><Mail className="w-3 h-3" /> Email</span>
             <span className="flex items-center gap-1"><Bell className="w-3 h-3" /> In-App</span>
           </div>
@@ -119,7 +119,7 @@ export default function NotificationSettingsView() {
         {categories.map((cat) => (
           <div key={cat}>
             <div className="px-6 py-2 bg-[#F5F2EC] border-b border-[#E0DAD0]">
-              <span className="text-[10px] font-mono font-bold uppercase text-[#0F1420]/60 tracking-wider">{cat}</span>
+              <span className="text-[12px] font-mono font-bold uppercase text-[#0F1420]/60 tracking-wider">{cat}</span>
             </div>
             {prefs.filter((p) => p.category === cat).map((pref) => (
               <div key={pref.id} className="flex items-center justify-between px-6 py-3.5 border-b border-[#F5F2EC] hover:bg-[#FDFCFA] transition-colors">
@@ -127,10 +127,10 @@ export default function NotificationSettingsView() {
                   <span className="text-[#C9A052]">{pref.icon}</span>
                   <div>
                     <p className="text-xs font-bold text-[#0F1420]">{pref.event}</p>
-                    <p className="text-[11px] text-[#0F1420]/60">{pref.description}</p>
+                    <p className="text-[12px] text-[#0F1420]/60">{pref.description}</p>
                     <div className="flex gap-1 mt-0.5">
                       {pref.enabledRoles.map(r => (
-                        <span key={r} className="text-[9px] font-mono bg-[#E0DAD0] text-[#0F1420]/70 px-1.5 py-0.5 rounded font-bold uppercase">{r}</span>
+                        <span key={r} className="text-[12px] font-mono bg-[#E0DAD0] text-[#0F1420]/70 px-1.5 py-0.5 rounded font-bold uppercase">{r}</span>
                       ))}
                     </div>
                   </div>
@@ -172,7 +172,7 @@ export default function NotificationSettingsView() {
             <Mail className="w-4 h-4 text-[#C9A052]" />
             <h3 className="text-sm font-bold text-[#0F1420]">Email Templates</h3>
           </div>
-          <span className="text-[10px] font-mono text-[#0F1420]/60 bg-[#F5F2EC] border border-[#E0DAD0] px-2 py-1 rounded font-bold">
+          <span className="text-[12px] font-mono text-[#0F1420]/60 bg-[#F5F2EC] border border-[#E0DAD0] px-2 py-1 rounded font-bold">
             {role === "super_admin" ? "✏ Editable" : "Super Admin only"}
           </span>
         </div>
@@ -182,10 +182,10 @@ export default function NotificationSettingsView() {
             <div key={tmpl.id} className="flex items-center justify-between px-6 py-3.5 hover:bg-[#FDFCFA] transition-colors">
               <div>
                 <p className="text-xs font-bold text-[#0F1420]">{tmpl.name}</p>
-                <p className="text-[11px] text-[#0F1420]/60">{tmpl.trigger}</p>
+                <p className="text-[12px] text-[#0F1420]/60">{tmpl.trigger}</p>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-bold">
+                <span className="text-[12px] font-mono bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-bold">
                   Active
                 </span>
                 {role === "super_admin" && (
@@ -209,7 +209,7 @@ export default function NotificationSettingsView() {
             </p>
             <div className="space-y-3">
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/60 mb-1">Subject Line</label>
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/60 mb-1">Subject Line</label>
                 <input
                   type="text"
                   defaultValue={`Orbelo Charter — ${EMAIL_TEMPLATES.find(t => t.id === selectedTemplate)?.name}`}
@@ -217,7 +217,7 @@ export default function NotificationSettingsView() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#0F1420]/60 mb-1">Body (use {"{{variables}}"} for dynamic content)</label>
+                <label className="block text-[12px] font-mono uppercase text-[#0F1420]/60 mb-1">Body (use {"{{variables}}"} for dynamic content)</label>
                 <textarea
                   rows={5}
                   defaultValue={`Dear {{recipient_name}},\n\n{{event_description}}\n\nPlease visit your portal at: {{portal_link}}\n\nOrbelo Charter Brokerage\n{{support_email}}`}
@@ -251,7 +251,7 @@ export default function NotificationSettingsView() {
             { label: "Provider", placeholder: "SendGrid / Postmark / Mailgun" },
           ].map(({ label, placeholder }) => (
             <div key={label}>
-              <label className="block text-[10px] font-mono uppercase text-[#0F1420]/60 mb-1.5">{label}</label>
+              <label className="block text-[12px] font-mono uppercase text-[#0F1420]/60 mb-1.5">{label}</label>
               <input
                 type="text"
                 placeholder={placeholder}
@@ -261,7 +261,7 @@ export default function NotificationSettingsView() {
             </div>
           ))}
         </div>
-        <p className="text-[10px] text-gray-400 font-mono">
+        <p className="text-[12px] text-gray-400 font-mono">
           SPF, DKIM, and DMARC must be configured on your sending domain for reliable delivery. API keys stored securely in environment variables — not in this UI.
         </p>
       </div>

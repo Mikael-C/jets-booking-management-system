@@ -68,7 +68,7 @@ export default function StageStepper({
               }`}
             >
               <div className="flex items-center justify-center gap-1.5">
-                <span className="text-[10px] opacity-60">0{idx + 1}</span>
+                <span className="text-[12px] opacity-60">0{idx + 1}</span>
                 <span>{stage.label}</span>
               </div>
             </div>

@@ -81,7 +81,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
           { date: "14 Nov", entry: "Request RQ-0430", tokens: "– 1", balance: 11, by: "Agent" },
           { date: "10 Nov", entry: "Free tokens · conversion above 25 %", tokens: "+ 5", balance: 12, by: "Rule" },
           { date: "03–06 Nov", entry: "3 requests", tokens: "– 3", balance: 7, by: "Agent" },
-          { date: "02 Nov", entry: "Bundle of 10 bought · [price per Q-03]", tokens: "+ 10", balance: 10, by: "Agent" }
+          { date: "02 Nov", entry: "Bundle of 10 bought ·", tokens: "+ 10", balance: 10, by: "Agent" }
         ]
       },
       {
@@ -229,13 +229,13 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
               <span className="text-gray-500 font-normal">· {activeAgent.agencyName}</span>
             </h1>
             <div className="flex flex-wrap items-center gap-2 mt-2">
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                 Active
               </span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-700">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-700">
                 Login: agent portal
               </span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-700">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-700">
                 Default margin {activeAgent.commissionPct} %
               </span>
             </div>
@@ -270,7 +270,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* 1. TOKENS LEFT */}
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+            <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
               TOKENS LEFT
             </div>
             <div className="text-2xl font-bold text-gray-900 tracking-tight">
@@ -283,7 +283,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
 
           {/* 2. REQUESTS · 30 D */}
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+            <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
               REQUESTS · 30 D
             </div>
             <div className="text-2xl font-bold text-gray-900 tracking-tight">
@@ -293,7 +293,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
 
           {/* 3. BOOKED */}
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+            <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
               BOOKED
             </div>
             <div className="text-2xl font-bold text-gray-900 tracking-tight">
@@ -306,7 +306,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
 
           {/* 4. COMMISSION OPEN */}
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+            <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
               COMMISSION OPEN
             </div>
             <div className="text-2xl font-bold text-gray-900 tracking-tight">
@@ -390,7 +390,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                  <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                     <th className="py-2.5 font-semibold">DATE</th>
                     <th className="py-2.5 font-semibold">ENTRY</th>
                     <th className="py-2.5 text-right font-semibold">TOKENS</th>
@@ -414,7 +414,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
               </table>
             </div>
 
-            <div className="pt-3 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
+            <div className="pt-3 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed">
               A declined request (no aircraft found) can be refunded with one click. Free-token rules are set in Settings.
             </div>
           </div>
@@ -426,27 +426,27 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
             <h2 className="text-sm font-bold text-gray-900">Broker Profile & Accreditation</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Representative Name</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Representative Name</span>
                 <span className="font-medium text-gray-900">{activeAgent.name}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Agency Legal Name</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Agency Legal Name</span>
                 <span className="font-medium text-gray-900">{activeAgent.agencyName}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Email Address</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Email Address</span>
                 <span className="font-medium text-gray-900">{activeAgent.email}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Direct Phone</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Direct Phone</span>
                 <span className="font-medium text-gray-900">{activeAgent.phone}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Country</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Country</span>
                 <span className="font-medium text-gray-900">{activeAgent.country}</span>
               </div>
               <div>
-                <span className="text-gray-400 text-[11px] uppercase block mb-1">Contract Commission</span>
+                <span className="text-gray-400 text-[12px] uppercase block mb-1">Contract Commission</span>
                 <span className="font-medium text-gray-900">{activeAgent.commissionPct} % applied on quotes</span>
               </div>
             </div>
@@ -460,7 +460,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                  <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                     <th className="py-2.5 font-semibold">REQUEST</th>
                     <th className="py-2.5 font-semibold">ROUTE</th>
                     <th className="py-2.5 font-semibold">FLIGHT</th>
@@ -476,7 +476,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
                         <td className="py-3 font-mono text-gray-900">{r.route}</td>
                         <td className="py-3 text-gray-700">{r.flightDate}</td>
                         <td className="py-3">
-                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 font-medium">
+                          <span className="px-2 py-0.5 rounded-full text-[12px] bg-gray-100 font-medium">
                             {r.status}
                           </span>
                         </td>
@@ -505,7 +505,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
             <div className="text-xs text-gray-700 space-y-2">
               <div>Open Commission: <span className="font-bold text-gray-900">€ {activeAgent.commissionOpen}</span></div>
               <div>Scheduled Payout Date: <span className="font-medium text-gray-900">{activeAgent.nextPayout} 2026</span></div>
-              <div className="text-gray-400 text-[11px] pt-2">Payouts are settled directly via SEPA / UK Faster Payments.</div>
+              <div className="text-gray-400 text-[12px] pt-2">Payouts are settled directly via SEPA / UK Faster Payments.</div>
             </div>
           </div>
         )}
@@ -519,7 +519,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
                 <div key={acc.id} className="py-2.5 flex items-center justify-between">
                   <div>
                     <div className="font-semibold text-gray-900">{acc.name}</div>
-                    <div className="text-gray-500 font-mono text-[11px]">{acc.accountNumber} · {acc.country}</div>
+                    <div className="text-gray-500 font-mono text-[12px]">{acc.accountNumber} · {acc.country}</div>
                   </div>
                   <button
                     onClick={() => {
@@ -601,7 +601,7 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+              <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                 <th className="py-3 px-4 font-semibold">AGENT</th>
                 <th className="py-3 px-4 font-semibold">AGENCY</th>
                 <th className="py-3 px-4 font-semibold">COUNTRY</th>
@@ -630,13 +630,13 @@ export default function AgentsView({ selectedAgentId }: AgentsViewProps = {}) {
                   </td>
                   <td className="py-3.5 px-4 text-center font-mono text-gray-700">{ag.requests30d}</td>
                   <td className="py-3.5 px-4 text-center text-gray-700">
-                    {ag.bookedCount} <span className="text-gray-400 text-[11px]">({ag.conversionRate}%)</span>
+                    {ag.bookedCount} <span className="text-gray-400 text-[12px]">({ag.conversionRate}%)</span>
                   </td>
                   <td className="py-3.5 px-4 text-right font-medium text-gray-900 font-mono">
                     € {ag.commissionOpen}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                       Active
                     </span>
                   </td>

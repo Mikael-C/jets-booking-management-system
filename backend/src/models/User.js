@@ -34,6 +34,12 @@ const userSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    // Set for accounts created with a password someone else chose (seed, invite, admin reset):
+    // the person must choose their own password before using the app.
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
+    },
     lastLogin: {
       type: Date,
       default: null,
@@ -105,6 +111,16 @@ const userSchema = new mongoose.Schema(
     },
     // Curator portal
     curatorTier: { type: String, default: '' },
+    // Staff who look after this Curator (build pack §2): one owner and one stand-in for the owner's absences
+    ownerStaffId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    standinStaffId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    curatorCity: { type: String, default: '' },
+    invitedAt: { type: Date, default: null },
+    invitedBy: { type: String, default: '' },
+    // Staff: absence periods (switch the stand-in on for the owner's Curators)
+    absences: { type: [{ from: Date, to: Date, note: String }], default: [] },
+    // Copies of bell notifications (build pack §10): set in Profile
+    notifyEmail: { type: Boolean, default: true },
     tokenState: { type: mongoose.Schema.Types.Mixed, default: null },
     agreementSignedAt: { type: Date, default: null },
     agreementVersion: { type: String, default: '' },

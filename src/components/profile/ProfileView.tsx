@@ -64,6 +64,7 @@ export default function ProfileView() {
   const [flightUpdates, setFlightUpdates] = useState(currentUser?.notificationPreferences?.flightUpdates ?? true);
   const [tokenAlerts, setTokenAlerts] = useState(currentUser?.notificationPreferences?.tokenAlerts ?? true);
   const [marketing, setMarketing] = useState(currentUser?.notificationPreferences?.marketing ?? false);
+  const [notifyEmail, setNotifyEmail] = useState(currentUser?.notifyEmail ?? true);
 
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileSaveSuccess, setProfileSaveSuccess] = useState(false);
@@ -89,6 +90,7 @@ export default function ProfileView() {
         company,
         location,
         bio,
+        notifyEmail,
         notificationPreferences: {
           emailAlerts,
           flightUpdates,
@@ -181,11 +183,11 @@ export default function ProfileView() {
             {/* Identity Text */}
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border flex items-center gap-1 ${badge.color}`}>
+                <span className={`px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold uppercase tracking-wider border flex items-center gap-1 ${badge.color}`}>
                   <BadgeIcon className="w-3 h-3" />
                   {badge.label}
                 </span>
-                <span className="text-[11px] font-mono text-gray-500">
+                <span className="text-[12px] font-mono text-gray-500">
                   ID: {currentUser?.id || "usr-current"}
                 </span>
               </div>
@@ -205,16 +207,16 @@ export default function ProfileView() {
             {isAgent ? (
               <>
                 <div className="text-left sm:text-right">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#0F1420]/60 flex items-center sm:justify-end gap-1">
+                  <span className="text-[12px] font-mono font-bold uppercase tracking-wider text-[#0F1420]/60 flex items-center sm:justify-end gap-1">
                     <Coins className="w-3.5 h-3.5 text-[#C9A052]" /> Token Balance
                   </span>
                   <div className="text-2xl font-black font-mono text-[#0F1420] mt-0.5">
-                    {tokenBalance.toLocaleString()} <span className="text-xs font-normal text-gray-500">Tokens</span>
+                    {tokenBalance.toLocaleString("en-GB")} <span className="text-xs font-normal text-gray-500">Tokens</span>
                   </div>
                 </div>
                 <button
                   onClick={() => openTokenModal("Refill your agent tokens to continue accessing quoting and sourcing")}
-                  className="mt-2 px-3 py-1.5 rounded-lg bg-[#C9A052] hover:bg-[#B88F42] text-[#0F1420] text-[11px] font-black uppercase tracking-wider transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                  className="mt-2 px-3 py-1.5 rounded-lg bg-[#C9A052] hover:bg-[#B88F42] text-[#0F1420] text-[12px] font-black uppercase tracking-wider transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
                   <span>Refill / Sub</span>
@@ -222,13 +224,13 @@ export default function ProfileView() {
               </>
             ) : (
               <div className="text-left sm:text-right">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 flex items-center sm:justify-end gap-1">
+                <span className="text-[12px] font-mono font-bold uppercase tracking-wider text-emerald-700 flex items-center sm:justify-end gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Staff Exemption
                 </span>
                 <div className="text-base font-bold text-[#0F1420] mt-0.5">
                   Unlimited Access
                 </div>
-                <p className="text-[10px] text-gray-500 mt-0.5">Tokens bypassed for internal ops</p>
+                <p className="text-[12px] text-gray-500 mt-0.5">Tokens bypassed for internal ops</p>
               </div>
             )}
           </div>
@@ -329,7 +331,7 @@ export default function ProfileView() {
                   <span className="flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-[#C9A052]" /> Corporate Email Address
                   </span>
-                  <span className="text-[9px] font-mono text-gray-500 uppercase">Primary Auth Key</span>
+                  <span className="text-[12px] font-mono text-gray-500 uppercase">Primary Auth Key</span>
                 </label>
                 <input
                   type="email"
@@ -409,61 +411,22 @@ export default function ProfileView() {
           {/* Notification Preferences */}
           <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm space-y-4">
             <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-[#0F1420] flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#C9A052]" /> Notification & Alert Subscriptions
+              <Bell className="w-4 h-4 text-[#C9A052]" /> Notifications
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-[#E0DAD0] bg-[#FDFBF7] cursor-pointer hover:border-[#C9A052] transition-colors">
-                <input
-                  type="checkbox"
-                  checked={emailAlerts}
-                  onChange={(e) => setEmailAlerts(e.target.checked)}
-                  className="mt-0.5 rounded text-[#C9A052] focus:ring-0"
-                />
-                <div>
-                  <p className="text-xs font-bold text-[#0F1420]">Charter Quotation & Request Updates</p>
-                  <p className="text-[10px] text-gray-500">Receive email notifications when dispatch quotes are finalized.</p>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-[#E0DAD0] bg-[#FDFBF7] cursor-pointer hover:border-[#C9A052] transition-colors">
-                <input
-                  type="checkbox"
-                  checked={flightUpdates}
-                  onChange={(e) => setFlightUpdates(e.target.checked)}
-                  className="mt-0.5 rounded text-[#C9A052] focus:ring-0"
-                />
-                <div>
-                  <p className="text-xs font-bold text-[#0F1420]">OCC Real-Time Dispatch Notices</p>
-                  <p className="text-[10px] text-gray-500">Tail registration, slot clearances, and crew briefing releases.</p>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-[#E0DAD0] bg-[#FDFBF7] cursor-pointer hover:border-[#C9A052] transition-colors">
-                <input
-                  type="checkbox"
-                  checked={tokenAlerts}
-                  onChange={(e) => setTokenAlerts(e.target.checked)}
-                  className="mt-0.5 rounded text-[#C9A052] focus:ring-0"
-                />
-                <div>
-                  <p className="text-xs font-bold text-[#0F1420]">Token Balance & Refill Reminders</p>
-                  <p className="text-[10px] text-gray-500">Alerts when token balance drops below 200 tokens.</p>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-[#E0DAD0] bg-[#FDFBF7] cursor-pointer hover:border-[#C9A052] transition-colors">
-                <input
-                  type="checkbox"
-                  checked={marketing}
-                  onChange={(e) => setMarketing(e.target.checked)}
-                  className="mt-0.5 rounded text-[#C9A052] focus:ring-0"
-                />
-                <div>
-                  <p className="text-xs font-bold text-[#0F1420]">Empty Leg & Market Intelligence</p>
-                  <p className="text-[10px] text-gray-500">Weekly European and transatlantic transient fleet opportunities.</p>
-                </div>
-              </label>
-            </div>
+            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-[#E0DAD0] bg-[#FDFBF7] cursor-pointer hover:border-[#C9A052] transition-colors">
+              <input
+                type="checkbox"
+                checked={notifyEmail}
+                onChange={(e) => setNotifyEmail(e.target.checked)}
+                className="mt-0.5 rounded text-[#C9A052] focus:ring-0"
+              />
+              <div>
+                <p className="text-[13px] font-bold text-[#0F1420]">Email copies</p>
+                <p className="text-[12px] text-gray-500">
+                  Everything also shows in the bell. With this on, new requests, rechecks, agreements and bookings are emailed to you as well.
+                </p>
+              </div>
+            </label>
           </div>
 
           {/* Submit Button */}
@@ -588,15 +551,15 @@ export default function ProfileView() {
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-gray-300 pt-2">
               <div className="p-3 rounded-xl bg-[#141A29] border border-[#1C2436]">
-                <p className="text-gray-400 font-mono text-[10px] uppercase">Active Session</p>
+                <p className="text-gray-400 font-mono text-[12px] uppercase">Active Session</p>
                 <p className="font-bold text-white mt-1">Bearer JWT with HMAC-SHA256</p>
               </div>
               <div className="p-3 rounded-xl bg-[#141A29] border border-[#1C2436]">
-                <p className="text-gray-400 font-mono text-[10px] uppercase">Session Invalidation</p>
+                <p className="text-gray-400 font-mono text-[12px] uppercase">Session Invalidation</p>
                 <p className="font-bold text-white mt-1">Automatic upon password reset</p>
               </div>
               <div className="p-3 rounded-xl bg-[#141A29] border border-[#1C2436]">
-                <p className="text-gray-400 font-mono text-[10px] uppercase">Role Authorization</p>
+                <p className="text-gray-400 font-mono text-[12px] uppercase">Role Authorization</p>
                 <p className="font-bold text-white mt-1">RBAC Enforced via Express Middleware</p>
               </div>
             </div>
@@ -611,7 +574,7 @@ export default function ProfileView() {
           <div className="bg-gradient-to-br from-[#0F1420] to-[#1A2338] text-white border border-[#C9A052]/40 rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 relative z-10">
               <div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 flex items-center gap-1.5 w-fit mb-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold uppercase tracking-wider bg-[#C9A052]/20 text-[#C9A052] border border-[#C9A052]/40 flex items-center gap-1.5 w-fit mb-2">
                   <Coins className="w-3.5 h-3.5" /> AGENT TOKENOMICS ENGINE
                 </span>
                 <h3 className="text-2xl font-black tracking-tight text-white">
@@ -638,11 +601,11 @@ export default function ProfileView() {
 
               {/* Big Token Number & CTA */}
               <div className="p-6 rounded-2xl bg-[#0B101A] border border-[#C9A052]/30 text-center sm:text-right min-w-[220px]">
-                <p className="text-[10px] font-mono uppercase text-gray-400">Current Balance</p>
+                <p className="text-[12px] font-mono uppercase text-gray-400">Current Balance</p>
                 <div className="text-4xl font-black font-mono text-[#C9A052] my-1">
-                  {tokenBalance.toLocaleString()}
+                  {tokenBalance.toLocaleString("en-GB")}
                 </div>
-                <p className="text-[11px] text-gray-400 font-mono mb-3">
+                <p className="text-[12px] text-gray-400 font-mono mb-3">
                   {Math.floor(tokenBalance / 100)} actions remaining
                 </p>
                 <button
@@ -670,7 +633,7 @@ export default function ProfileView() {
                 </div>
                 <div className="text-right">
                   <span className="text-xl font-black font-mono text-[#0F1420]">£500 / $600</span>
-                  <p className="text-[10px] font-mono text-gray-500">GBP or USD equivalent</p>
+                  <p className="text-[12px] font-mono text-gray-500">GBP or USD equivalent</p>
                 </div>
               </div>
               <ul className="text-xs text-[#0F1420]/75 space-y-2 pt-1">
@@ -741,14 +704,14 @@ export default function ProfileView() {
               <h4 className="text-xs font-bold font-mono uppercase tracking-wider text-[#0F1420] flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[#C9A052]" /> Token Activity & Transaction Ledger
               </h4>
-              <span className="text-[11px] font-mono text-gray-500">
+              <span className="text-[12px] font-mono text-gray-500">
                 {tokenTransactions.length} Record(s)
               </span>
             </div>
 
             <div className="overflow-x-auto border border-[#E0DAD0] rounded-xl">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F5F2EC] border-b border-[#E0DAD0] text-[10px] font-mono font-bold uppercase text-[#0F1420]/70">
+                <thead className="bg-[#F5F2EC] border-b border-[#E0DAD0] text-[12px] font-mono font-bold uppercase text-[#0F1420]/70">
                   <tr>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3">Type</th>
@@ -767,16 +730,16 @@ export default function ProfileView() {
                     </tr>
                   ) : (
                     tokenTransactions.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-gray-50 transition-colors font-mono text-[11px]">
+                      <tr key={tx.id} className="hover:bg-gray-50 transition-colors font-mono text-[12px]">
                         <td className="py-2.5 px-3 text-gray-500 whitespace-nowrap">
                           {new Date(tx.createdAt).toLocaleDateString()}{" "}
-                          <span className="text-[9px] text-gray-400">
+                          <span className="text-[12px] text-gray-400">
                             {new Date(tx.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <span
-                            className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${
+                            className={`px-2 py-0.5 rounded text-[12px] font-bold uppercase ${
                               tx.type === "credit"
                                 ? "bg-emerald-100 text-emerald-800"
                                 : "bg-red-100 text-red-800"
@@ -799,7 +762,7 @@ export default function ProfileView() {
                           {tx.type === "credit" ? `+${tx.amount}` : `-${tx.amount}`}
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-[#0F1420] whitespace-nowrap">
-                          {tx.balanceAfter.toLocaleString()}
+                          {tx.balanceAfter.toLocaleString("en-GB")}
                         </td>
                       </tr>
                     ))
@@ -815,7 +778,7 @@ export default function ProfileView() {
       {activeTab === "roles" && (
         <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
           <div className="pb-4 border-b border-[#E0DAD0]">
-            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border flex items-center gap-1.5 w-fit mb-2 ${badge.color}`}>
+            <span className={`px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold uppercase tracking-wider border flex items-center gap-1.5 w-fit mb-2 ${badge.color}`}>
               <BadgeIcon className="w-3.5 h-3.5" />
               {badge.label}
             </span>
@@ -847,7 +810,7 @@ export default function ProfileView() {
                     <li>Flight Dispatch, Routing & Fleet Schedule Management</li>
                     <li>Generate Quotes, Flight Briefs & Commercial Invoices</li>
                     <li>Avinode Marketplace Live Sourcing & RFQ Execution</li>
-                    <li>Fulfill incoming Broker Agent Requests</li>
+                    <li>Quote incoming Curator requests</li>
                   </>
                 )}
                 {role === "finance" && (
@@ -884,7 +847,7 @@ export default function ProfileView() {
               <p className="text-xs text-[#0F1420]/75 leading-relaxed">
                 Your account is governed by Orbelo Aviation Operations security policy v2.4, Austrian Commercial Law, and EASA Part-CAT compliance regulations.
               </p>
-              <div className="pt-2 text-[11px] font-mono text-gray-500 space-y-1">
+              <div className="pt-2 text-[12px] font-mono text-gray-500 space-y-1">
                 <p>• Data Encryption: AES-256 at rest</p>
                 <p>• Transport Security: TLS 1.3 enforced</p>
                 <p>• Audit Trail: Immutable event logging on all transactions</p>

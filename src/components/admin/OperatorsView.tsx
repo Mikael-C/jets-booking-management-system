@@ -99,15 +99,15 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
               <span className="text-gray-500 font-normal">· Internal only</span>
             </h1>
             <div className="flex flex-wrap items-center gap-2 mt-2">
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                 Approved
               </span>
               {isPreferred && (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]">
                   Preferred
                 </span>
               )}
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-700">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-700">
                 {aocDisplay}
               </span>
             </div>
@@ -198,7 +198,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                      <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                         <th className="py-2.5 font-semibold">DOCUMENT</th>
                         <th className="py-2.5 font-semibold">REFERENCE</th>
                         <th className="py-2.5 font-semibold">EXPIRES</th>
@@ -212,7 +212,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600 font-mono">ES-xxx · AESA</td>
                         <td className="py-3 text-gray-700 whitespace-nowrap">30 Nov 2027</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -225,7 +225,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600 font-mono">Ops Spec rev 12</td>
                         <td className="py-3 text-gray-700 whitespace-nowrap">30 Nov 2027</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -238,7 +238,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600">Min. € 25 m</td>
                         <td className="py-3 text-gray-700 whitespace-nowrap">15 May 2027</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -251,7 +251,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600">Certificate</td>
                         <td className="py-3 text-gray-700 whitespace-nowrap">15 May 2027</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -264,7 +264,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600">ARGUS Gold</td>
                         <td className="py-3 text-gray-700 whitespace-nowrap">01 Feb 2027</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -277,7 +277,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600">Framework agreement</td>
                         <td className="py-3 text-gray-400">—</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -290,7 +290,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600">4 aircraft</td>
                         <td className="py-3 text-gray-400">—</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -303,7 +303,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600">IBAN on file</td>
                         <td className="py-3 text-gray-400">—</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -314,7 +314,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                         <td className="py-3 text-gray-600">Registry extract</td>
                         <td className="py-3 text-gray-400">—</td>
                         <td className="py-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                             Verified
                           </span>
                         </td>
@@ -326,7 +326,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                   </table>
                 </div>
 
-                <div className="pt-3 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
+                <div className="pt-3 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed">
                   An operator can only be selected on a trip when every document is verified and nothing has expired. Expiry within 60 days turns amber here and on the Operators list.
                 </div>
               </div>
@@ -337,7 +337,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
               <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-5">
                 {/* BASE */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     BASE
                   </div>
                   <div className="text-xs font-semibold text-gray-900">
@@ -347,7 +347,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
 
                 {/* CONTACTS */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     CONTACTS
                   </div>
                   <div className="space-y-0.5 text-xs text-gray-700">
@@ -358,7 +358,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
 
                 {/* PERFORMANCE */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     PERFORMANCE
                   </div>
                   <div className="space-y-0.5 text-xs text-gray-700">
@@ -381,28 +381,28 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                   <div className="font-semibold text-gray-900">Bombardier Challenger 350 · <span className="font-mono text-gray-600">EC-NFA</span></div>
                   <div className="text-gray-500">Super midsize · 9 seats · Enclosed lavatory · High-speed WiFi</div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
+                <span className="px-2 py-0.5 rounded-full text-[12px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
               </div>
               <div className="py-3 flex items-center justify-between">
                 <div>
                   <div className="font-semibold text-gray-900">Cessna Citation CJ3+ · <span className="font-mono text-gray-600">EC-MQL</span></div>
                   <div className="text-gray-500">Light jet · 7 seats · Enclosed lavatory · Based LEPA</div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
+                <span className="px-2 py-0.5 rounded-full text-[12px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
               </div>
               <div className="py-3 flex items-center justify-between">
                 <div>
                   <div className="font-semibold text-gray-900">Embraer Phenom 300E · <span className="font-mono text-gray-600">EC-KLM</span></div>
                   <div className="text-gray-500">Light jet · 8 seats · Enclosed lavatory · Bossa Nova interior</div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
+                <span className="px-2 py-0.5 rounded-full text-[12px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
               </div>
               <div className="py-3 flex items-center justify-between">
                 <div>
                   <div className="font-semibold text-gray-900">Gulfstream G450 · <span className="font-mono text-gray-600">EC-GLF</span></div>
                   <div className="text-gray-500">Heavy jet · 14 seats · Dual lavatories · Forward galley</div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
+                <span className="px-2 py-0.5 rounded-full text-[12px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Available</span>
               </div>
             </div>
           </div>
@@ -428,7 +428,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                   <div className="font-mono font-medium text-gray-900">FE4578-005 · LEIB → LSGG</div>
                   <div className="text-gray-500">20 Nov 2026 · CJ3+ EC-MQL · Value € 8,250.00</div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 font-medium">Flown</span>
+                <span className="px-2 py-0.5 rounded-full text-[12px] bg-emerald-50 text-emerald-700 font-medium">Flown</span>
               </div>
             </div>
           </div>
@@ -516,7 +516,7 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+              <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                 <th className="py-3 px-4 font-semibold">OPERATOR</th>
                 <th className="py-3 px-4 font-semibold">AOC NUMBER</th>
                 <th className="py-3 px-4 font-semibold">BASE</th>
@@ -540,12 +540,12 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
                   <td className="py-3.5 px-4 text-gray-600 font-mono">{op.baseIcao}</td>
                   <td className="py-3.5 px-4 text-gray-700">{op.safetyRating || "ARGUS Gold"}</td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                       9 of 9 verified
                     </span>
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                       Approved
                     </span>
                   </td>

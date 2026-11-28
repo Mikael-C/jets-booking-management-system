@@ -96,12 +96,12 @@ export default function CardScanPage() {
           </div>
           <div>
             <span className="font-bold tracking-tight text-lg block leading-none font-display text-white">OrbAero</span>
-            <span className="text-[10px] text-gray-400 font-mono tracking-widest uppercase">Private Aviation</span>
+            <span className="text-[12px] text-gray-400 font-mono tracking-widest uppercase">Private Aviation</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-mono bg-white/5 border border-white/10 px-2.5 py-1 rounded-full text-[#C9A052]">
+          <span className="text-[12px] font-mono bg-white/5 border border-white/10 px-2.5 py-1 rounded-full text-[#C9A052]">
             {singleUseCode || "VERIFYING..."}
           </span>
         </div>

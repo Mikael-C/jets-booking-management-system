@@ -64,7 +64,7 @@ export default function TopHeader() {
       case "generate_invoice":
         return { section: "Actions", title: "Generate Commercial Tax Invoice" };
       case "agent_requests":
-        return { section: "Incoming Queue", title: "Agent Inquiries & RFQ Fulfillment" };
+        return { section: "Incoming Queue", title: "Curator requests" };
       case "operators":
         return { section: "Reference Data", title: "Operator Management & Qualification" };
       case "payments":
@@ -115,7 +115,7 @@ export default function TopHeader() {
       case "operations":
         return "OPERATIONS";
       case "agent":
-        return "AGENT";
+        return "CURATOR";
       case "admin":
       default:
         return "ADMIN";
@@ -142,11 +142,11 @@ export default function TopHeader() {
       {/* Title & Breadcrumbs */}
       <div>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[#0F1420]/60 font-bold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-[#0F1420]/60 font-bold">
             {navInfo.section}
           </span>
           <span className="text-gray-300">•</span>
-          <span className="text-[10px] font-mono uppercase font-bold text-[#9A7A35] bg-[#C9A052]/15 border border-[#C9A052]/30 px-2.5 py-0.5 rounded-full">
+          <span className="text-[12px] font-mono uppercase font-bold text-[#9A7A35] bg-[#C9A052]/15 border border-[#C9A052]/30 px-2.5 py-0.5 rounded-full">
             {getRoleBadgeLabel()}
           </span>
         </div>
@@ -172,7 +172,7 @@ export default function TopHeader() {
       {/* Right Controls: Zulu Clock, Notifications, Reset Demo, Action CTA */}
       <div className="flex items-center gap-3">
         {/* Aviation Zulu Clock */}
-        <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E0DAD0] text-[11px] font-mono text-[#0F1420]/80 shadow-sm">
+        <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E0DAD0] text-[12px] font-mono text-[#0F1420]/80 shadow-sm">
           <Clock className="w-3.5 h-3.5 text-[#C9A052]" />
           <span>{utcTime || "UTC Zulu Active"}</span>
         </div>
@@ -186,7 +186,7 @@ export default function TopHeader() {
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#C9A052] text-[9px] font-mono font-bold text-[#0F1420] shadow-sm animate-pulse">
+              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#C9A052] text-[12px] font-mono font-bold text-[#0F1420] shadow-sm animate-pulse">
                 {unreadCount}
               </span>
             )}
@@ -201,7 +201,7 @@ export default function TopHeader() {
                     Notifications & Alerts
                   </span>
                 </div>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#141A29] text-[#C9A052] border border-[#C9A052]/30">
+                <span className="text-[12px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#141A29] text-[#C9A052] border border-[#C9A052]/30">
                   {unreadCount} new
                 </span>
               </div>
@@ -222,20 +222,20 @@ export default function TopHeader() {
                       <div className="mt-0.5">{getNotifIcon(notif.type)}</div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="font-bold text-white text-[11px] truncate">
+                          <p className="font-bold text-white text-[12px] truncate">
                             {notif.title}
                           </p>
-                          <span className="text-[9px] font-mono text-gray-400 whitespace-nowrap">
+                          <span className="text-[12px] font-mono text-gray-400 whitespace-nowrap">
                             {notif.timestamp}
                           </span>
                         </div>
-                        <p className="text-[11px] text-gray-300 mt-0.5 leading-snug">
+                        <p className="text-[12px] text-gray-300 mt-0.5 leading-snug">
                           {notif.message}
                         </p>
                         {!notif.read && (
                           <button
                             onClick={() => markNotificationRead(notif.id)}
-                            className="mt-2 text-[10px] font-mono font-bold text-[#C9A052] hover:underline flex items-center gap-1"
+                            className="mt-2 text-[12px] font-mono font-bold text-[#C9A052] hover:underline flex items-center gap-1"
                           >
                             <Check className="w-3 h-3" />
                             <span>Mark as read</span>
@@ -255,10 +255,10 @@ export default function TopHeader() {
           <button
             onClick={() => openTokenModal("Refill your agent tokens")}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-[#C9A052]/40 text-[#0F1420] hover:bg-amber-500/20 transition-all text-xs font-mono font-bold shadow-sm cursor-pointer"
-            title="Agent Token Balance - Click to refill or view details"
+            title="Curator token balance"
           >
             <Coins className="w-3.5 h-3.5 text-[#C9A052]" />
-            <span>{tokenBalance.toLocaleString()} Tokens</span>
+            <span>{tokenBalance.toLocaleString("en-GB")} Tokens</span>
           </button>
         )}
 
@@ -274,7 +274,7 @@ export default function TopHeader() {
         >
           <MessageSquare className="w-4 h-4" />
           {unreadMessageCount > 0 && (
-            <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-[#C9A052] text-[#0F1420] font-mono font-black text-[9px] flex items-center justify-center shadow-sm">
+            <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-[#C9A052] text-[#0F1420] font-mono font-black text-[12px] flex items-center justify-center shadow-sm">
               {unreadMessageCount}
             </span>
           )}

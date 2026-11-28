@@ -164,7 +164,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
     const authPersonsCount = activeAccount.authorizedPersons?.length || 0;
     const tripsCount = activeAccount.totalBookings || activeAccount.recentTrips?.length || 6;
     const isCompany = activeAccount.accountType === "entity" && !activeAccount.isAgent;
-    const typeLabel = activeAccount.isAgent ? "Agent" : isCompany ? "Company" : "Individual";
+    const typeLabel = activeAccount.isAgent ? "Curator" : isCompany ? "Company" : "Individual";
 
     return (
       <div className="space-y-6 max-w-6xl mx-auto pb-12">
@@ -190,7 +190,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
             <div className="flex items-center gap-3 text-xs text-gray-600 mt-1 font-medium">
               <span>{typeLabel}</span>
               <span>{activeAccount.country}</span>
-              <span>Agent: {activeAccount.agentName || "M. Vance"}</span>
+              <span>Curator: {activeAccount.agentName || "none"}</span>
             </div>
           </div>
 
@@ -275,7 +275,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-xs">
                   <div>
-                    <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       LEGAL NAME
                     </div>
                     <div className="font-medium text-gray-900">
@@ -284,7 +284,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   </div>
 
                   <div>
-                    <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       VAT / TAX ID
                     </div>
                     <div className="font-medium text-gray-900">
@@ -293,7 +293,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   </div>
 
                   <div>
-                    <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       ADDRESS
                     </div>
                     <div className="font-medium text-gray-900">
@@ -302,7 +302,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   </div>
 
                   <div>
-                    <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       SEND DOCUMENTS TO
                     </div>
                     <div className="font-medium text-gray-900">
@@ -311,7 +311,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   </div>
 
                   <div>
-                    <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       PHONE
                     </div>
                     <div className="font-medium text-gray-900">
@@ -320,8 +320,8 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   </div>
 
                   <div>
-                    <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                      IS AN AGENT
+                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                      IS A CURATOR
                     </div>
                     <div className="font-medium text-gray-900">
                       {activeAccount.isAgent ? "Yes" : "No"}
@@ -337,7 +337,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                      <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                         <th className="py-2.5 font-semibold">AUTHORISED PERSON</th>
                         <th className="py-2.5 font-semibold">ROLE</th>
                         <th className="py-2.5 font-semibold">CONTACT</th>
@@ -367,11 +367,11 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                               </td>
                               <td className="py-3 whitespace-nowrap">
                                 {hasPassportDoc ? (
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                                     Passport ✓
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
                                     ⚠️ No document
                                   </span>
                                 )}
@@ -398,7 +398,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   </table>
                 </div>
 
-                <div className="pt-3 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed mt-2">
+                <div className="pt-3 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed mt-2">
                   Authorised persons are Contacts linked to this account. &ldquo;Link contact&rdquo; searches Contacts. A new person is created in Contacts first.
                 </div>
               </div>
@@ -410,7 +410,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                      <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                         <th className="py-2.5 font-semibold">TRIP</th>
                         <th className="py-2.5 font-semibold">FLIGHT</th>
                         <th className="py-2.5 font-semibold">ROUTE</th>
@@ -433,11 +433,11 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                             </td>
                             <td className="py-3 whitespace-nowrap">
                               {trip.stage.toLowerCase() === "paid" ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                                   Paid
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-700">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-700">
                                   {trip.stage}
                                 </span>
                               )}
@@ -465,7 +465,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
               <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-6">
                 {/* BALANCE */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                     BALANCE
                   </div>
                   <div className="space-y-1 text-xs">
@@ -483,7 +483,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
 
                 {/* PREFERENCES */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                     PREFERENCES
                   </div>
                   <div className="space-y-1 text-xs text-gray-700">
@@ -501,7 +501,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
 
                 {/* LIFETIME */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                     LIFETIME
                   </div>
                   <div className="space-y-1 text-xs text-gray-700">
@@ -545,7 +545,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                     >
                       {p.fullName}
                     </button>
-                    <div className="text-[11px] text-gray-500">{p.roleTitle} · {p.email} · {p.phone}</div>
+                    <div className="text-[12px] text-gray-500">{p.roleTitle} · {p.email} · {p.phone}</div>
                   </div>
                   <button
                     onClick={() => handleUnlinkPerson(p.id)}
@@ -566,7 +566,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                  <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                     <th className="py-2.5 font-semibold">TRIP NUMBER</th>
                     <th className="py-2.5 font-semibold">DATE</th>
                     <th className="py-2.5 font-semibold">ROUTING</th>
@@ -582,7 +582,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                         <td className="py-3 text-gray-700">{trip.flightDate}</td>
                         <td className="py-3 font-mono text-gray-900">{trip.route}</td>
                         <td className="py-3">
-                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                          <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium ${
                             trip.stage.toLowerCase() === "paid"
                               ? "bg-emerald-50 text-emerald-700"
                               : "bg-gray-100 text-gray-700"
@@ -613,7 +613,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider">
+                  <tr className="border-b border-gray-100 text-gray-400 text-[12px] uppercase tracking-wider">
                     <th className="py-2.5 font-semibold">INVOICE #</th>
                     <th className="py-2.5 font-semibold">TRIP</th>
                     <th className="py-2.5 font-semibold">DATE</th>
@@ -631,7 +631,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                         <td className="py-3 text-gray-700 font-mono">{trip.tripId}</td>
                         <td className="py-3 text-gray-700">{trip.flightDate} 2026</td>
                         <td className="py-3">
-                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                          <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium ${
                             trip.stage.toLowerCase() === "paid"
                               ? "bg-emerald-50 text-emerald-700"
                               : "bg-amber-50 text-amber-800"
@@ -680,7 +680,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
               <h3 className="text-base font-bold text-gray-900">Edit Account Details</h3>
               <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                  <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">
                     Legal Name
                   </label>
                   <input
@@ -692,7 +692,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                  <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">
                     VAT / Tax ID
                   </label>
                   <input
@@ -704,7 +704,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                  <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">
                     Address
                   </label>
                   <input
@@ -715,7 +715,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                  <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">
                     Send Documents To
                   </label>
                   <input
@@ -726,7 +726,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                  <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">
                     Phone
                   </label>
                   <input
@@ -737,8 +737,8 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
-                    Assigned Agent
+                  <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">
+                    Assigned Curator
                   </label>
                   <input
                     type="text"
@@ -833,7 +833,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                   : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
               }`}
             >
-              Agent {counts.agent}
+              Curator {counts.agent}
             </button>
           </div>
         </div>
@@ -845,7 +845,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
             onChange={(e) => setAgentFilter(e.target.value)}
             className="bg-white border border-gray-200 text-gray-700 rounded-full px-3 py-1 text-xs font-medium focus:outline-none focus:border-gray-400 shadow-sm cursor-pointer"
           >
-            <option value="all">Agent: all</option>
+            <option value="all">Curator: all</option>
             {uniqueAgents.map((agent) => (
               <option key={agent} value={agent}>
                 {agent}
@@ -861,31 +861,31 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
           <table id="accounts-table" className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-gray-100 bg-white">
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   ACCOUNT
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   LEGAL NAME
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   TYPE
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   COUNTRY
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
-                  AGENT
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
+                  CURATOR
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   CONTACTS
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   TRIPS
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   BALANCE
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   STATUS
                 </th>
                 <th className="py-3.5 px-4 text-right"></th>
@@ -894,7 +894,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
             <tbody className="divide-y divide-gray-100">
               {paged.pageRows.map((acc) => {
                 const isCompany = acc.accountType === "entity" && !acc.isAgent;
-                const typeLabel = acc.isAgent ? "Agent" : isCompany ? "Company" : "Individual";
+                const typeLabel = acc.isAgent ? "Curator" : isCompany ? "Company" : "Individual";
                 const contactsCount = acc.authorizedPersons?.length || 1;
                 const tripsNum = acc.totalBookings || acc.recentTrips?.length || 0;
                 const openBal = acc.openBalance ?? 0;
@@ -938,7 +938,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
                       )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
                         Active
                       </span>
                     </td>
@@ -970,7 +970,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
         <TablePager {...paged} label="accounts" scrollToId="accounts-table" />
 
         {/* Footer Note */}
-        <div className="py-3.5 px-4 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed bg-white">
+        <div className="py-3.5 px-4 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed bg-white">
           Oldest account first. An account tracks legal entity details, linked authorised persons, recent trips, and open ledger balances.
         </div>
       </div>

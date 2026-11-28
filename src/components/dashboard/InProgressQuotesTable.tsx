@@ -28,7 +28,7 @@ export default function InProgressQuotesTable() {
       {/* Table Header */}
       <div className="p-5 bg-[#0B101A] border-b border-gray-800 flex items-center justify-between">
         <div>
-          <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-amber-400 font-bold">
             QUOTING PIPELINE & PROPOSALS
           </span>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -45,7 +45,7 @@ export default function InProgressQuotesTable() {
 
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-[#080C14] text-gray-400 font-mono text-[11px] uppercase tracking-wider border-b border-gray-800">
+          <thead className="bg-[#080C14] text-gray-400 font-mono text-[12px] uppercase tracking-wider border-b border-gray-800">
             <tr>
               <th className="py-3.5 px-4 font-semibold">Quote Ref & State</th>
               <th className="py-3.5 px-4 font-semibold">Client Name</th>
@@ -73,7 +73,7 @@ export default function InProgressQuotesTable() {
                   <td className="py-4 px-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-bold text-white font-mono">{booking.tripNumber}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 w-max flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-full text-[12px] font-mono font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 w-max flex items-center gap-1">
                         <Clock className="w-2.5 h-2.5" />
                         {booking.status === "quote_sent"
                           ? "QUOTE SENT"
@@ -88,7 +88,7 @@ export default function InProgressQuotesTable() {
                   <td className="py-4 px-4">
                     <div className="flex flex-col">
                       <span className="font-semibold text-white">{booking.client.fullName}</span>
-                      <span className="text-[11px] text-gray-400">{booking.client.companyName || "Private Individual"}</span>
+                      <span className="text-[12px] text-gray-400">{booking.client.companyName || "Private Individual"}</span>
                     </div>
                   </td>
 
@@ -96,13 +96,13 @@ export default function InProgressQuotesTable() {
                   <td className="py-4 px-4">
                     <div className="flex flex-col">
                       <span className="font-semibold text-gray-200">{booking.aircraft.name}</span>
-                      <span className="text-[10px] text-gray-500">{booking.aircraft.categoryLabel}</span>
+                      <span className="text-[12px] text-gray-500">{booking.aircraft.categoryLabel}</span>
                     </div>
                   </td>
 
                   {/* Route & Dates */}
                   <td className="py-4 px-4">
-                    <div className="flex flex-col text-[11px]">
+                    <div className="flex flex-col text-[12px]">
                       {booking.legs.map((leg) => (
                         <span key={leg.legNumber} className="font-mono text-gray-200">
                           {leg.origin.icao} → {leg.destination.icao} ({leg.flightDate})
@@ -118,7 +118,7 @@ export default function InProgressQuotesTable() {
 
                   {/* Expiration */}
                   <td className="py-4 px-4">
-                    <span className="text-[11px] font-mono text-gray-400">
+                    <span className="text-[12px] font-mono text-gray-400">
                       {booking.quoteExpirationDate}
                     </span>
                   </td>

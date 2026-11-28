@@ -229,7 +229,7 @@ export default function ClientsView() {
       <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-[#C9A052]/15 text-[#9A7A35] border border-[#C9A052]/30">
               DIRECTORY & ONBOARDING [USR-3 & ADM-6]
             </span>
             <span className="text-xs text-[#0F1420]/60">Clients & Partner Brokers</span>
@@ -312,7 +312,7 @@ export default function ClientsView() {
           <div className="bg-white border border-[#E0DAD0] rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F5F2EC] text-[#0F1420]/70 font-mono text-[11px] uppercase tracking-wider border-b border-[#E0DAD0]">
+                <thead className="bg-[#F5F2EC] text-[#0F1420]/70 font-mono text-[12px] uppercase tracking-wider border-b border-[#E0DAD0]">
                   <tr>
                     <th className="py-3.5 px-4 font-bold">Client Name & Tier</th>
                     <th className="py-3.5 px-4 font-bold">Company / Organization</th>
@@ -336,11 +336,11 @@ export default function ClientsView() {
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2">
                             <p className="font-bold text-[#0F1420]">{client.fullName}</p>
-                            <span className="text-[10px] font-mono bg-[#C9A052]/10 text-[#C9A052] px-2 py-0.5 rounded font-bold border border-[#C9A052]/20">
+                            <span className="text-[12px] font-mono bg-[#C9A052]/10 text-[#C9A052] px-2 py-0.5 rounded font-bold border border-[#C9A052]/20">
                               {client.accountNumber}
                             </span>
                           </div>
-                          <span className="text-[10px] font-mono text-[#C9A052] font-semibold">
+                          <span className="text-[12px] font-mono text-[#C9A052] font-semibold">
                             {client.vipTier}
                           </span>
                         </td>
@@ -350,7 +350,7 @@ export default function ClientsView() {
                         <td className="py-3 px-4 text-gray-600">{client.cityPostalCountry}</td>
                         <td className="py-3 px-4 font-mono">
                           <p className="font-bold text-[#0F1420]">{client.totalBookings} flights</p>
-                          <p className="text-[10px] text-gray-400">€{client.totalSpend.toLocaleString()}</p>
+                          <p className="text-[12px] text-gray-400">€{client.totalSpend.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                         </td>
                         <td className="py-3 px-4 text-right">
                           <button
@@ -384,7 +384,7 @@ export default function ClientsView() {
                     <h4 className="text-sm font-bold text-[#0F1420]">{agt.name}</h4>
                     <p className="text-xs text-gray-500">{agt.agencyName}</p>
                   </div>
-                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold uppercase ${
+                  <span className={`text-[12px] font-mono px-2 py-0.5 rounded font-bold uppercase ${
                     agt.status === "active"
                       ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
                       : "bg-amber-100 text-amber-800 border border-amber-300"
@@ -412,13 +412,13 @@ export default function ClientsView() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-gray-500 border-t border-[#E0DAD0] pt-2">
+                <div className="flex items-center justify-between text-[12px] text-gray-500 border-t border-[#E0DAD0] pt-2">
                   <span>Deals: <strong>{agt.totalDeals}</strong></span>
                   <span>Paid: <strong>{formatCurrency(agt.totalCommissionPaid, "EUR")}</strong></span>
                 </div>
 
                 {agt.agreementSignedDate && (
-                  <p className="text-[10px] font-mono text-emerald-700 font-bold flex items-center gap-1">
+                  <p className="text-[12px] font-mono text-emerald-700 font-bold flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3" />
                     Agreement Signed ({agt.agreementSignedDate})
                   </p>
@@ -449,12 +449,12 @@ export default function ClientsView() {
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-1">
                 <Check className="w-6 h-6 text-emerald-600 mx-auto" />
                 <p className="text-xs font-bold text-emerald-800">Agent Invitation Transmitted!</p>
-                <p className="text-[11px] text-emerald-700">Invitation email and broker agreement link sent to {inviteEmail}.</p>
+                <p className="text-[12px] text-emerald-700">Invitation email and broker agreement link sent to {inviteEmail}.</p>
               </div>
             ) : (
               <form onSubmit={handleInviteAgentSubmit} className="space-y-3 text-xs">
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Agent Legal Name *</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Agent Legal Name *</label>
                   <input
                     type="text"
                     placeholder="e.g. Marcus Vance"
@@ -465,7 +465,7 @@ export default function ClientsView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Brokerage / Agency Name</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Brokerage / Agency Name</label>
                   <input
                     type="text"
                     placeholder="e.g. Vance Aviation Ltd"
@@ -475,7 +475,7 @@ export default function ClientsView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Email Address *</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Email Address *</label>
                   <input
                     type="email"
                     placeholder="agent@brokerage.com"
@@ -487,7 +487,7 @@ export default function ClientsView() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Commission % *</label>
+                    <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Commission % *</label>
                     <input
                       type="number"
                       min={1}
@@ -498,7 +498,7 @@ export default function ClientsView() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Tax / VAT ID</label>
+                    <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Tax / VAT ID</label>
                     <input
                       type="text"
                       placeholder="GB-94204192"
@@ -509,7 +509,7 @@ export default function ClientsView() {
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Bank IBAN (for commission payouts)</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Bank IBAN (for commission payouts)</label>
                   <input
                     type="text"
                     placeholder="GB29BARC20041538920194"
@@ -519,7 +519,7 @@ export default function ClientsView() {
                   />
                 </div>
 
-                <div className="p-2.5 bg-[#F5F2EC] rounded-xl text-[10px] text-gray-600">
+                <div className="p-2.5 bg-[#F5F2EC] rounded-xl text-[12px] text-gray-600">
                   <p>Upon sending, an email invitation with the standard Master Broker Agreement is transmitted to the agent. The agent signs electronically to activate portal access.</p>
                 </div>
 
@@ -562,7 +562,7 @@ export default function ClientsView() {
             <form onSubmit={handleAddClientSubmit} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Full Name *</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Full Name *</label>
                   <input
                     type="text"
                     required
@@ -572,7 +572,7 @@ export default function ClientsView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Company Name</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Company Name</label>
                   <input
                     type="text"
                     value={newCompany}
@@ -583,7 +583,7 @@ export default function ClientsView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">
                   Client Account Number (Unique ID)
                 </label>
                 <div className="flex gap-2">
@@ -597,7 +597,7 @@ export default function ClientsView() {
                   <button
                     type="button"
                     onClick={() => setNewAccountNumber(`ACC-${Math.floor(10000 + Math.random() * 89999)}`)}
-                    className="px-3 py-1.5 rounded-xl bg-[#F5F2EC] hover:bg-[#E0DAD0] text-[#0F1420] text-[10px] font-mono font-bold border border-[#D1C9BC] transition-all"
+                    className="px-3 py-1.5 rounded-xl bg-[#F5F2EC] hover:bg-[#E0DAD0] text-[#0F1420] text-[12px] font-mono font-bold border border-[#D1C9BC] transition-all"
                   >
                     Generate
                   </button>
@@ -606,7 +606,7 @@ export default function ClientsView() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Email *</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Email *</label>
                   <input
                     type="email"
                     required
@@ -616,7 +616,7 @@ export default function ClientsView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Phone *</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Phone *</label>
                   <input
                     type="text"
                     required
@@ -628,7 +628,7 @@ export default function ClientsView() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Street Address</label>
+                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Street Address</label>
                 <input
                   type="text"
                   value={newAddress}
@@ -639,7 +639,7 @@ export default function ClientsView() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">City, Postal, Country</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">City, Postal, Country</label>
                   <input
                     type="text"
                     value={newCityCountry}
@@ -648,7 +648,7 @@ export default function ClientsView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">VAT / Tax ID</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">VAT / Tax ID</label>
                   <input
                     type="text"
                     value={newVat}

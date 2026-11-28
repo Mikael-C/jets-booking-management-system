@@ -62,7 +62,7 @@ export default function RecordHeader({
               {title}
             </h1>
             {badge && (
-              <span className="pill grey font-mono text-[10px] uppercase font-bold">
+              <span className="pill grey font-mono text-[12px] uppercase font-bold">
                 {badge}
               </span>
             )}
@@ -97,7 +97,7 @@ export default function RecordHeader({
         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-3 text-xs">
           {metadata.map((item, idx) => (
             <div key={idx} className="bg-[var(--paper)] rounded-lg p-2 border border-[var(--line)]/50">
-              <span className="block font-display text-[10px] uppercase font-bold text-[var(--muted)] tracking-wider">
+              <span className="block font-display text-[12px] uppercase font-bold text-[var(--muted)] tracking-wider">
                 {item.label}
               </span>
               <span className="font-mono text-[13px] font-semibold text-[var(--ink)] truncate block mt-0.5">

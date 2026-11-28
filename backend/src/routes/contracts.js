@@ -114,7 +114,7 @@ router.post('/', async (req, res) => {
           tripId: booking.tripId || undefined,
           quoteVersion: Number(booking.quoteVersion) || 1,
           isQuote: Boolean(booking.quoteId),
-          isBooked: true,
+          isBooked: Boolean(booking.isBooked),
         });
         booking.id = booking.id || identifiers.id;
         booking.tripId = booking.tripId || identifiers.tripId;
@@ -139,9 +139,8 @@ router.post('/', async (req, res) => {
         if (body.contractSignedDate) booking.contractSignedDate = body.contractSignedDate;
         if (body.contractSignedBy) booking.contractSignedBy = body.contractSignedBy;
       }
-      booking.isBooked = true;
-      booking.status = body.status || 'confirmed';
-      booking.quoteStatus = 'accepted';
+      // Preparing an agreement never books the trip: that happens only when it is signed (routes/signing.js)
+      if (!booking.isBooked && !['contract_sent', 'accepted'].includes(booking.quoteStatus)) booking.quoteStatus = 'contract_sent';
       if (body.tripActionAudit) {
         booking.tripActionAudit = [
           ...(body.tripActionAudit || []),
@@ -155,7 +154,7 @@ router.post('/', async (req, res) => {
         quoteGroupId: body.quoteGroupId || undefined,
         tripId: body.tripId || undefined,
         isQuote: true,
-        isBooked: true,
+        isBooked: false,
       });
       const tripNumber = await createTripNumber(identifiers.tripNumber);
       booking = new Booking({
@@ -163,10 +162,10 @@ router.post('/', async (req, res) => {
         ...identifiers,
         id: identifiers.id,
         tripNumber,
-        isBooked: true,
-        quoteStatus: 'accepted',
+        isBooked: false,
+        quoteStatus: 'contract_sent',
         contractDate: body.contractDate || new Date().toLocaleDateString('de-DE'),
-        status: body.status || 'confirmed',
+        status: 'quote',
         isDeleted: false,
       });
       await booking.save();
@@ -196,55 +195,13 @@ router.post('/', async (req, res) => {
 
 // POST /api/contracts/:id/sign — execute & sign charter contract
 router.post('/:id/sign', async (req, res) => {
-  try {
-    const { signatoryName } = req.body || {};
-    const booking = await findBooking(req.params.id);
-    if (!booking) {
-      return res.status(404).json({ success: false, message: 'Contract not found' });
-    }
-
-    const signatory = signatoryName || booking.client?.fullName || 'Authorized Signatory';
-    const signDate = new Date().toLocaleDateString('de-DE');
-
-    booking.isContractSigned = true;
-    booking.contractSignedDate = signDate;
-    booking.contractSignedBy = signatory;
-    booking.status = 'confirmed';
-    booking.quoteStatus = 'accepted';
-
-    const auditEntry = {
-      id: `act-${Date.now()}`,
-      action: 'CONTRACT_SIGNED',
-      details: `Master Charter Agreement officially signed and executed by ${signatory}. Booking confirmed for active operations.`,
-      timestamp: new Date().toLocaleString(),
-      author: signatory,
-      docType: 'charter_agreement',
-    };
-
-    booking.tripActionAudit = [auditEntry, ...(booking.tripActionAudit || [])];
-    booking.updatedAt = new Date();
-    await booking.save();
-
-    await createAuditEntry({
-      user: req.user,
-      action: 'CONTRACT_SIGNED',
-      entityType: 'Contract',
-      entityId: booking.tripNumber,
-      details: `Charter contract signed by ${signatory} for trip ${booking.tripNumber}`,
-      req,
-    }).catch(() => {});
-
-    res.json({
-      success: true,
-      message: `Master Charter Agreement for Trip #${booking.tripNumber} successfully signed by ${signatory}.`,
-      data: booking,
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Failed to sign contract',
-    });
-  }
+  // Signing happens on the client signing page (online) or by the MD confirming a wet-signed upload;
+  // both book the trip in one step. Marking a contract signed by hand is not possible any more.
+  return res.status(409).json({
+    success: false,
+    message: 'Charter agreements are signed online by the client, or a wet-signed copy is uploaded and confirmed by the MD.'
+  });
 });
+
 
 module.exports = router;

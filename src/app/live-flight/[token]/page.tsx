@@ -60,7 +60,7 @@ export default function LiveFlightSharedPage() {
           <div className="w-4 h-4 rounded-[4px] bg-[#E59700]" />
           <span className="font-bold tracking-tight text-sm">Orbelo · Live Flight Watch</span>
         </div>
-        <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
+        <div className="flex items-center gap-1.5 text-[12px] text-emerald-400 font-medium">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           <span>ADS-B Live Feed</span>
         </div>
@@ -72,7 +72,7 @@ export default function LiveFlightSharedPage() {
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-4">
             <div>
-              <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+              <div className="text-[12px] font-bold text-gray-400 uppercase tracking-wider">
                 FLIGHT {data.tripNumber}
               </div>
               <h1 className="text-xl font-bold text-gray-900 mt-0.5">{data.aircraft}</h1>
@@ -104,11 +104,11 @@ export default function LiveFlightSharedPage() {
           {/* Telemetry Metrics */}
           <div className="grid grid-cols-2 gap-3 pt-2">
             <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-              <div className="text-[10px] font-bold text-gray-400 uppercase">CURRENT ALTITUDE</div>
+              <div className="text-[12px] font-bold text-gray-400 uppercase">CURRENT ALTITUDE</div>
               <div className="text-base font-bold text-gray-900 font-mono mt-0.5">{data.altitude}</div>
             </div>
             <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-              <div className="text-[10px] font-bold text-gray-400 uppercase">DISTANCE REMAINING</div>
+              <div className="text-[12px] font-bold text-gray-400 uppercase">DISTANCE REMAINING</div>
               <div className="text-base font-bold text-gray-900 font-mono mt-0.5">{data.distanceRemainingKm} km</div>
             </div>
           </div>

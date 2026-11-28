@@ -22,7 +22,7 @@ export default function KPIRibbon() {
       {/* Metric 1: Booked Revenue */}
       <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-gold/40 transition-all">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
             {role === "admin" ? "CONFIRMED BOOKINGS REVENUE" : "ESTIMATED COMMISSION (8%)"}
           </span>
           <div className="p-2 rounded-xl bg-gold/10 text-gold border border-gold/20">
@@ -34,7 +34,7 @@ export default function KPIRibbon() {
             {role === "admin" ? formatCurrency(totalBookedRevenue, "EUR") : formatCurrency(agentCommission, "EUR")}
           </span>
         </div>
-        <p className="text-[11px] text-emerald-400 mt-2 flex items-center gap-1 font-medium">
+        <p className="text-[12px] text-emerald-400 mt-2 flex items-center gap-1 font-medium">
           <TrendingUp className="w-3.5 h-3.5" />
           <span>{bookedFlights.length} flights successfully locked</span>
         </p>
@@ -43,7 +43,7 @@ export default function KPIRibbon() {
       {/* Metric 2: Booked Flights Count */}
       <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-gold/40 transition-all">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
             SUCCESSFULLY BOOKED
           </span>
           <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -54,7 +54,7 @@ export default function KPIRibbon() {
           <span className="text-2xl font-extrabold text-white font-mono">{bookedFlights.length}</span>
           <span className="text-xs text-gray-400">active charters</span>
         </div>
-        <p className="text-[11px] text-gray-400 mt-2">
+        <p className="text-[12px] text-gray-400 mt-2">
           Quotes, Invoices & Briefs ready for download
         </p>
       </div>
@@ -62,7 +62,7 @@ export default function KPIRibbon() {
       {/* Metric 3: In-Progress Quotes */}
       <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-gold/40 transition-all">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
             IN-PROGRESS QUOTES
           </span>
           <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
@@ -73,7 +73,7 @@ export default function KPIRibbon() {
           <span className="text-2xl font-extrabold text-white font-mono">{inProgressQuotes.length}</span>
           <span className="text-xs text-gray-400 font-mono">({formatCurrency(totalPipelineRevenue, "EUR")})</span>
         </div>
-        <p className="text-[11px] text-amber-400 mt-2">
+        <p className="text-[12px] text-amber-400 mt-2">
           Pending client signature / review
         </p>
       </div>
@@ -81,7 +81,7 @@ export default function KPIRibbon() {
       {/* Metric 4: Operations & Dispatch Status */}
       <div className="bg-[#0F1420] border border-gray-800 rounded-2xl p-5 shadow-lg relative overflow-hidden group hover:border-gold/40 transition-all">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
+          <span className="text-[12px] font-mono uppercase tracking-wider text-gray-400 font-semibold">
             DISPATCH READINESS
           </span>
           <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
@@ -92,7 +92,7 @@ export default function KPIRibbon() {
           <span className="text-2xl font-extrabold text-emerald-400 font-mono">92%</span>
           <span className="text-xs text-gray-400">checklists cleared</span>
         </div>
-        <p className="text-[11px] text-gray-400 mt-2">
+        <p className="text-[12px] text-gray-400 mt-2">
           Crew FTL & FBO slots confirmed
         </p>
       </div>

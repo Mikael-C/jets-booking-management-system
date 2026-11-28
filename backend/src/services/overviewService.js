@@ -168,11 +168,11 @@ function actionsForTrip(b, stage, ctx) {
   const token = tripToken(b);
   const ver = pad3(b.quoteVersion);
   const isQuote = stage === 'quoted' || stage === 'sourcing';
-  const code = isQuote ? `QUO - ${token}-${ver}` : `TRI - ${token}`;
+  const code = isQuote ? `QUO-${token}-${ver}` : `TRI-${token}`;
   const dep = firstDeparture(b);
   const isMine = Boolean(userEmail && (b.createdByEmail === userEmail || b.assignedToEmail === userEmail));
   const curator = b.agentName ? shortName(b.agentName) : 'Desk';
-  const base = { code, isMine, curator, tripToken: token };
+  const base = { code, isMine, curator, tripToken: token, agentEmail: String(b.agentEmail || '').toLowerCase() };
   const upcoming = dep && dep.getTime() > now.getTime() - 6 * HOUR;
   const push = (key, due, title, linkText, tab, category, shortBadge) => {
     const u = urgencyFor(due, now);
@@ -198,7 +198,41 @@ function actionsForTrip(b, stage, ctx) {
       push(`task-${t.key}`, isNaN(due.getTime()) ? now : due, `${t.title} · ${code}`, t.linkText || 'Open →', t.tab || 'overview', t.category || 'booking', t.shortBadge || t.title.toLowerCase());
     });
 
+  // Tasks that link to a page other than a trip tab (build pack §10)
+  const pushTo = (key, due, title, linkText, linkUrl, category, shortBadge) => {
+    const u = urgencyFor(due, now);
+    items.push({ ...base, id: `na-${token}-${key}`, urgency: u.text, badgeVariant: u.variant, title, linkText, linkUrl, category, dueAt: due.toISOString(), shortBadge });
+  };
+
+  // A change the Curator asked for that no later version has answered yet (build pack §15 #21)
+  const latestAt = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+  const changes = [
+    ...((ctx.changesByRequest && ctx.changesByRequest.get(String(b.sourceAgentRequestId))) || []),
+    ...(Array.isArray(b.changeRequests) ? b.changeRequests : [])
+  ].filter((c) => c && c.text && c.at && new Date(c.at).getTime() > latestAt && !c.resolvedAt);
+  if (changes.length) {
+    const last = changes[changes.length - 1];
+    const text = String(last.text).slice(0, 80);
+    pushTo(
+      `change-${new Date(last.at).getTime()}`,
+      new Date(last.at),
+      `Change requested · ${code} · “${text}${String(last.text).length > 80 ? '…' : ''}”`,
+      isQuote ? 'Revise →' : 'Revise booking →',
+      isQuote ? `/quotes/${encodeURIComponent(b.id || b._id)}` : `/trips/${token}/revisions`,
+      isQuote ? 'quote' : 'booking',
+      'change requested'
+    );
+  }
+
   if (isQuote) {
+    // The Curator confirmed the quote: the desk sends the charter agreement (after rechecking availability)
+    const recheckFailed = Boolean(b.recheck && b.recheck.status === 'not_available');
+    if (recheckFailed && !b.isBooked) {
+      pushTo('replace', new Date(b.recheck.at || b.clientConfirmedAt || now), `Not available · send a replacement version · ${code}`, 'Revise →', `/quotes/${encodeURIComponent(b.id || b._id)}`, 'quote', 'replacement needed');
+    }
+    if (b.clientConfirmedAt && !b.agreementSentAt && !b.isBooked && !recheckFailed) {
+      pushTo('confirmed', new Date(b.clientConfirmedAt), `${b.chosenOption ? `Option ${b.chosenOption} chosen` : 'Curator confirmed'} · recheck availability and send the agreement · ${code}`, 'Quote →', `/quotes/${encodeURIComponent(b.id || b._id)}`, 'quote', 'confirmed · send agreement');
+    }
     // A wet-signed agreement waits for the MD to confirm it
     const wet = b.wetSignature || {};
     if (wet.uploadedAt && !wet.confirmedAt) {
@@ -265,7 +299,7 @@ function actionsForTrip(b, stage, ctx) {
 function actionsForRequest(r, ctx) {
   const { now, userEmail } = ctx;
   const num = String(r.requestNumber || r.id || r._id).replace(/^REQ-?/i, '');
-  const code = `REQ - ${num}`;
+  const code = `REQ-${num}`;
   const due = new Date(new Date(r.createdAt || now).getTime() + 30 * MIN); // 30 min to start sourcing
   const u = urgencyFor(due, now);
   const waiting = Math.max(0, Math.round((now.getTime() - new Date(r.createdAt || now).getTime()) / MIN));
@@ -281,6 +315,8 @@ function actionsForRequest(r, ctx) {
       isMine: Boolean(userEmail && r.assignedToEmail === userEmail),
       category: 'request',
       curator: shortName(r.agentName) || 'Curator',
+      agentEmail: String(r.agentEmail || '').toLowerCase(),
+      requestCreatedAt: r.createdAt,
       dueAt: due.toISOString(),
       shortBadge: waiting >= 60 ? `waiting ${Math.round(waiting / 60)} h` : `waiting ${waiting} m`
     }
@@ -289,11 +325,13 @@ function actionsForRequest(r, ctx) {
 
 // ---------- main ----------
 
-async function buildOverview({ userEmail } = {}) {
+async function buildOverview({ userEmail, scope = null, withAll = false } = {}) {
   const now = new Date();
+  // scope: a Mongo condition from scopeService (null = everything)
+  const scoped = (q) => (scope ? { $and: [q, scope] } : q);
   const [bookings, requests] = await Promise.all([
-    Booking.find({ isDeleted: { $ne: true } }).select('-signedDocuments -signOtp -wetSignature.file -contractSignature.signatureImage').sort({ updatedAt: -1 }).limit(2000).lean(),
-    AgentRequest.find({ isDeleted: { $ne: true }, status: { $in: ['pending', 'in_sourcing', 'processing'] } })
+    Booking.find(scoped({ isDeleted: { $ne: true } })).select('-signedDocuments -signOtp -wetSignature.file -contractSignature.signatureImage').sort({ updatedAt: -1 }).limit(2000).lean(),
+    AgentRequest.find(scoped({ isDeleted: { $ne: true }, status: { $in: ['pending', 'in_sourcing', 'processing'] } }))
       .sort({ createdAt: 1 })
       .limit(500)
       .lean()
@@ -323,7 +361,16 @@ async function buildOverview({ userEmail } = {}) {
   const contactsByName = new Map(
     contacts.map((c) => [String(c.fullName || `${c.firstName || ''} ${c.lastName1 || ''}`).trim().toLowerCase(), c])
   );
-  const ctx = { now, userEmail, contactsById, contactsByName };
+  // Change requests are kept on the Curator's request (or on the quote): read them for the tasks
+  const srcIds = trips.map((b) => b.sourceAgentRequestId).filter((x) => x && /^[a-f0-9]{24}$/i.test(String(x)));
+  const withChanges = srcIds.length
+    ? await AgentRequest.find({ _id: { $in: srcIds }, 'changeRequests.0': { $exists: true } })
+        .select('_id changeRequests')
+        .lean()
+        .catch(() => [])
+    : [];
+  const changesByRequest = new Map(withChanges.map((r) => [String(r._id), r.changeRequests || []]));
+  const ctx = { now, userEmail, contactsById, contactsByName, changesByRequest };
 
   // ----- board cards + needs action -----
   const cards = [];
@@ -340,7 +387,7 @@ async function buildOverview({ userEmail } = {}) {
     const num = String(r.requestNumber || r.id || r._id).replace(/^REQ-?/i, '');
     cards.push({
       id: `req:${r._id}`,
-      code: `REQ - ${num}`,
+      code: `REQ-${num}`,
       route: `${r.originIcao || ''}${r.tripType === 'round_trip' ? ' ⇄ ' : ' → '}${r.destIcao || ''}`,
       details: [validDate ? shortDate(validDate) : r.flightDate, r.aircraftCategory && r.aircraftCategory !== 'any' ? r.aircraftCategory : '', shortName(r.agentName)]
         .filter(Boolean)
@@ -382,7 +429,7 @@ async function buildOverview({ userEmail } = {}) {
     const tab = top ? top.linkUrl.split('/').pop() : isQuote ? 'pricing' : 'itinerary';
     cards.push({
       id: `bk:${b._id}`,
-      code: isQuote ? `QUO - ${token}-${pad3(b.quoteVersion)}` : `TRI - ${token}-${pad3(b.quoteVersion)}`,
+      code: isQuote ? `QUO-${token}-${pad3(b.quoteVersion)}` : `TRI-${token}-${pad3(b.quoteVersion)}`,
       route: routeLabel(b),
       details,
       badge: top ? top.shortBadge : null,
@@ -458,7 +505,7 @@ async function buildOverview({ userEmail } = {}) {
       flights.push({
         id: `fl-${b._id}-${idx}`,
         time: String(leg.departureTimeLocal || '').slice(0, 5),
-        code: `TRI - ${token}`,
+        code: `TRI-${token}`,
         route: `${code(leg.origin)} → ${code(leg.destination)}`,
         leg: legs.length > 1 ? `leg ${idx + 1}` : '',
         aircraft: leg.aircraftType || b.aircraft?.name || '',
@@ -561,7 +608,10 @@ async function buildOverview({ userEmail } = {}) {
     flownClose: cards.filter((c) => c.stage === 'flown_close').length
   };
 
-  return { financialHealth, flights, needsAction: needsAction.slice(0, 50), cards, tripsByStage, generatedAt: now.toISOString() };
+  const out = { financialHealth, flights, needsAction: needsAction.slice(0, 50), cards, tripsByStage, generatedAt: now.toISOString() };
+  // Badges and bell (build pack §10) need every task and the overdue trips, not the first 50
+  if (withAll) Object.defineProperty(out, 'all', { value: { needsAction, overdueTrips }, enumerable: false });
+  return out;
 }
 
 function boardColumns(cards) {

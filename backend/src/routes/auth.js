@@ -140,13 +140,18 @@ router.put('/change-password', authenticate, async (req, res) => {
     return res.status(401).json({ success: false, message: 'Current password is incorrect' });
   }
 
+  // Other sessions end; this one continues with fresh tokens
+  const payload = { id: user._id, email: user.email, role: user.role };
+  const accessToken = jwtConfig.signAccessToken(payload);
+  const refreshToken = jwtConfig.signRefreshToken(payload);
   user.passwordHash = await User.hashPassword(newPassword);
-  user.refreshTokens = []; // Invalidate all sessions
+  user.mustChangePassword = false;
+  user.refreshTokens = [refreshToken];
   await user.save();
 
   await logAuthEvent(user, 'password_changed', req);
 
-  res.json({ success: true, message: 'Password changed successfully. Please log in again.' });
+  res.json({ success: true, message: 'Password changed successfully.', data: { accessToken, refreshToken } });
 });
 
 // GET /api/auth/users (admin only)

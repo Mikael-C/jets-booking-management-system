@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { scopeFilter } = require('../services/scopeService');
 const Booking = require('../models/Booking');
 const AgentRequest = require('../models/AgentRequest');
 const Client = require('../models/Client');
@@ -161,7 +162,9 @@ async function overviewFor(req) {
   const key = userEmailOf(req) || 'anon';
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 15000) return hit.data;
-  const data = await buildOverview({ userEmail: userEmailOf(req) });
+  // Account managers see only their own Curators' trips, requests and tasks (build pack §2)
+  const scope = await scopeFilter(req.user);
+  const data = await buildOverview({ userEmail: userEmailOf(req), scope });
   cache.set(key, { at: Date.now(), data });
   return data;
 }

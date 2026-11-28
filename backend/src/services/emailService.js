@@ -84,7 +84,8 @@ const sendEmail = async ({ to, subject, html, text, attachments = [] }) => {
 };
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const money = (n, cur = 'EUR') => `${cur} ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// One number format everywhere: € 14,487.73 (build pack §11)
+const money = (n, cur = 'EUR') => `${{ EUR: '€', USD: '$', GBP: '£' }[cur] || cur} ${(Number(n) || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const legCode = (a) => (a && (a.icao || a.code)) || '';
 const routeOf = (legs = []) => {
   const live = legs.filter((l) => !l.isCancelled);
@@ -184,7 +185,7 @@ const sendInvoiceEmail = async (to, bookingData, pdfBuffer = null) => {
     <p>Please find attached your invoice for charter services.</p>
     <div class="detail-row"><span class="detail-label">Invoice Number</span><span class="detail-value">${invoiceNumber || tripNumber}</span></div>
     <div class="detail-row"><span class="detail-label">Trip Reference</span><span class="detail-value">${tripNumber}</span></div>
-    <div class="detail-row"><span class="detail-label">Amount Due</span><span class="detail-value amount">${pricing?.currency || 'USD'} ${(pricing?.grandTotal || 0).toLocaleString()}</span></div>
+    <div class="detail-row"><span class="detail-label">Amount Due</span><span class="detail-value amount">${money(pricing?.grandTotal || 0, pricing?.currency || 'EUR')}</span></div>
     <p>Please arrange payment as per the agreed terms. For payment details, refer to the attached invoice.</p>
     <p>Best regards,<br>The Orbelo Finance Team</p>
   `);
@@ -202,7 +203,7 @@ const sendPaymentReceivedEmail = async (to, paymentData) => {
     <h2>✅ Payment Received</h2>
     <p>Thank you! We have successfully received your payment.</p>
     <div class="detail-row"><span class="detail-label">Trip Reference</span><span class="detail-value">${tripNumber}</span></div>
-    <div class="detail-row"><span class="detail-label">Amount Received</span><span class="detail-value amount">${currency || 'USD'} ${(amount || 0).toLocaleString()}</span></div>
+    <div class="detail-row"><span class="detail-label">Amount Received</span><span class="detail-value amount">${money(amount || 0, currency || 'EUR')}</span></div>
     <div class="detail-row"><span class="detail-label">Payment Date</span><span class="detail-value">${paymentDate || new Date().toDateString()}</span></div>
     <div class="detail-row"><span class="detail-label">Payment Method</span><span class="detail-value">${method || 'Bank Transfer'}</span></div>
     <p>Your booking is now confirmed. We look forward to serving you.</p>

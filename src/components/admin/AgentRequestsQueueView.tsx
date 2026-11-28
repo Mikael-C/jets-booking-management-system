@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import Oid from "@/components/ui/Oid";
 import TablePager, { usePagedRows } from "@/components/ui/TablePager";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
@@ -198,14 +199,14 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     const text = agoText(mins);
     if (isOverdue(req)) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA]">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA]">
           {text} · overdue
         </span>
       );
     }
     if (req.status === "pending" && mins < 60) {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
           {text}
         </span>
       );
@@ -222,34 +223,34 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
   const getStatusBadge = (req: AgentRequest) => {
     if (req.status === "pending") {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-800">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-800">
           New
         </span>
       );
     }
     if (req.status === "in_sourcing") {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-800">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-800">
           Sourcing{offersCount(req) ? ` · ${offersCount(req)} offer${offersCount(req) === 1 ? "" : "s"}` : ""}
         </span>
       );
     }
     if (req.status === "completed") {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
           Quoted{quotedRef(req) ? ` → ${quotedRef(req)}` : ""}
         </span>
       );
     }
     if (req.status === "declined") {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]">
           Declined
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-700">
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-700">
         {req.status}
       </span>
     );
@@ -358,7 +359,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
               · {activeRequest.route}
             </h1>
             <p className="text-xs text-gray-500 mt-1">
-              From agent {activeRequest.agentName}
+              From Curator {activeRequest.agentName}
               {activeRequest.agentCompany ? ` (${activeRequest.agentCompany})` : ""} · received {receivedAt(activeRequest) || "—"} ·{" "}
               {activeRequest.tokensUsed ?? 1} token{(activeRequest.tokensUsed ?? 1) === 1 ? "" : "s"} used
             </p>
@@ -372,7 +373,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
               }}
               className="bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 text-xs font-medium px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
             >
-              Message agent
+              Message Curator
             </button>
             <button
               onClick={handleDecline}
@@ -400,7 +401,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-xs">
                 {/* Row 1 */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     CLIENT
                   </div>
                   <div className="font-medium text-gray-900">
@@ -425,7 +426,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     TRIP TYPE
                   </div>
                   <div className="font-medium text-gray-900">
@@ -435,7 +436,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
                 {/* Row 2: Leg 1 and Leg 2 */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     LEG 1
                   </div>
                   <div className="font-medium text-gray-900">{leg1Str}</div>
@@ -444,7 +445,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 {laterLegs.length > 0 ? (
                   laterLegs.map((t, i) => (
                     <div key={`leg-${i + 2}`}>
-                      <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                      <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                         {isRoundTrip ? "RETURN · LEG 2" : `LEG ${i + 2}`}
                       </div>
                       <div className="font-medium text-gray-900">{t}</div>
@@ -452,7 +453,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                   ))
                 ) : (
                   <div>
-                    <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       RETURN
                     </div>
                     <div className="font-medium text-gray-900">{isRoundTrip ? "Return date to be confirmed" : "None (one way)"}</div>
@@ -461,7 +462,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
                 {/* Row 3 */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     CATEGORY
                   </div>
                   <div className="font-medium text-gray-900">
@@ -470,7 +471,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     LAVATORY
                   </div>
                   <div className="font-medium text-gray-900">
@@ -480,7 +481,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
                 {/* Row 4 */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     LUGGAGE
                   </div>
                   <div className="font-medium text-gray-900">
@@ -489,7 +490,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     PETS
                   </div>
                   <div className="font-medium text-gray-900">
@@ -499,7 +500,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
                 {/* Row 5 */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     SERVICES
                   </div>
                   <div className="font-medium text-gray-900 space-y-1">
@@ -526,7 +527,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     ASK OPERATOR
                   </div>
                   <div className="font-medium text-gray-900">
@@ -536,8 +537,8 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
                 {/* Row 6 */}
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    AGENT MARGIN
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                    CURATOR MARK-UP
                   </div>
                   <div className="font-medium text-gray-900">
                     {activeRequest.agentMarginPct != null ? `${activeRequest.agentMarginPct} %` : "—"}
@@ -545,7 +546,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                     PAYMENT
                   </div>
                   <div className="font-medium text-gray-900">
@@ -565,7 +566,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 ) : (
                   activeRequest.messages.map((msg) => (
                     <div key={msg.id}>
-                      <div className="text-[11px] text-gray-500 font-medium mb-1">
+                      <div className="text-[12px] text-gray-500 font-medium mb-1">
                         {msg.senderName} · {msg.timestamp}
                       </div>
                       <div
@@ -589,7 +590,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                   rows={2}
                   value={chatMessage}
                   onChange={(e) => setChatMessage(e.target.value)}
-                  placeholder="Write to the agent..."
+                  placeholder="Write to the Curator..."
                   className="w-full bg-white border border-gray-200 rounded-lg p-3 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-gray-400 transition-colors"
                 />
                 <div className="flex justify-end">
@@ -609,33 +610,33 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
             <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-5">
               {/* STATUS */}
               <div>
-                <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                   STATUS
                 </div>
                 <div className="text-xs font-semibold text-gray-900">
                   {{ pending: "New", in_sourcing: "Sourcing", processing: "Processing", completed: "Quoted", declined: "Declined" }[activeRequest.status as string] || activeRequest.status}
                 </div>
-                <div className="text-[11px] text-gray-500 mt-0.5">
+                <div className="text-[12px] text-gray-500 mt-0.5">
                   {offers ? `${offers} operator offer${offers === 1 ? "" : "s"} logged` : "No operator offers logged yet"}
                 </div>
               </div>
 
               {/* AGENT */}
               <div>
-                <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                  AGENT
+                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                  CURATOR
                 </div>
                 <div className="text-xs font-semibold text-gray-900">
                   {activeRequest.agentName}
                 </div>
-                <div className="text-[11px] text-gray-500 mt-0.5">
+                <div className="text-[12px] text-gray-500 mt-0.5">
                   Conversion {agentConversion} % · {agentReqs.length} request{agentReqs.length === 1 ? "" : "s"}
                 </div>
               </div>
 
               {/* ACCOUNT */}
               <div>
-                <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
+                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                   ACCOUNT
                 </div>
                 <div className="text-xs font-semibold text-gray-900">
@@ -652,14 +653,14 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                     {activeRequest.companyName || (linkedAccount ? linkedAccount.name : activeRequest.clientName || "—")}
                   </button>
                 </div>
-                <div className="text-[11px] text-gray-500 mt-0.5">
+                <div className="text-[12px] text-gray-500 mt-0.5">
                   {linkedAccount?.accountNumber || "No account linked"} · {activeRequest.accountEarlierTrips ?? linkedAccount?.totalBookings ?? 0} earlier trips
                 </div>
               </div>
             </div>
 
-            <p className="text-[11px] text-gray-400 px-1 leading-relaxed">
-              &ldquo;Create quote&rdquo; opens the New quote builder pre-filled with everything above and creates trip {activeRequest.tripId || activeRequest.createdTripId || (activeRequest.requestNumber || "").replace(/^REQ-/, "TRI-")}.
+            <p className="text-[12px] text-gray-400 px-1 leading-relaxed">
+              &ldquo;Create quote&rdquo; opens the New quote builder pre-filled with everything above and creates trip <Oid id={activeRequest.tripId || activeRequest.createdTripId || (activeRequest.requestNumber || "").replace(/^REQ-/, "TRI-")} />.
             </p>
           </div>
         </div>
@@ -752,7 +753,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
             onChange={(e) => setAgentFilter(e.target.value)}
             className="bg-white border border-gray-200 text-gray-700 rounded-full px-3 py-1 text-xs font-medium focus:outline-none focus:border-gray-400 shadow-sm cursor-pointer"
           >
-            <option value="all">Agent: all</option>
+            <option value="all">Curator: all</option>
             {uniqueAgents.map((agent) => (
               <option key={agent} value={agent}>
                 {agent}
@@ -768,31 +769,31 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
           <table id="requests-table" className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-gray-100 bg-white">
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   REQUEST
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   RECEIVED
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
-                  AGENT
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
+                  CURATOR
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   ROUTE
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   FLIGHT
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   PAX
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   CATEGORY
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   TOKENS
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
                   STATUS
                 </th>
                 <th className="py-3.5 px-4 text-right"></th>
@@ -806,7 +807,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                   className="hover:bg-gray-50/70 transition-colors cursor-pointer group"
                 >
                   <td className="py-3.5 px-4 font-mono font-medium text-gray-900">
-                    {req.requestNumber || req.id}
+                    <Oid id={req.requestNumber || req.id} />
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     {getReceivedBadge(req)}
@@ -863,7 +864,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
         <TablePager {...paged} label="requests" scrollToId="requests-table" />
 
         {/* Footer Note */}
-        <div className="py-3.5 px-4 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed bg-white">
+        <div className="py-3.5 px-4 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed bg-white">
           Newest request first. A request becomes overdue after {overdueMinutes} minutes without action (set in Settings). Opening it shows the request page, and &ldquo;Create quote&rdquo; turns it into a trip.
         </div>
       </div>

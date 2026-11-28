@@ -53,34 +53,34 @@ export default function AuditLogView() {
     const act = String(action || "ACTIVITY").toUpperCase();
     if (act.includes("PAYMENT")) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+        <span className="px-2 py-0.5 rounded-md text-[12px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
           {action || "PAYMENT"}
         </span>
       );
     }
     if (act.includes("OVERRIDE") || act.includes("DISCOUNT") || act.includes("WARNING")) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300">
+        <span className="px-2 py-0.5 rounded-md text-[12px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300">
           {action || "WARNING"}
         </span>
       );
     }
     if (act.includes("DELETE") || act.includes("REJECT") || act.includes("SUSPEND")) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-red-100 text-red-800 border border-red-300">
+        <span className="px-2 py-0.5 rounded-md text-[12px] font-mono font-bold bg-red-100 text-red-800 border border-red-300">
           {action || "DELETE"}
         </span>
       );
     }
     if (act.includes("LOGIN") || act.includes("AUTH") || act.includes("SECURITY") || act.includes("USER_")) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-purple-100 text-purple-800 border border-purple-300">
+        <span className="px-2 py-0.5 rounded-md text-[12px] font-mono font-bold bg-purple-100 text-purple-800 border border-purple-300">
           {action || "SECURITY"}
         </span>
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-300">
+      <span className="px-2 py-0.5 rounded-md text-[12px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-300">
         {action || "ACTIVITY"}
       </span>
     );
@@ -124,11 +124,10 @@ export default function AuditLogView() {
       <div className="bg-white border border-[#E0DAD0] rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
               LIVE APPLICATION ACTIVITY FEED
             </span>
-            <span className="text-xs text-[#0F1420]/60">ISO 27001 & Aviation Compliance</span>
           </div>
           <h2 className="text-xl font-black text-[#0F1420] tracking-tight">
             Application Activities & Audit Trail
@@ -163,11 +162,11 @@ export default function AuditLogView() {
       <div className="p-3.5 bg-slate-900 text-white rounded-xl flex items-center justify-between gap-3 text-xs shadow-md border border-slate-800">
         <div className="flex items-center gap-2.5">
           <Lock className="w-4 h-4 text-[#C9A052] flex-shrink-0" />
-          <span className="font-mono text-[11px] text-gray-300">
-            <strong className="text-white">Tamper-Evident Security Log:</strong> Every event is recorded with caller identity, IP address, and timestamp. Records are immutable and synchronized with the backend database.
+          <span className="font-mono text-[12px] text-gray-300">
+            <strong className="text-white">Activity log:</strong> Every change is recorded with who made it, their role and the time.
           </span>
         </div>
-        <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-950/60 border border-emerald-800/80 px-2 py-0.5 rounded flex items-center gap-1">
+        <span className="text-[12px] font-mono text-emerald-400 font-bold bg-emerald-950/60 border border-emerald-800/80 px-2 py-0.5 rounded flex items-center gap-1">
           <Activity className="w-3 h-3" />
           LIVE SYNCHRONIZED
         </span>
@@ -217,7 +216,7 @@ export default function AuditLogView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="bg-[#F5F2EC] border-b border-[#E0DAD0] text-[#0F1420]/80 font-mono text-[10px] uppercase tracking-wider">
+              <tr className="bg-[#F5F2EC] border-b border-[#E0DAD0] text-[#0F1420]/80 font-mono text-[12px] uppercase tracking-wider">
                 <th className="py-3 px-4">Timestamp (UTC)</th>
                 <th className="py-3 px-4">User / Actor</th>
                 <th className="py-3 px-4">Action</th>
@@ -240,14 +239,14 @@ export default function AuditLogView() {
                   return (
                     <tr key={entryKey} className="hover:bg-[#FDFCFA] transition-colors">
                       {/* Timestamp */}
-                      <td className="py-3.5 px-4 font-mono text-gray-600 whitespace-nowrap text-[11px]">
+                      <td className="py-3.5 px-4 font-mono text-gray-600 whitespace-nowrap text-[12px]">
                         {String(entry?.timestamp || "")}
                       </td>
 
                       {/* User */}
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-[#0F1420]">{entry?.userName || "System"}</div>
-                        <p className="text-[10px] font-mono text-gray-500">{entry?.userEmail || "system@orbelo.com"}</p>
+                        <p className="text-[12px] font-mono text-gray-500">{entry?.userEmail || "system@orbelo.com"}</p>
                       </td>
 
                       {/* Action */}
@@ -257,13 +256,13 @@ export default function AuditLogView() {
 
                       {/* Entity Type */}
                       <td className="py-3.5 px-4">
-                        <span className="font-mono text-[11px] text-[#0F1420] font-semibold bg-[#F5F2EC] px-2 py-0.5 rounded border border-[#E0DAD0]">
+                        <span className="font-mono text-[12px] text-[#0F1420] font-semibold bg-[#F5F2EC] px-2 py-0.5 rounded border border-[#E0DAD0]">
                           {entry?.entityType || "General"}
                         </span>
                       </td>
 
                       {/* Entity ID */}
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#9A7A35] text-[11px]">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#9A7A35] text-[12px]">
                         {entry?.entityId || "—"}
                       </td>
 

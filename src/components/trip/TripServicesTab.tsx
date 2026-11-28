@@ -14,11 +14,11 @@ interface TripServicesTabProps {
   userName: string;
 }
 
-const labelCls = "block text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-1";
+const labelCls = "block text-[12px] font-bold uppercase text-slate-400 tracking-wider mb-1";
 const inputCls =
   "w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 disabled:bg-slate-50 disabled:text-slate-500";
 const pillCls = (on: boolean) =>
-  `px-2.5 py-1 rounded-full border text-[11px] font-medium transition-all ${
+  `px-2.5 py-1 rounded-full border text-[12px] font-medium transition-all ${
     on ? "bg-[#0B1320] text-white border-[#0B1320]" : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
   }`;
 
@@ -350,12 +350,12 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
             <h3 className="text-sm font-bold text-slate-900 m-0">{titleFor(s)}</h3>
           )}
           {isCancelled ? (
-            <span className={`border text-[11px] font-medium px-2.5 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>
+            <span className={`border text-[12px] font-medium px-2.5 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>
           ) : (
             <select
               value={s.status}
               onChange={(e) => commit(s.id, { status: e.target.value as TripServiceItem["status"] })}
-              className={`border text-[11px] font-medium px-2.5 py-1 rounded-full cursor-pointer focus:outline-none ${st.cls}`}
+              className={`border text-[12px] font-medium px-2.5 py-1 rounded-full cursor-pointer focus:outline-none ${st.cls}`}
             >
               <option value="requested">Requested</option>
               <option value="requested_operator">Requested from operator</option>
@@ -495,7 +495,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
                 priceInput(s, "client", priceLocked)
               )}
               {!priceLocked && (
-                <label className="flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-600 cursor-pointer">
+                <label className="flex items-center gap-1.5 mt-1.5 text-[12px] text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={Boolean(s.included)}
@@ -531,7 +531,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="text-[11px] text-slate-400">{footerFor(s)}</div>
+          <div className="text-[12px] text-slate-400">{footerFor(s)}</div>
           {!isCancelled && (
             <div className="flex items-center gap-2">
               {s.billing === "not_billed" && (
@@ -544,12 +544,12 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
                   {working === s.id ? "Creating…" : "Bill the client (invoice)"}
                 </button>
               )}
-              {s.billing === "invoiced" && <span className="text-[11px] font-medium text-emerald-700">✓ Billed on {s.invoiceNumber}</span>}
+              {s.billing === "invoiced" && <span className="text-[12px] font-medium text-emerald-700">✓ Billed on {s.invoiceNumber}</span>}
               {s.billing === "credit_note" && (
-                <span className="text-[11px] font-medium text-emerald-700">✓ Billed on credit note {s.creditNoteNumber}</span>
+                <span className="text-[12px] font-medium text-emerald-700">✓ Billed on credit note {s.creditNoteNumber}</span>
               )}
               {confirmCancel === s.id ? (
-                <span className="flex items-center gap-1.5 text-[11px]">
+                <span className="flex items-center gap-1.5 text-[12px]">
                   <span className="text-slate-600">
                     {s.billing === "not_billed"
                       ? "Remove this service?"
@@ -621,7 +621,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
 
       {cancelled.length > 0 && (
         <div className="space-y-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cancelled</div>
+          <div className="text-[12px] font-semibold uppercase tracking-wider text-slate-400">Cancelled</div>
           {cancelled.map(renderCard)}
         </div>
       )}

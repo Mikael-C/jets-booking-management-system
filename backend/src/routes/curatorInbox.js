@@ -9,10 +9,15 @@
  *
  * A thread key is a request number (REQ-…) or, for a trip made without a request, its trip
  * number (TRI-…); those conversations are kept on the trip (curatorMessages).
+ * "GEN:<curator email>" is the Curator's General conversation (build pack §12), kept in ThreadMessage.
+ * The desk shows all of a Curator's conversations as one thread, each message tagged with its record.
  */
 const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
+const { scopeFilter, curatorEmailsFor, canSee } = require('../services/scopeService');
+const ThreadMessage = require('../models/ThreadMessage');
+const { notify, curatorUser } = require('../services/notificationService');
 const AgentRequest = require('../models/AgentRequest');
 const Booking = require('../models/Booking');
 const User = require('../models/User');
@@ -42,6 +47,12 @@ async function findTrip(id) {
 
 /** The request or trip and its message list. */
 async function findThread(id) {
+  const gen = String(id || '').match(/^GEN:(.+)$/i);
+  if (gen) {
+    const email = gen[1].trim().toLowerCase();
+    const docs = await ThreadMessage.find({ threadKey: email }).sort({ timestamp: 1 });
+    return { general: true, email, doc: { agentEmail: email }, list: docs, save: () => Promise.all(docs.filter((d) => d.isModified()).map((d) => d.save())) };
+  }
   const r = await findRequest(id);
   if (r) return { doc: r, list: r.messages, save: () => r.save() };
   const b = await findTrip(id);
@@ -92,14 +103,22 @@ const toThread = ({ key, curator, curatorEmail, client, route, flightDate, statu
 };
 
 router.get('/', async (req, res) => {
+  // Account managers see only their own Curators' conversations (build pack §2)
+  const scope = await scopeFilter(req.user);
+  const scoped = (q) => (scope ? { $and: [q, scope] } : q);
+  const scopeEmails = await curatorEmailsFor(req.user);
   const [requests, trips] = await Promise.all([
-    AgentRequest.find({ isDeleted: { $ne: true }, 'messages.0': { $exists: true } })
+    AgentRequest.find(scoped({ isDeleted: { $ne: true }, 'messages.0': { $exists: true } }))
       .select('id requestNumber agentName agentEmail clientName companyName route flightDate status messages updatedAt')
       .lean(),
-    Booking.find({ isDeleted: { $ne: true }, 'curatorMessages.0': { $exists: true } })
+    Booking.find(scoped({ isDeleted: { $ne: true }, 'curatorMessages.0': { $exists: true } }))
       .select('tripId agentName agentEmail client legs status curatorMessages')
       .lean()
   ]);
+  const general = await ThreadMessage.find(scopeEmails ? { threadKey: { $in: scopeEmails } } : {})
+    .sort({ timestamp: 1 })
+    .lean()
+    .catch(() => []);
   // A request may have become a quote or a booked trip: name that in notices
   const pad3 = (n) => String(Number(n) || 1).padStart(3, '0');
   const tokenOf = (b) => String(b.tripId || '').replace(/^TRI-/i, '');
@@ -156,20 +175,39 @@ router.get('/', async (req, res) => {
         raw: b.curatorMessages
       });
     })
-  ]
-    .filter(Boolean)
-    .sort((a, b) => new Date(b.lastAt || 0) - new Date(a.lastAt || 0));
+  ];
   // Every Curator account, so the desk sees Curators even before they write
-  const curators = await User.find({ role: 'agent', isDeleted: { $ne: true } })
+  const curators = await User.find({ role: 'agent', isDeleted: { $ne: true }, ...(scopeEmails ? { email: { $in: scopeEmails } } : {}) })
     .select('name email isActive')
     .sort({ name: 1 })
     .lean()
     .catch(() => []);
+  // General conversations: one per Curator
+  const nameByEmail = new Map(curators.map((u) => [String(u.email || '').toLowerCase(), u.name || u.email]));
+  const byCurator = new Map();
+  general.forEach((m) => {
+    if (!byCurator.has(m.threadKey)) byCurator.set(m.threadKey, []);
+    byCurator.get(m.threadKey).push(m);
+  });
+  byCurator.forEach((list, email) =>
+    threads.push(
+      toThread({
+        key: `GEN:${email}`,
+        kind: 'general',
+        curator: nameByEmail.get(email) || email,
+        curatorEmail: email,
+        status: '',
+        raw: list,
+        related: { kind: 'general', ref: 'General' }
+      })
+    )
+  );
+  const list = threads.filter(Boolean).sort((a, b) => new Date(b.lastAt || 0) - new Date(a.lastAt || 0));
   res.json({
     success: true,
     data: {
-      threads,
-      unread: threads.reduce((n, t) => n + t.unread, 0),
+      threads: list,
+      unread: list.reduce((n, t) => n + t.unread, 0),
       curators: curators.map((u) => ({ name: u.name || u.email, email: String(u.email || '').toLowerCase(), active: u.isActive !== false }))
     }
   });
@@ -178,6 +216,7 @@ router.get('/', async (req, res) => {
 router.post('/:requestId/read', async (req, res) => {
   const t = await findThread(req.params.requestId);
   if (!t) return res.status(404).json({ success: false, message: 'Conversation not found' });
+  if (!(await canSee(req.user, t.doc))) return res.status(403).json({ success: false, message: 'This conversation belongs to another account manager.' });
   let changed = false;
   (t.list || []).forEach((m) => {
     if (!DESK.has(m.senderRole) && !m.readByDeskAt) {
@@ -194,18 +233,32 @@ router.post('/:requestId/reply', async (req, res) => {
   if (!text) return res.status(400).json({ success: false, message: 'Write a reply first.' });
   const t = await findThread(req.params.requestId);
   if (!t) return res.status(404).json({ success: false, message: 'Request or trip not found' });
+  if (!(await canSee(req.user, t.doc))) return res.status(403).json({ success: false, message: 'This conversation belongs to another account manager.' });
   (t.list || []).forEach((m) => {
     if (!DESK.has(m.senderRole) && !m.readByDeskAt) m.readByDeskAt = new Date();
   });
-  t.list.push({
+  const entry = {
     id: crypto.randomUUID(),
     sender: (req.user && (req.user.name || req.user.email)) || 'Desk',
     senderRole: DESK.has(req.user && req.user.role) ? req.user.role : 'admin',
     senderEmail: (req.user && req.user.email) || '',
     message: text.slice(0, 4000),
     timestamp: new Date()
-  });
-  await t.save();
+  };
+  if (t.general) {
+    await t.save();
+    await ThreadMessage.create({ ...entry, threadKey: t.email, refTag: 'General' });
+  } else {
+    t.list.push(entry);
+    await t.save();
+  }
+  // The Curator's bell: one line per conversation until they read it
+  const curatorEmail = t.general ? t.email : t.doc.agentEmail;
+  const who = await curatorUser(curatorEmail).catch(() => null);
+  if (who) {
+    const ref = t.general ? 'General' : String(req.params.requestId);
+    notify(who, { event: 'desk_message', ref, title: `New message from the desk · ${ref}`, text: text.slice(0, 200), link: '/agent/messages', dedupe: true }).catch(() => {});
+  }
   res.status(201).json({ success: true });
 });
 

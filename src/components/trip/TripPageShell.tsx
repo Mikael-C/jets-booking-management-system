@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAviation, normalizeBooking } from "@/lib/aviationContext";
 import { Booking, FlightLeg, PricingBreakdown, PassengerManifestItem, SourcingOption } from "@/types/aviation";
-import { formatTripVersion, formatDocumentId, maskPassportNumber, formatTripId, renderFormattedId } from "@/lib/idGenerator";
+import { formatTripVersion, formatDocumentId, maskPassportNumber, formatTripId, renderFormattedId, extractFeToken } from "@/lib/idGenerator";
 import { formatCurrency } from "@/lib/pricingCalculator";
 import { getAirportFbos } from "@/data/airports";
 import StageStepper, { TripStage } from "@/components/ui/StageStepper";
@@ -18,6 +18,7 @@ import TripSourcingTab from "./TripSourcingTab";
 import TripServicesTab from "./TripServicesTab";
 import TripAccountingTab from "./TripAccountingTab";
 import TripRevisionsTab from "./TripRevisionsTab";
+import DeskClientLinkCard from "./DeskClientLinkCard";
 import { HeaderId } from "@/components/ui/DocId";
 import TripInfoRail, { ItineraryNotesRail } from "./TripInfoRail";
 import { countMissingPassports, deriveTripServices, tripRouteLabel } from "./tripTabUtils";
@@ -79,149 +80,11 @@ export interface TripMessageItem {
   content?: string;
 }
 
-const defaultTripMessages: TripMessageItem[] = [
-  {
-    id: "msg-01",
-    status: "sent",
-    when: "Mon 16 Nov 10:12",
-    code: "QUO-01",
-    title: "Quote ready",
-    to: "Curator M. Vance",
-    channel: "WhatsApp",
-    result: "Read"
-  },
-  {
-    id: "msg-02",
-    status: "sent",
-    when: "Mon 16 Nov 14:40",
-    code: "BKG-01",
-    title: "Charter agreement to sign",
-    to: "T. Adeyemi",
-    channel: "Email",
-    result: "Signed 15:05"
-  },
-  {
-    id: "msg-03",
-    status: "sent",
-    when: "Mon 16 Nov 15:06",
-    code: "PAY-01",
-    title: "Invoice issued",
-    to: "Billing · Adeyemi Holdings",
-    channel: "Email",
-    result: "Opened"
-  },
-  {
-    id: "msg-04",
-    status: "sent",
-    when: "Mon 16 Nov 15:07",
-    code: "OPS-01",
-    title: "Passenger details request",
-    to: "T. Adeyemi, assistant K. Ola",
-    channel: "WhatsApp · email",
-    result: "2 of 4 filled"
-  },
-  {
-    id: "msg-05",
-    status: "sent",
-    when: "Tue 17 Nov 09:00",
-    code: "OPS-02",
-    title: "Passenger details reminder",
-    to: "K. Ola",
-    channel: "WhatsApp",
-    result: "Read"
-  },
-  {
-    id: "msg-06",
-    status: "sent",
-    when: "Tue 17 Nov 11:30",
-    code: "PAY-04",
-    title: "Payment received",
-    to: "T. Adeyemi, copy Curator",
-    channel: "WhatsApp",
-    result: "Delivered"
-  },
-  {
-    id: "msg-07",
-    status: "sent",
-    when: "Wed 18 Nov 16:20",
-    code: "OPS-04",
-    title: "Slot confirmed (LEIB)",
-    to: "Curator",
-    channel: "WhatsApp",
-    result: "Read"
-  },
-  {
-    id: "msg-08",
-    status: "due_now",
-    when: "Thu 19 Nov 09:00",
-    code: "OPS-02",
-    title: "Passenger details reminder (24 h)",
-    to: "K. Ola",
-    channel: "WhatsApp",
-    result: "Needs approval: 2 passports still missing"
-  },
-  {
-    id: "msg-09",
-    status: "scheduled",
-    when: "Thu 19 Nov 12:00",
-    code: "OPS-08",
-    title: "Flight brief",
-    to: "T. Adeyemi, 4 pax, Curator",
-    channel: "Email · WhatsApp",
-    result: "Waits for passenger list"
-  },
-  {
-    id: "msg-10",
-    status: "scheduled",
-    when: "Fri 20 Nov 07:30",
-    code: "OPS-10",
-    title: "Driver details",
-    to: "T. Adeyemi",
-    channel: "WhatsApp",
-    result: "—"
-  },
-  {
-    id: "msg-11",
-    status: "scheduled",
-    when: "On take-off",
-    code: "FW-01",
-    title: "Departed",
-    to: "Curator, driver at LSGG",
-    channel: "WhatsApp",
-    result: "—"
-  },
-  {
-    id: "msg-12",
-    status: "scheduled",
-    when: "On landing",
-    code: "FW-03",
-    title: "Landed",
-    to: "Curator, driver",
-    channel: "WhatsApp",
-    result: "—"
-  },
-  {
-    id: "msg-13",
-    status: "scheduled",
-    when: "Fri 20 Nov 21:00",
-    code: "POST-01",
-    title: "Thank you and feedback",
-    to: "T. Adeyemi, copy Curator",
-    channel: "Email · WhatsApp",
-    result: "—"
-  }
-];
 
-const pipelineStages = [
-  { id: "request", label: "Request" },
-  { id: "sourcing", label: "Sourcing" },
-  { id: "quoted", label: "Quoted" },
-  { id: "booked", label: "Booked" },
-  { id: "paid", label: "Paid" },
-  { id: "confirmed", label: "Confirmed" },
-  { id: "flown", label: "Flown" },
-  { id: "closed", label: "Closed" }
-];
+function missingPassportsCountFor(trip: Booking): number {
+  return (trip.legs || []).flatMap((l) => l.passengers || []).filter((p) => !p.passportNumber || p.passportNumber.length < 5).length;
+}
+
 
 interface TripPageShellProps {
   tripId: string;
@@ -235,7 +98,6 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
     role,
     settings,
     openDocument,
-    convertQuoteToBooked,
     issueCreditNote,
     contacts,
     addContact,
@@ -284,7 +146,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   const [creditNoteReason, setCreditNoteReason] = useState<string>("Cancellation");
   const [cancellationFeePercent, setCancellationFeePercent] = useState<string>("50 %");
   const [creditNoteAmount, setCreditNoteAmount] = useState<string>("€ 4,000.00");
-  const [creditNoteInternalNote, setCreditNoteInternalNote] = useState<string>("Client cancelled 16 Nov, 4 days before flight.");
+  const [creditNoteInternalNote, setCreditNoteInternalNote] = useState<string>("");
   const [creditNoteOutput, setCreditNoteOutput] = useState<"Credit note only" | "Invoice for remainder" | "Both">("Both");
 
   // Margin Override State (R-019)
@@ -330,12 +192,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   const [reminderFeedback, setReminderFeedback] = useState<string | null>(null);
 
   // Admin -> Curator Document Flow State (NF-02)
-  const [docFlowState, setDocFlowState] = useState<Record<string, { status: "Draft" | "Sent" | "Viewed" | "Accepted"; sentAt?: string }>>({
-    quotation: { status: "Sent", sentAt: "16 Nov 10:12" },
-    charter_agreement: { status: "Sent", sentAt: "16 Nov 14:40" },
-    invoice: { status: "Sent", sentAt: "16 Nov 15:06" },
-    flight_brief: { status: "Draft" },
-  });
+  // Changes made on this page; the starting state comes from the trip's real records (docFlow below)
+  const [docFlowState, setDocFlowState] = useState<Record<string, { status: "Draft" | "Sent" | "Viewed" | "Accepted"; sentAt?: string }>>({});
   const [docFlowToast, setDocFlowToast] = useState<string | null>(null);
 
   const handleSendDocToCurator = (docType: string, docLabel: string) => {
@@ -492,6 +350,46 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   else if (isContractSent) derivedStage = "booked";
   else if (currentTrip.status === "in_sourcing") derivedStage = "sourcing";
 
+  // Documents: status from the trip's own records only (never sample dates)
+  const fmtSent = (v?: any) => {
+    if (!v) return undefined;
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  };
+  const sentDocs: any[] = Array.isArray((currentTrip as any).sentDocuments) ? (currentTrip as any).sentDocuments : [];
+  const sentOf = (kind: string) => sentDocs.filter((d) => d && (d.document === kind || d.type === kind || d.kind === kind)).slice(-1)[0];
+  const tAny = currentTrip as any;
+  const agreementSigned = Boolean(tAny.contractSignature?.signedAt || tAny.wetSignature?.confirmedAt || (isBooked && currentTrip.isContractSigned));
+  const docFlow: Record<string, { status: "Draft" | "Sent" | "Viewed" | "Accepted"; sentAt?: string }> = {
+    quotation: sentOf("quotation") ? { status: "Sent", sentAt: fmtSent(sentOf("quotation").sentAt) } : { status: "Draft" },
+    charter_agreement: agreementSigned
+      ? { status: "Accepted", sentAt: fmtSent(tAny.contractSignature?.signedAt || tAny.wetSignature?.confirmedAt) || currentTrip.contractSignedDate }
+      : tAny.agreementSentAt
+        ? { status: "Sent", sentAt: fmtSent(tAny.agreementSentAt) }
+        : { status: "Draft" },
+    invoice: isBooked && currentTrip.invoiceNumber ? (sentOf("invoice") ? { status: "Sent", sentAt: fmtSent(sentOf("invoice").sentAt) } : { status: "Draft" }) : { status: "Draft" },
+    flight_brief: sentOf("flight_brief") ? { status: "Sent", sentAt: fmtSent(sentOf("flight_brief").sentAt) } : { status: "Draft" },
+    ...docFlowState
+  };
+
+  // One status pill and a next-step sentence, both from data (build pack §5)
+  const paidAmount = Number((currentTrip as any).paidAmount ?? (currentTrip as any).amountPaid ?? 0);
+  const tripStatus: { label: string; tone: "ok" | "warn" | "bad" | "info" | "grey"; next: string } = isCancelled
+    ? { label: "Cancelled", tone: "grey", next: "Cancellation recorded" }
+    : !isBooked
+      ? isContractSent || tAny.agreementSentAt
+        ? { label: "Agreement sent", tone: "warn", next: "Waiting for the client to sign the charter agreement" }
+        : { label: "Quote", tone: "info", next: "Not booked yet: the trip is created when the client signs the agreement" }
+      : currentTrip.status === "completed" || currentTrip.status === "flown"
+        ? { label: "Flown · to close", tone: "info", next: "Settle the final invoice and handle the Curator payout" }
+        : currentTrip.status === "in_flight"
+          ? { label: "Flying today", tone: "ok", next: "Follow the flight in Flight watch" }
+          : isPaid
+            ? { label: "Paid", tone: "ok", next: missingPassportsCountFor(currentTrip) > 0 ? "Passports missing · complete passengers and send the flight brief" : "Send the flight brief" }
+            : paidAmount > 0
+              ? { label: "Part paid", tone: "warn", next: "Balance open · payment due 14 days after signing" }
+              : { label: "Booked · awaiting payment", tone: "warn", next: "Payment due 14 days after signing · passports 48 h before" };
+
   // Check missing passenger passports (▲ warning)
   const missingPassportsCount = currentTrip.legs.flatMap((l) => l.passengers).filter(
     (p) => !p.passportNumber || p.passportNumber.length < 5
@@ -516,10 +414,9 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   })();
 
   // Active Pipeline Stage
-  const [activePipelineStage, setActivePipelineStage] = useState<string>("paid");
-
+  
   // Messages State
-  const [tripMessages, setTripMessages] = useState<TripMessageItem[]>(defaultTripMessages);
+  const [tripMessages, setTripMessages] = useState<TripMessageItem[]>([]);
   const [messageFilter, setMessageFilter] = useState<"all" | "due_now" | "scheduled" | "sent" | "manual">("all");
   const [composerTo, setComposerTo] = useState("Curator M. Vance");
   const [composerTemplate, setComposerTemplate] = useState("none");
@@ -587,7 +484,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           setTripMessages(res.data);
         }
       } catch (err) {
-        // Fall back to defaultTripMessages
+        // No message plan from the server: nothing is shown rather than sample messages
       }
     };
     fetchTripMessages();
@@ -687,15 +584,15 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
   // Tabs definition matching exact screenshot order: Itinerary, Passengers ▲2, Sourcing (3), Pricing, Services (2), Documents (7), Accounting, Revisions (5), Notes
   const tabs: { key: TripTabKey; label: string; countLabel?: string; count?: number }[] = [
+    // Trip tabs (build pack §8): Itinerary, Passengers, Services, Money, Documents, History.
+    // Pricing shows inside Money (not for Operations), Notes inside History; Sourcing only before booking.
     { key: "itinerary", label: "Itinerary" },
     { key: "passengers", label: "Passengers", countLabel: tripMissingPassports > 0 ? `▲${tripMissingPassports}` : undefined },
-    { key: "sourcing", label: "Sourcing", count: tripSourcingCount > 0 ? tripSourcingCount : undefined },
-    { key: "pricing", label: "Pricing" },
+    ...(!isBooked ? [{ key: "sourcing" as TripTabKey, label: "Sourcing", count: tripSourcingCount > 0 ? tripSourcingCount : undefined }] : []),
     { key: "services", label: "Services", count: tripServicesCount > 0 ? tripServicesCount : undefined },
+    { key: "accounting", label: "Money" },
     { key: "documents", label: "Documents" },
-    { key: "accounting", label: "Accounting" },
-    { key: "revisions", label: "Revisions", count: (revisionInfo?.count ?? tripVersions.length) || undefined },
-    { key: "notes", label: "Notes" }
+    { key: "revisions", label: "History", count: (revisionInfo?.count ?? tripVersions.length) || undefined }
   ];
 
   const handleTabChange = (key: TripTabKey) => {
@@ -819,15 +716,10 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             <span>Quote PDF</span>
           </button>
 
-          <button
-            onClick={async () => {
-              await convertQuoteToBooked(currentTrip.id, currentTrip);
-            }}
-            className="btn-primary text-xs"
-          >
+          <Link href={`/quotes/${encodeURIComponent(currentTrip.id)}`} className="btn-primary text-xs">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Sign Contract (Book)</span>
-          </button>
+            <span>Open quote · agreement</span>
+          </Link>
         </div>
       );
     }
@@ -875,7 +767,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           </span>
           <span>/</span>
           <span className="text-slate-500 font-normal capitalize">
-            {activeTab === "flight_watch" ? "Flight watch" : activeTab === "revisions" ? "Revisions" : activeTab}
+            {activeTab === "flight_watch" ? "Flight watch" : activeTab === "revisions" ? "History" : activeTab === "accounting" ? "Money" : activeTab}
           </span>
         </div>
 
@@ -950,29 +842,24 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           </div>
         </div>
 
-        {/* Pipeline Stage Bar */}
-        <div className="bg-white border border-slate-200/80 rounded-xl p-1 flex items-center gap-1 text-xs mt-4 shadow-sm">
-          {pipelineStages.map((st, idx) => {
-            const activeIdx = pipelineStages.findIndex((s) => s.id === activePipelineStage);
-            const isStageActive = activePipelineStage === st.id;
-            const isPast = activeIdx !== -1 && idx < activeIdx;
-
-            return (
-              <button
-                key={st.id}
-                onClick={() => setActivePipelineStage(st.id)}
-                className={`flex-1 py-1.5 px-3 text-center rounded-lg font-medium transition-all ${
-                  isStageActive
-                    ? "bg-[#0B1320] text-white shadow-sm font-semibold"
-                    : isPast
-                    ? "bg-[#edf2f7] text-slate-700 hover:bg-slate-200/80"
-                    : "bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {st.label}
-              </button>
-            );
-          })}
+        {/* Status line: one pill and the next step, from data */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 flex items-center gap-3 text-[14px] mt-4">
+          <span
+            className={`text-[12px] px-2 py-0.5 rounded-full whitespace-nowrap ${
+              tripStatus.tone === "ok"
+                ? "bg-[#e3f1e6] text-[#2e6b3f]"
+                : tripStatus.tone === "warn"
+                  ? "bg-[#fbf0d9] text-[#8a5a00]"
+                  : tripStatus.tone === "bad"
+                    ? "bg-[#f8e3e1] text-[#9b2c25]"
+                    : tripStatus.tone === "info"
+                      ? "bg-[#e4edf6] text-[#1f4f80]"
+                      : "bg-[#eef0f2] text-[#4d5763]"
+            }`}
+          >
+            {tripStatus.label}
+          </span>
+          <span className="text-[#4d5763]">Next: {tripStatus.next}</span>
         </div>
 
         {/* Sub-Tabs Navigation */}
@@ -1029,7 +916,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           )}
 
           {/* TAB 4: PRICING (R-019) */}
-          {activeTab === "pricing" && (
+          {(activeTab === "pricing" || (activeTab === "accounting" && currentUser?.role !== "operations")) && (
             <div className="space-y-5">
               {/* Top Row: Price Build & Settings for this trip */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -1043,7 +930,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     <div className="flex items-start justify-between text-slate-700">
                       <div>
                         <span className="font-medium text-slate-800">Operator cost</span>
-                        <span className="text-slate-400 ml-1.5 text-[11px]">Alpine Executive offer</span>
+                        <span className="text-slate-400 ml-1.5 text-[12px]">Alpine Executive offer</span>
                       </div>
                       <span className="font-mono text-slate-900 font-medium">€ 6,441.00</span>
                     </div>
@@ -1052,9 +939,9 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                       <div>
                         <div className="flex items-center gap-1.5">
                           <span className="font-medium text-slate-800">Company margin</span>
-                          <span className="text-slate-400 text-[11px]">15 % · tier &lt; € 10k</span>
+                          <span className="text-slate-400 text-[12px]">15 % · tier &lt; € 10k</span>
                         </div>
-                        <span className="text-slate-400 text-[10px] block">admin only</span>
+                        <span className="text-slate-400 text-[12px] block">admin only</span>
                       </div>
                       <span className="font-mono text-slate-900 font-medium">€ 966.00</span>
                     </div>
@@ -1062,7 +949,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     <div className="flex items-start justify-between text-slate-700">
                       <div>
                         <span className="font-medium text-slate-800">Curator mark-up</span>
-                        <span className="text-slate-400 ml-1.5 text-[11px]">M. Vance · 8 %</span>
+                        <span className="text-slate-400 ml-1.5 text-[12px]">M. Vance · 8 %</span>
                       </div>
                       <span className="font-mono text-slate-900 font-medium">€ 593.00</span>
                     </div>
@@ -1075,7 +962,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     <div className="flex items-start justify-between text-slate-700">
                       <div>
                         <span className="font-medium text-slate-800">Pet fee</span>
-                        <span className="text-slate-400 ml-1.5 text-[11px]">· leg 1</span>
+                        <span className="text-slate-400 ml-1.5 text-[12px]">· leg 1</span>
                       </div>
                       <span className="font-mono text-slate-900">€ 0.00</span>
                     </div>
@@ -1083,7 +970,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     <div className="flex items-start justify-between text-slate-700">
                       <div>
                         <span className="font-medium text-slate-800">Chauffeur on arrival LSGG</span>
-                        <span className="text-slate-400 ml-1.5 text-[11px]">added in -005</span>
+                        <span className="text-slate-400 ml-1.5 text-[12px]">added in -005</span>
                       </div>
                       <span className="font-mono text-slate-900">€ 250.00</span>
                     </div>
@@ -1093,7 +980,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                         <span>Client total</span>
                         <span className="font-mono text-base text-slate-900">€ 8,250.00</span>
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                      <div className="flex items-center justify-between text-[12px] text-slate-500 mt-1">
                         <span>Card payment (+3.5 %)</span>
                         <span className="font-mono text-slate-600">€ 8,538.75 if paid by card</span>
                       </div>
@@ -1107,7 +994,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
                   <div className="grid grid-cols-2 gap-4 text-xs">
                     <div>
-                      <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
                         CURRENCY
                       </label>
                       <select
@@ -1122,7 +1009,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
                         PAYMENT
                       </label>
                       <select
@@ -1136,7 +1023,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
                         COMPANY MARGIN OVERRIDE
                       </label>
                       <input
@@ -1147,7 +1034,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
                         REASON FOR OVERRIDE
                       </label>
                       <input
@@ -1171,7 +1058,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead>
-                      <tr className="border-b border-slate-100 text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+                      <tr className="border-b border-slate-100 text-slate-400 font-bold uppercase text-[12px] tracking-wider">
                         <th className="py-2.5 pr-4">LINE</th>
                         <th className="py-2.5 px-4">ADMIN</th>
                         <th className="py-2.5 px-4">CURATOR PORTAL</th>
@@ -1227,6 +1114,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           )}
 
           {/* TAB 6: DOCUMENTS (R-021) */}
+          {activeTab === "documents" && isBooked && <DeskClientLinkCard tripToken={extractFeToken(currentTrip.tripId || currentTrip.tripNumber || currentTrip.id) || ""} role={currentUser?.role} />}
           {activeTab === "documents" && (
             <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-5">
               <div className="flex items-center justify-between">
@@ -1236,15 +1124,10 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 </div>
 
                 {!isBooked && (
-                  <button
-                    onClick={async () => {
-                      await convertQuoteToBooked(currentTrip.id, currentTrip);
-                    }}
-                    className="btn-primary text-xs"
-                  >
+                  <Link href={`/quotes/${encodeURIComponent(currentTrip.id)}`} className="btn-primary text-xs">
                     <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Upload Signed Contract</span>
-                  </button>
+                    <span>Agreement and signed copy</span>
+                  </Link>
                 )}
               </div>
 
@@ -1254,7 +1137,6 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                     <span>{docFlowToast}</span>
                   </span>
-                  <span className="text-[10px] font-mono text-emerald-600">NF-02 Admin → Curator</span>
                 </div>
               )}
 
@@ -1278,11 +1160,11 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                       <td>
                         <div className="flex items-center gap-1.5">
                           <StatusPill
-                            label={docFlowState.quotation?.status || "SENT"}
-                            variant={docFlowState.quotation?.status === "Accepted" ? "green" : docFlowState.quotation?.status === "Sent" ? "blue" : "grey"}
+                            label={docFlow.quotation?.status || "Draft"}
+                            variant={docFlow.quotation?.status === "Accepted" ? "green" : docFlow.quotation?.status === "Sent" ? "blue" : "grey"}
                           />
-                          {docFlowState.quotation?.sentAt && (
-                            <span className="text-[10px] font-mono text-[var(--muted)]">{docFlowState.quotation.sentAt}</span>
+                          {docFlow.quotation?.sentAt && (
+                            <span className="text-[12px] font-mono text-[var(--muted)]">{docFlow.quotation.sentAt}</span>
                           )}
                         </div>
                       </td>
@@ -1314,11 +1196,11 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                           <td>
                             <div className="flex items-center gap-1.5">
                               <StatusPill
-                                label={docFlowState.charter_agreement?.status || "SIGNED"}
-                                variant={docFlowState.charter_agreement?.status === "Accepted" ? "green" : "blue"}
+                                label={docFlow.charter_agreement?.status || "Draft"}
+                                variant={docFlow.charter_agreement?.status === "Accepted" ? "green" : "blue"}
                               />
-                              {docFlowState.charter_agreement?.sentAt && (
-                                <span className="text-[10px] font-mono text-[var(--muted)]">{docFlowState.charter_agreement.sentAt}</span>
+                              {docFlow.charter_agreement?.sentAt && (
+                                <span className="text-[12px] font-mono text-[var(--muted)]">{docFlow.charter_agreement.sentAt}</span>
                               )}
                             </div>
                           </td>
@@ -1348,11 +1230,11 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                           <td>
                             <div className="flex items-center gap-1.5">
                               <StatusPill
-                                label={docFlowState.invoice?.status || "SENT"}
-                                variant={docFlowState.invoice?.status === "Accepted" ? "green" : "blue"}
+                                label={docFlow.invoice?.status || "Draft"}
+                                variant={docFlow.invoice?.status === "Accepted" ? "green" : "blue"}
                               />
-                              {docFlowState.invoice?.sentAt && (
-                                <span className="text-[10px] font-mono text-[var(--muted)]">{docFlowState.invoice.sentAt}</span>
+                              {docFlow.invoice?.sentAt && (
+                                <span className="text-[12px] font-mono text-[var(--muted)]">{docFlow.invoice.sentAt}</span>
                               )}
                             </div>
                           </td>
@@ -1387,8 +1269,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                           <td>
                             <div className="flex items-center gap-1.5">
                               <StatusPill
-                                label={docFlowState.flight_brief?.status || "DRAFT"}
-                                variant={docFlowState.flight_brief?.status === "Sent" ? "blue" : "grey"}
+                                label={docFlow.flight_brief?.status || "DRAFT"}
+                                variant={docFlow.flight_brief?.status === "Sent" ? "blue" : "grey"}
                               />
                             </div>
                           </td>
@@ -1416,7 +1298,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                           <td className="font-mono font-bold">{renderFormattedId(`INV-${rootId}-ALL`)}</td>
                           <td>
                             <span className="font-semibold text-xs block text-[var(--ink)]">Consolidated Invoice (All Iterations)</span>
-                            <span className="text-[10px] text-emerald-700 font-mono">Aggregated {tripVersions.length} iterations</span>
+                            <span className="text-[12px] text-emerald-700 font-mono">Aggregated {tripVersions.length} iterations</span>
                           </td>
                           <td className="font-mono text-xs">ALL</td>
                           <td>
@@ -1558,12 +1440,12 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-white">
-                        <th className="py-3 px-4 font-bold text-[10px] uppercase text-slate-400 tracking-wider">STATUS</th>
-                        <th className="py-3 px-4 font-bold text-[10px] uppercase text-slate-400 tracking-wider">WHEN</th>
-                        <th className="py-3 px-4 font-bold text-[10px] uppercase text-slate-400 tracking-wider">MESSAGE</th>
-                        <th className="py-3 px-4 font-bold text-[10px] uppercase text-slate-400 tracking-wider">TO</th>
-                        <th className="py-3 px-4 font-bold text-[10px] uppercase text-slate-400 tracking-wider">CHANNEL</th>
-                        <th className="py-3 px-4 font-bold text-[10px] uppercase text-slate-400 tracking-wider">RESULT</th>
+                        <th className="py-3 px-4 font-bold text-[12px] uppercase text-slate-400 tracking-wider">STATUS</th>
+                        <th className="py-3 px-4 font-bold text-[12px] uppercase text-slate-400 tracking-wider">WHEN</th>
+                        <th className="py-3 px-4 font-bold text-[12px] uppercase text-slate-400 tracking-wider">MESSAGE</th>
+                        <th className="py-3 px-4 font-bold text-[12px] uppercase text-slate-400 tracking-wider">TO</th>
+                        <th className="py-3 px-4 font-bold text-[12px] uppercase text-slate-400 tracking-wider">CHANNEL</th>
+                        <th className="py-3 px-4 font-bold text-[12px] uppercase text-slate-400 tracking-wider">RESULT</th>
                         <th className="py-3 px-4 text-right"></th>
                       </tr>
                     </thead>
@@ -1577,17 +1459,17 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                           <tr key={msg.id} className="hover:bg-slate-50/60 transition-colors">
                             <td className="py-3 px-4 whitespace-nowrap">
                               {isSent && (
-                                <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded text-[11px] font-medium inline-block">
+                                <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded text-[12px] font-medium inline-block">
                                   Sent
                                 </span>
                               )}
                               {isDue && (
-                                <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded text-[11px] font-medium inline-block">
+                                <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded text-[12px] font-medium inline-block">
                                   Due now
                                 </span>
                               )}
                               {isScheduled && (
-                                <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[11px] font-medium inline-block">
+                                <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[12px] font-medium inline-block">
                                   Scheduled
                                 </span>
                               )}
@@ -1720,24 +1602,24 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
               {/* Telemetry strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Aircraft</span>
+                  <span className="text-slate-400 text-[12px] uppercase font-bold block">Aircraft</span>
                   <span className="font-bold text-slate-900 block mt-0.5">D-IOBA · Phenom 300E</span>
-                  <span className="text-[11px] text-slate-500">Alpine Executive</span>
+                  <span className="text-[12px] text-slate-500">Alpine Executive</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Route</span>
+                  <span className="text-slate-400 text-[12px] uppercase font-bold block">Route</span>
                   <span className="font-bold text-slate-900 block mt-0.5">LEIB → LSGG</span>
-                  <span className="text-[11px] text-slate-500">Ibiza to Geneva</span>
+                  <span className="text-[12px] text-slate-500">Ibiza to Geneva</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Altitude & Speed</span>
+                  <span className="text-slate-400 text-[12px] uppercase font-bold block">Altitude & Speed</span>
                   <span className="font-bold text-slate-900 block mt-0.5">FL410 · 440 kts</span>
-                  <span className="text-[11px] text-slate-500">Cruising level</span>
+                  <span className="text-[12px] text-slate-500">Cruising level</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">ETA & Distance</span>
+                  <span className="text-slate-400 text-[12px] uppercase font-bold block">ETA & Distance</span>
                   <span className="font-bold text-slate-900 block mt-0.5">10:05 UTC (in 28m)</span>
-                  <span className="text-[11px] text-emerald-600 font-semibold">210 km to go</span>
+                  <span className="text-[12px] text-emerald-600 font-semibold">210 km to go</span>
                 </div>
               </div>
 
@@ -1775,7 +1657,27 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           )}
 
           {/* TAB 9: NOTES (R-024) */}
-          {activeTab === "notes" && (
+          {/* History: same-day changes and other logged edits (no new version), then notes */}
+          {activeTab === "revisions" && (currentTrip.itineraryActivity || []).length > 0 && (
+            <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 m-0">
+                Logged changes <span className="text-slate-400 font-normal text-xs">· same-day times, crew, FBO, manifest (no new version)</span>
+              </h3>
+              <div className="divide-y divide-slate-100">
+                {(currentTrip.itineraryActivity || []).slice(0, 60).map((a: any, i: number) => (
+                  <div key={a.id || i} className="py-2 flex items-start justify-between gap-4 text-xs">
+                    <span className="text-slate-800">{a.text}</span>
+                    <span className="text-slate-400 whitespace-nowrap">
+                      {a.by ? `${a.by} · ` : ""}
+                      {a.at ? new Date(a.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(activeTab === "notes" || activeTab === "revisions") && (
             <div className="space-y-5">
               {/* Top 2 Cards Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -1848,7 +1750,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div>
-                    <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                    <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
                       ACTUAL DEPARTURE
                     </label>
                     <input
@@ -1859,7 +1761,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                    <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
                       DELAY / ISSUE
                     </label>
                     <select
@@ -1875,7 +1777,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+                    <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
                       CLIENT FEEDBACK
                     </label>
                     <input
@@ -1926,25 +1828,25 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-100">
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Recipient:</span>
+                  <span className="text-slate-400 block text-[12px] uppercase font-bold">Recipient:</span>
                   <span className="font-medium text-slate-800">{selectedMessageModal.to}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Channel:</span>
+                  <span className="text-slate-400 block text-[12px] uppercase font-bold">Channel:</span>
                   <span className="font-medium text-slate-800">{selectedMessageModal.channel}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Status:</span>
+                  <span className="text-slate-400 block text-[12px] uppercase font-bold">Status:</span>
                   <span className="font-medium text-slate-800 capitalize">{selectedMessageModal.status.replace('_', ' ')}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Result:</span>
+                  <span className="text-slate-400 block text-[12px] uppercase font-bold">Result:</span>
                   <span className="font-medium text-slate-800">{selectedMessageModal.result}</span>
                 </div>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold mb-1">Message Content / Payload:</span>
-                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 font-mono text-[11px] text-slate-700 leading-relaxed">
+                <span className="text-slate-400 block text-[12px] uppercase font-bold mb-1">Message Content / Payload:</span>
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 font-mono text-[12px] text-slate-700 leading-relaxed">
                   {selectedMessageModal.content || `Automatic notification triggered for flight ${rootId} to ${selectedMessageModal.to}. Channel delivery via ${selectedMessageModal.channel} confirmed.`}
                 </div>
               </div>
@@ -1974,7 +1876,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
             <form onSubmit={handleAddPassengerSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                   Select Contact:
                 </label>
                 <select
@@ -2025,7 +1927,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-display font-bold text-base text-[var(--ink)] m-0">Issue Credit Note</h3>
-                <span className="font-mono text-[11px] text-[var(--muted)]">Trip Root: {rootId}</span>
+                <span className="font-mono text-[12px] text-[var(--muted)]">Trip Root: {rootId}</span>
               </div>
               <button onClick={() => setIsCreditNoteModalOpen(false)} className="text-[var(--muted)] hover:text-[var(--ink)]">
                 <X className="w-4 h-4" />
@@ -2041,7 +1943,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
             <form onSubmit={handleCreditNoteSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                   Credit Amount (€):
                 </label>
                 <input
@@ -2051,14 +1953,14 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   className="w-full bg-[var(--paper)] border border-[var(--line)] rounded px-3 py-2 font-mono text-[var(--ink)]"
                   required
                 />
-                <span className="text-[11px] text-[var(--muted)] font-mono block mt-1">
+                <span className="text-[12px] text-[var(--muted)] font-mono block mt-1">
                   Maximum allowable credit: {formatCurrency(currentTrip.pricing.totalFlightPrice, currentTrip.pricing.currency)}
                 </span>
               </div>
 
               <div>
-                <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
-                  Internal Reason (Omitted from Client PDF per R-030):
+                <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  Internal Reason (Omitted from Client PDF):
                 </label>
                 <textarea
                   value={creditReason}
@@ -2095,7 +1997,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
             <form onSubmit={handleLogOfferSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                   Operator Legal Entity:
                 </label>
                 <input
@@ -2108,7 +2010,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
               </div>
 
               <div>
-                <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                   Aircraft & Tail Registration:
                 </label>
                 <input
@@ -2122,7 +2024,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Year of Manufacture:
                   </label>
                   <input
@@ -2133,7 +2035,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
+                  <label className="text-[12px] font-display uppercase font-bold text-[var(--muted)] block mb-1">
                     Net Price Quote (€):
                   </label>
                   <input

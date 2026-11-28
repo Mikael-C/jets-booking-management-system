@@ -43,8 +43,8 @@ interface Kpis {
 
 type Filter = "open" | "proof" | "paid" | "overdue" | "card" | "bank";
 
-const thCls = "text-left text-[11px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
-const labelCls = "block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
+const thCls = "text-left text-[12px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
+const labelCls = "block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
 const inputCls =
   "w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500";
 
@@ -212,9 +212,9 @@ export default function PaymentsView() {
 
   const kpiCell = (title: string, value: string, sub: React.ReactNode, tone = "text-slate-500") => (
     <div className="px-5 py-4 border-slate-200 [&:not(:last-child)]:border-r">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">{title}</div>
+      <div className="text-[12px] font-semibold uppercase tracking-wider text-gray-400">{title}</div>
       <div className="text-xl font-bold text-slate-900 mt-1 leading-tight">{value}</div>
-      <div className={`text-[11px] mt-0.5 ${tone}`}>{sub}</div>
+      <div className={`text-[12px] mt-0.5 ${tone}`}>{sub}</div>
     </div>
   );
 
@@ -402,13 +402,13 @@ export default function PaymentsView() {
                 return (
                   <tr key={r.id} className="align-top hover:bg-slate-50/60">
                     <td className="px-4 py-3.5">
-                      <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.text}</span>
+                      <span className={`text-[12px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.text}</span>
                     </td>
                     <td className="px-4 py-3.5">
                       <Link href={`/trips/${r.tripToken}/accounting`} className="hover:underline">
                         <DocId id={r.trip} />
                       </Link>
-                      <div className="text-[11px] text-slate-500">{flightLabel(r.departure)}</div>
+                      <div className="text-[12px] text-slate-500">{flightLabel(r.departure)}</div>
                     </td>
                     <td className="px-4 py-3.5">
                       <DocId id={r.invoice} />
@@ -438,7 +438,7 @@ export default function PaymentsView() {
                           <button type="button" disabled={busy === r.id} onClick={() => remind(r)} className="font-semibold text-[#1F5FAE] hover:underline disabled:opacity-50">
                             {busy === r.id ? "Sending…" : "Remind"}
                           </button>
-                          <button type="button" onClick={() => openRecord(r)} className="text-[11px] text-slate-500 hover:text-slate-800 hover:underline">
+                          <button type="button" onClick={() => openRecord(r)} className="text-[12px] text-slate-500 hover:text-slate-800 hover:underline">
                             Record
                           </button>
                         </span>
@@ -455,7 +455,7 @@ export default function PaymentsView() {
             </tbody>
           </table>
         </div>
-        <p className="text-[11px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
+        <p className="text-[12px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
           Amber = waiting for money or for you to confirm a wire. Green = received (card payments turn green automatically). Two or three days
           before a flight with money still open, the admin and the linked Curator are notified.
         </p>

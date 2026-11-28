@@ -15,6 +15,7 @@ const { findAirportByCode } = require('../utils/airportData');
 const { createBookingIdentifiers, createTripNumber } = require('../services/bookingIdentifiers');
 const { agreementLinks } = require('../services/agreementLinks');
 const { postToCurator, recordSent } = require('../services/curatorThread');
+const { notify, curatorUser } = require('../services/notificationService');
 
 const quoteEditableFields = [
   'accountNumber', 'contractDate', 'quoteExpirationDate', 'paymentDueDate',
@@ -126,24 +127,25 @@ const getQuoteFamilyFilter = (booking) => {
 const isBookedStatus = (booking) =>
   booking.isBooked || ['confirmed', 'dispatched', 'in_flight', 'completed', 'flown'].includes(booking.status);
 
-const reviseQuote = async (req, res) => {
-  const original = await findBooking(req.params.id);
-  if (!original) return res.status(404).json({ message: 'Quote not found' });
+/**
+ * The next version of a quote (R-053): copies the latest version, applies `patch`, supersedes every earlier
+ * version. Used by "Revise quote" and by a Curator choosing an option (build pack §6 F6).
+ * Returns { booking } or { error, status }.
+ */
+async function createNextVersion(original, patch = {}, { user = null, bookImmediately = false, action = 'QUOTE_NEW_VERSION', details = null } = {}) {
   if (original.isCancelled || isBookedStatus(original)) {
-    return res.status(409).json({ message: 'Cancelled or booked quote iterations cannot be revised' });
+    return { status: 409, error: 'Cancelled or booked quote iterations cannot be revised' };
   }
-
   const siblings = await Booking.find(getQuoteFamilyFilter(original)).sort({ quoteVersion: -1 });
   const quoteGroupId = original.quoteGroupId || original.id || original._id.toString();
   if (siblings.some((quote) => isBookedStatus(quote) && !quote.isCancelled)) {
-    return res.status(409).json({ message: 'A booked trip cannot be revised as a quote' });
+    return { status: 409, error: 'A booked trip cannot be revised as a quote' };
   }
   const latestVersion = Math.max(0, ...siblings.map(getQuoteVersion));
   if (getQuoteVersion(original) < latestVersion) {
-    return res.status(409).json({ message: 'Only the latest quote iteration can be revised' });
+    return { status: 409, error: 'Only the latest quote iteration can be revised' };
   }
   const nextVersion = latestVersion + 1;
-  const bookImmediately = req.body?.isBooked === true;
   const identifiers = await createBookingIdentifiers({
     quoteGroupId,
     tripId: original.tripId || undefined,
@@ -157,14 +159,14 @@ const reviseQuote = async (req, res) => {
   delete revised.__v;
   delete revised.createdAt;
   delete revised.updatedAt;
-  Object.assign(revised, req.body || {});
+  Object.assign(revised, patch || {});
   Object.assign(revised, identifiers);
   revised.isCancelled = false;
   revised.cancellationReason = '';
   revised.supersededBy = '';
   revised.isBooked = bookImmediately;
-  revised.quoteStatus = bookImmediately ? 'accepted' : (req.body?.quoteStatus || 'draft');
-  revised.status = bookImmediately ? 'confirmed' : (req.body?.status || 'quoted');
+  revised.quoteStatus = bookImmediately ? 'accepted' : ((patch && patch.quoteStatus) || 'draft');
+  revised.status = bookImmediately ? 'confirmed' : ((patch && patch.status) || 'quoted');
   revised.createdAt = new Date();
   revised.updatedAt = new Date();
 
@@ -182,13 +184,21 @@ const reviseQuote = async (req, res) => {
 
   const booking = await Booking.create(revised);
   await createAuditEntry({
-    user: req.user,
-    action: 'QUOTE_NEW_VERSION',
+    user,
+    action,
     entityType: 'Quote',
     entityId: identifiers.quoteId,
-    details: `${bookImmediately ? 'Booked' : 'Created'} quote revision ${identifiers.quoteId} for trip ${identifiers.tripId}`
+    details: details || `${bookImmediately ? 'Booked' : 'Created'} quote revision ${identifiers.quoteId} for trip ${identifiers.tripId}`
   });
-  return res.status(201).json(booking);
+  return { booking, siblings };
+}
+
+const reviseQuote = async (req, res) => {
+  const original = await findBooking(req.params.id);
+  if (!original) return res.status(404).json({ message: 'Quote not found' });
+  const out = await createNextVersion(original, req.body || {}, { user: req.user, bookImmediately: req.body?.isBooked === true });
+  if (out.error) return res.status(out.status).json({ message: out.error });
+  return res.status(201).json(out.booking);
 };
 
 router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), reviseQuote);
@@ -287,12 +297,14 @@ async function convertQuoteToBooking(booking, { user = null, body = null, via = 
   return { booking };
 }
 
+// A trip is never created by a button: only a signed charter agreement books it (online signing, or a
+// wet-signed copy confirmed by the MD, both in routes/signing.js). This endpoint stays so old screens get a
+// clear answer instead of booking a quote without recheck or signature.
 router.post('/:id/convert-to-booking', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
-  const booking = await findBooking(req.params.id);
-  if (!booking) return res.status(404).json({ message: 'Quote not found' });
-  const result = await convertQuoteToBooking(booking, { user: req.user, body: req.body });
-  if (result.error) return res.status(result.error.status).json({ message: result.error.message });
-  return res.json({ success: true, data: result.booking });
+  return res.status(409).json({
+    success: false,
+    message: 'A trip is created only when the client signs the charter agreement. Send the agreement from the quote page.'
+  });
 });
 
 // POST /api/quotes/generate — generate a quote from an agent request
@@ -308,7 +320,7 @@ router.post('/generate', authorize('super_admin', 'admin', 'operations'), async 
   }
 
   const agentRequest = await findAgentRequest(agentRequestId);
-  if (!agentRequest) return res.status(404).json({ message: 'Agent request not found' });
+  if (!agentRequest) return res.status(404).json({ message: 'Curator request not found' });
 
   const aircraft = await findAircraft(aircraftId);
   if (!aircraft) return res.status(404).json({ message: 'Aircraft not found' });
@@ -405,7 +417,7 @@ router.post('/generate', authorize('super_admin', 'admin', 'operations'), async 
 
   await createAuditEntry({ user: req.user,
     action: 'QUOTE_GENERATED', entityType: 'Quote', entityId: booking.tripNumber,
-    details: `Generated quote ${booking.tripNumber} for agent request ${agentRequest.requestNumber}`
+    details: `Generated quote ${booking.tripNumber} for Curator request ${agentRequest.requestNumber}`
   });
 
   res.status(201).json(booking);
@@ -463,6 +475,18 @@ router.post('/:id/send-to-curator', authorize('super_admin', 'admin', 'operation
   if (!booking.agentEmail && !booking.sourceAgentRequestId) {
     return res.status(400).json({ message: 'This quote has no Curator. Send it to the client instead.' });
   }
+  // The agreement follows a choice and the desk's recheck (build pack §5): never straight from a sent quote
+  if (kind === 'charter_agreement') {
+    if (booking.quoteKind === 'options' && Array.isArray(booking.options) && booking.options.length > 1) {
+      return res.status(409).json({ message: 'The Curator chooses an option first. The agreement follows the chosen version.' });
+    }
+    if (!booking.clientConfirmedAt) {
+      return res.status(409).json({ message: 'The Curator has not confirmed this quote yet. The agreement follows their confirmation and your recheck.' });
+    }
+    if (booking.recheck && booking.recheck.status === 'not_available') {
+      return res.status(409).json({ message: 'This version was marked not available. Send a new version with a replacement aircraft.' });
+    }
+  }
   const links = agreementLinks(booking, req.body && req.body.origin);
   const ref = kind === 'charter_agreement' ? links.number : links.quote;
   const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
@@ -473,6 +497,9 @@ router.post('/:id/send-to-curator', authorize('super_admin', 'admin', 'operation
 
   recordSent(booking, { kind, ref, by, bookingId: booking.id || String(booking._id) });
   if (kind === 'charter_agreement') {
+    // Sending the agreement is the desk's "Available" after the recheck
+    booking.recheck = { ...(booking.recheck || {}), status: 'available', at: new Date(), by };
+    booking.markModified('recheck');
     booking.agreementSentAt = new Date();
     booking.agreementSentBy = by;
     booking.quoteStatus = 'contract_sent';
@@ -493,6 +520,20 @@ router.post('/:id/send-to-curator', authorize('super_admin', 'admin', 'operation
     }).catch(() => ({ success: false }));
     emailed = Boolean(result && result.success);
   }
+  // The Curator's bell (the email above is the copy)
+  curatorUser(booking.agentEmail)
+    .then((who) =>
+      who &&
+      notify(who, {
+        event: kind === 'charter_agreement' ? 'agreement_sent' : 'quote_sent',
+        ref,
+        title: kind === 'charter_agreement' ? `Agreement ${ref} ready · send your client the signing link` : `Quote ${ref} ready`,
+        text,
+        link: '/agent/messages',
+        priority: kind === 'charter_agreement' ? 'high' : 'medium'
+      })
+    )
+    .catch(() => {});
   await createAuditEntry({
     user: req.user,
     action: kind === 'charter_agreement' ? 'AGREEMENT_SENT_TO_CURATOR' : 'QUOTE_SENT_TO_CURATOR',
@@ -501,6 +542,35 @@ router.post('/:id/send-to-curator', authorize('super_admin', 'admin', 'operation
     details: `${ref} sent to ${booking.agentName || booking.agentEmail || 'the Curator'}`
   });
   res.json({ success: true, data: { ref, sentAt: new Date().toISOString(), emailed, curator: booking.agentName || booking.agentEmail || '' } });
+});
+
+/**
+ * Recheck after the Curator's choice (build pack §6 F7): "Not available" closes this version for signing and tells
+ * the Curator; the desk then sends a new version with a replacement. "Available" is recorded when the agreement
+ * is sent (send-to-curator), or here for a direct client.
+ */
+router.post('/:id/recheck', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
+  const booking = await findBooking(req.params.id);
+  if (!booking) return res.status(404).json({ message: 'Quote not found' });
+  if (booking.isCancelled || isBookedStatus(booking)) return res.status(409).json({ message: 'This version is closed.' });
+  const result = (req.body && req.body.result) === 'available' ? 'available' : 'not_available';
+  const note = String((req.body && req.body.note) || '').trim().slice(0, 500);
+  const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
+  booking.recheck = { status: result, at: new Date(), by, note };
+  booking.markModified('recheck');
+  if (result === 'not_available') booking.quoteStatus = 'recheck_failed';
+  await booking.save();
+  const token = String(booking.tripId || '').replace(/^TRI-/i, '');
+  const ref = `QUO-${token}-${String(Number(booking.quoteVersion) || 1).padStart(3, '0')}`;
+  if (result === 'not_available' && (booking.agentEmail || booking.sourceAgentRequestId)) {
+    const text = `The aircraft on ${ref} is no longer available${note ? ` (${note})` : ''}. The desk is preparing a replacement and will send a new version.`;
+    await postToCurator(booking, { text, user: req.user }).catch(() => {});
+    curatorUser(booking.agentEmail)
+      .then((who) => who && notify(who, { event: 'recheck_failed', ref, title: `Not available · ${ref}`, text, link: '/agent/messages', priority: 'high' }))
+      .catch(() => {});
+  }
+  await createAuditEntry({ user: req.user, action: result === 'available' ? 'QUOTE_RECHECK_AVAILABLE' : 'QUOTE_RECHECK_NOT_AVAILABLE', entityType: 'Quote', entityId: ref, details: `${ref}: ${result.replace('_', ' ')}${note ? ` · ${note}` : ''}` });
+  res.json({ success: true, data: { recheck: booking.recheck, ref } });
 });
 
 router.post('/:id/send', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
@@ -513,10 +583,40 @@ router.post('/:id/send', authorize('super_admin', 'admin', 'operations'), async 
   const recipientEmail =
     to === 'client' ? booking.client?.email : to === 'curator' ? booking.agentEmail : booking.agentEmail || booking.client?.email;
   if (!recipientEmail) {
-    return res.status(400).json({ message: to === 'client' ? 'The client has no email address' : 'Quote has no agent or client email address' });
+    return res.status(400).json({ message: to === 'client' ? 'The client has no email address' : 'Quote has no Curator or client email address' });
   }
 
   let sent;
+  // Options quote to a direct client: the email carries the options and the quote link to choose one
+  // (build pack §6 F3/F6). There is nothing to sign until the desk has rechecked the chosen option.
+  const opts = Array.isArray(booking.options) ? booking.options : [];
+  if (booking.quoteKind === 'options' && opts.length > 1 && to === 'client') {
+    const { ensureSignToken } = require('../services/agreementLinks');
+    const key = ensureSignToken(booking);
+    const origin = String((req.body && req.body.origin) || process.env.FRONTEND_URL || process.env.APP_URL || '').replace(/\/$/, '');
+    const url = `${origin}/q/${key}`;
+    const ref = `QUO-${String(booking.tripId || '').replace(/^TRI-/i, '')}-${String(Number(booking.quoteVersion) || 1).padStart(3, '0')}`;
+    const fmt = (n, cur) => `${{ EUR: '€', USD: '$', GBP: '£' }[cur] || cur} ${(Number(n) || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const rows = opts
+      .map((o) => `<tr><td style="padding:6px 10px;"><b>Option ${o.letter}</b></td><td style="padding:6px 10px;">${String(o.aircraftName || (o.legs || []).map((l) => l.aircraftName).join(' / ')).replace(/[<>&]/g, '')}</td><td style="padding:6px 10px;text-align:right;"><b>${fmt(o.clientTotal, (booking.pricing && booking.pricing.currency) || 'EUR')}</b></td></tr>`)
+      .join('');
+    sent = await sendEmail({
+      to: recipientEmail,
+      subject: `Charter quotation ${ref} · your options`,
+      html: `<p>Dear ${String(booking.authorisedOwnerName || (booking.client && booking.client.fullName) || 'client').replace(/[<>&]/g, '')},</p><p>Here are your options for ${ref}:</p><table style="border-collapse:collapse;">${rows}</table><p style="margin-top:16px;"><a href="${url}">Choose your option</a></p><p>Once you choose, we recheck the aircraft and send the charter agreement for your signature.</p>`,
+      text: `Your options for ${ref}: ${url}`
+    }).catch((err) => ({ success: false, message: err && err.message }));
+    if (sent && sent.success === false) {
+      return res.status(422).json({ message: `Email could not be sent: ${sent.message || sent.error || 'mail service error'}` });
+    }
+    booking.quoteStatus = 'sent';
+    booking.status = 'quote_sent';
+    booking.set('isDraft', false);
+    booking.quoteSentAt = booking.quoteSentAt || new Date();
+    await booking.save();
+    await createAuditEntry({ user: req.user, action: 'QUOTE_SENT', entityType: 'Quote', entityId: ref, details: `Options quote ${ref} sent to ${recipientEmail} with the quote link` });
+    return res.json({ message: 'Quote sent successfully', quoteStatus: 'sent', to: recipientEmail, quoteLink: url });
+  }
   try {
     const pdfBuffer = await generateQuotePdf(booking.toObject());
     const links = to === 'client' ? agreementLinks(booking, req.body && req.body.origin) : null;
@@ -578,3 +678,5 @@ router.post('/:id/version', authorize('super_admin', 'admin', 'operations'), rev
 
 module.exports = router;
 module.exports.convertQuoteToBooking = convertQuoteToBooking;
+module.exports.createNextVersion = createNextVersion;
+module.exports.findBooking = findBooking;

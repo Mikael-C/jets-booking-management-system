@@ -156,15 +156,15 @@ export default function AgreementSigningBar({ booking }: { booking: Booking }) {
       </div>
       {open && !signed && (
         <div className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
-          <label className="text-[11px] text-slate-400">
+          <label className="text-[12px] text-slate-400">
             Signed copy (PDF or image)
             <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => pick(e.target.files?.[0])} className="block w-full text-[12px] text-slate-200 mt-1" />
           </label>
-          <label className="text-[11px] text-slate-400">
+          <label className="text-[12px] text-slate-400">
             Signed by
             <input value={signerName} onChange={(e) => setSignerName(e.target.value)} className="block w-full mt-1 rounded-md bg-white/10 border border-white/15 px-2 py-1.5 text-white" />
           </label>
-          <label className="text-[11px] text-slate-400">
+          <label className="text-[12px] text-slate-400">
             Position
             <input value={signerPosition} onChange={(e) => setSignerPosition(e.target.value)} className="block w-full mt-1 rounded-md bg-white/10 border border-white/15 px-2 py-1.5 text-white" />
           </label>

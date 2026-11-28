@@ -114,6 +114,8 @@ export default function AgentDocumentsView() {
     setWorking("sign");
     try {
       await api.curator.signAgreement();
+      // The practice banner and the Send button follow at once
+      window.dispatchEvent(new Event("curator-tokens-changed"));
       reload();
     } catch (err: any) {
       alert(err?.message || "Could not record the signature.");

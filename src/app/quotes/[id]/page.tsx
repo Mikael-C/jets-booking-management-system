@@ -129,6 +129,19 @@ export default function QuoteDetailPage() {
   const hasCurator = Boolean(quote.agentEmail || (quote as any).sourceAgentRequestId || quote.agentName);
   const wet: any = (quote as any).wetSignature || null;
   const signedCopyWaiting = Boolean(wet?.uploadedAt && !wet?.confirmedAt);
+  // Options and the recheck after a choice (build pack §5, §6 F6–F7)
+  const q: any = quote;
+  const options: any[] = Array.isArray(q.options) ? q.options : [];
+  const isOptions = q.quoteKind === "options" && options.length > 1;
+  const recheck: string = q.recheck?.status || (q.clientConfirmedAt && !q.agreementSentAt ? "pending" : "");
+  const awaitingRecheck = !isBooked && Boolean(q.clientConfirmedAt) && !q.agreementSentAt && recheck !== "not_available" && !quote.isCancelled;
+  // For a Curator's quote the agreement follows their confirmation (or choice) and the recheck
+  const agreementBlocked = hasCurator && !isBooked && !signedCopyWaiting && (isOptions || !q.clientConfirmedAt || recheck === "not_available");
+  const agreementBlockedWhy = isOptions
+    ? "The Curator chooses an option first."
+    : recheck === "not_available"
+      ? "Marked not available: send a new version with a replacement."
+      : "Waiting for the Curator to confirm.";
 
   // Actions
   const handleSendToCurator = async () => {
@@ -184,6 +197,42 @@ export default function QuoteDetailPage() {
     }
   };
 
+  const [rechecking, setRechecking] = useState<"" | "available" | "not_available">("");
+  const markNotAvailable = async () => {
+    const note = window.prompt("Not available: a short reason for the Curator (optional). You then send a new version with a replacement.", "") ;
+    if (note === null) return;
+    setRechecking("not_available");
+    try {
+      await api.quotes.recheck(quote.id, "not_available", note);
+      toast("Marked not available. The Curator is told; send a new version with a replacement aircraft.");
+      await refreshBookings().catch(() => undefined);
+      router.push(`/quotes/new?reviseQuote=${encodeURIComponent(quoteIdDisplay)}`);
+    } catch (err: any) {
+      toast(err?.message || "The recheck could not be saved.", "error");
+    } finally {
+      setRechecking("");
+    }
+  };
+  const markAvailable = async () => {
+    setRechecking("available");
+    try {
+      if (hasCurator) {
+        const res = await api.quotes.sendToCurator(quote.id, "charter_agreement");
+        toast(`Available. Charter agreement ${res.data?.ref || ""} sent to ${res.data?.curator || "the Curator"} for the client's signature.`);
+      } else {
+        // Direct client: record the recheck, then email the quote with the online signing link
+        await api.quotes.recheck(quote.id, "available");
+        await api.quotes.send(quote.id, "client");
+        toast("Available. The agreement and signing link went to the client by email.");
+      }
+      await refreshBookings().catch(() => undefined);
+    } catch (err: any) {
+      toast(err?.message || "The agreement could not be sent.", "error");
+    } finally {
+      setRechecking("");
+    }
+  };
+
   const handleReviseQuote = () => {
     router.push(`/quotes/new?reviseQuote=${encodeURIComponent(quoteIdDisplay)}`);
   };
@@ -205,7 +254,7 @@ export default function QuoteDetailPage() {
                 <span className="text-xs uppercase font-mono font-bold tracking-wider text-[var(--muted)]">
                   CHARTER QUOTATION
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                <span className="text-[12px] px-2 py-0.5 rounded-full font-mono font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
                   VERSION {String(quote.quoteVersion || 1).padStart(3, "0")}
                 </span>
               </div>
@@ -245,7 +294,9 @@ export default function QuoteDetailPage() {
             {isSuperAdminOrAdmin && !isBooked && (
               <button
                 onClick={handleAdvanceToContract}
-                className="btn-primary text-xs flex items-center gap-1.5"
+                disabled={agreementBlocked}
+                title={agreementBlocked ? agreementBlockedWhy : undefined}
+                className="btn-primary text-xs flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{signedCopyWaiting ? "Review signed agreement" : "Advance to Charter Agreement"}</span>
@@ -272,15 +323,88 @@ export default function QuoteDetailPage() {
           </div>
         )}
 
+        {/* Recheck after the Curator's choice: two buttons (build pack §6 F7) */}
+        {awaitingRecheck && isSuperAdminOrAdmin && (
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
+            <div className="text-[13px] text-rose-900">
+              <div className="font-bold">
+                Recheck availability{q.chosenOption ? ` · option ${q.chosenOption} chosen` : hasCurator ? " · the Curator confirmed" : " · the client confirmed"}
+              </div>
+              <div>Check the aircraft with the operator, then send the agreement, or mark it not available and send a replacement.</div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={markNotAvailable} disabled={rechecking !== ""} className="btn-secondary text-xs">
+                {rechecking === "not_available" ? "Saving…" : "Not available"}
+              </button>
+              <button type="button" onClick={markAvailable} disabled={rechecking !== ""} className="btn-primary text-xs">
+                {rechecking === "available" ? "Sending…" : "Available · send agreement"}
+              </button>
+            </div>
+          </div>
+        )}
+        {recheck === "not_available" && !isBooked && !quote.isCancelled && (
+          <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-3 text-[13px] text-amber-900">
+            <span>
+              <b>Not available</b>
+              {q.recheck?.note ? ` · ${q.recheck.note}` : ""}. Send a new version with a replacement aircraft; the Curator has been told.
+            </span>
+            <button type="button" onClick={handleReviseQuote} className="btn-primary text-xs">
+              Revise · replacement
+            </button>
+          </div>
+        )}
+
+        {/* Options on this quote: cards A–D (build pack §8 Quote page) */}
+        {options.length > 0 && (isOptions || q.chosenOption) && (
+          <div className="space-y-2">
+            <h3 className="text-sm font-bold text-[var(--ink)] m-0">
+              {isOptions ? "Options" : `Chosen option ${q.chosenOption}`}
+              {isOptions && q.chosenOption ? ` · option ${q.chosenOption} chosen` : ""}
+            </h3>
+            <div className={`grid grid-cols-1 ${isOptions ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-2"} gap-3`}>
+              {options.map((o: any) => (
+                <div
+                  key={o.letter}
+                  className={`bg-[var(--card)] border rounded-xl p-4 space-y-2 ${
+                    o.closed ? "opacity-50 border-[var(--line)]" : q.recommendedOption === o.letter ? "border-amber-400" : "border-[var(--line)]"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-[14px] font-bold text-[var(--ink)]">Option {o.letter}</span>
+                    <span className="text-[12px] text-[var(--muted)]">
+                      {o.chosen ? "Chosen" : o.closed ? "Not chosen" : q.recommendedOption === o.letter && isOptions ? "Recommended" : ""}
+                    </span>
+                  </div>
+                  <div className="text-[13px] text-[var(--ink)]">
+                    {o.sameAircraft !== false ? o.aircraftName : (o.legs || []).map((l: any) => l.aircraftName).filter(Boolean).join(" / ")}
+                  </div>
+                  <div className="text-[12px] text-[var(--muted)]">
+                    {o.sameAircraft !== false ? o.operatorName : (o.legs || []).map((l: any) => l.operatorName).filter(Boolean).join(" / ")}
+                    {o.category ? ` · ${o.category}` : ""}
+                  </div>
+                  <div className="text-[12px] font-mono space-y-0.5 pt-1 border-t border-[var(--line)]">
+                    <div className="flex justify-between"><span className="text-[var(--muted)] font-sans">Buying</span><span>{formatCurrency(Number(o.buying) || 0, o.currency || "EUR")}</span></div>
+                    <div className="flex justify-between"><span className="text-[var(--muted)] font-sans">Company margin</span><span>{formatCurrency(Number(o.companyMargin) || 0, o.currency || "EUR")}</span></div>
+                    {hasCurator && (
+                      <div className="flex justify-between"><span className="text-[var(--muted)] font-sans">Curator mark-up</span><span>{formatCurrency(Number(o.curatorMarkup) || 0, o.currency || "EUR")}</span></div>
+                    )}
+                    <div className="flex justify-between font-bold"><span className="font-sans">Client total</span><span>{formatCurrency(Number(o.clientTotal) || 0, o.currency || "EUR")}</span></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Boundary Notice: MOD-02 Enforcement Banner */}
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Shield className="w-4 h-4 text-slate-400 flex-shrink-0" />
             <span>
-              <strong>Quote Phase Boundary (MOD-02):</strong> This flight is in quotation stage. No invoices, flight briefs, operational reminders, or revenue recognition can exist before the Master Charter Agreement is officially executed.
+              <strong>Quote Phase Boundary:</strong> This flight is in quotation stage. No invoices, flight briefs, operational reminders, or revenue recognition can exist before the Master Charter Agreement is officially executed.
             </span>
           </div>
-          <span className="font-mono text-[11px] font-bold text-slate-500 uppercase tracking-wide">STAGE: QUOTED</span>
+          <span className="font-mono text-[12px] font-bold text-slate-500 uppercase tracking-wide">STAGE: QUOTED</span>
         </div>
 
         {/* Tab Navigation (Overview & Revisions) */}
@@ -309,7 +433,7 @@ export default function QuoteDetailPage() {
             <RotateCcw className="w-4 h-4" />
             <span>Revisions</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+              className={`px-2 py-0.5 rounded-full text-[12px] font-mono font-bold ${
                 activeTab === "revisions" ? "bg-amber-100 text-amber-800" : "bg-gray-100 text-gray-600"
               }`}
             >
@@ -359,7 +483,7 @@ export default function QuoteDetailPage() {
                         <td className="font-mono font-bold whitespace-nowrap">
                           {renderFormattedId(revDocId)}
                           {rev.id === quote.id && (
-                            <span className="ml-2 text-[10px] font-sans px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Viewing</span>
+                            <span className="ml-2 text-[12px] font-sans px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Viewing</span>
                           )}
                         </td>
                         <td>
@@ -369,7 +493,7 @@ export default function QuoteDetailPage() {
                           <span className="font-display font-bold text-xs block whitespace-nowrap">
                             {revLeg?.origin?.icao || "—"} ⇄ {revLeg?.destination?.icao || "—"}
                           </span>
-                          <span className="font-mono text-[10px] text-[var(--muted)]">
+                          <span className="font-mono text-[12px] text-[var(--muted)]">
                             {rev.aircraft?.name || "Private Jet"}
                           </span>
                         </td>
@@ -378,11 +502,11 @@ export default function QuoteDetailPage() {
                         </td>
                         <td>
                           {isLatest ? (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                               ACTIVE
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-red-100 text-red-800 border border-red-300">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-red-100 text-red-800 border border-red-300">
                               CANCELLED
                             </span>
                           )}
@@ -392,7 +516,7 @@ export default function QuoteDetailPage() {
                             <button
                               type="button"
                               onClick={() => openDocument(rev, "quotation")}
-                              className="btn-secondary text-[11px] py-1 px-2.5 flex items-center gap-1 text-[var(--accent)] hover:underline"
+                              className="btn-secondary text-[12px] py-1 px-2.5 flex items-center gap-1 text-[var(--accent)] hover:underline"
                             >
                               <FileText className="w-3.5 h-3.5" />
                               <span>Generate PDF</span>
@@ -400,7 +524,7 @@ export default function QuoteDetailPage() {
                             {rev.id !== quote.id && (
                               <Link
                                 href={`/quotes/${encodeURIComponent(revDocId)}`}
-                                className="text-[11px] font-mono text-[var(--muted)] hover:text-[var(--ink)] underline ml-1"
+                                className="text-[12px] font-mono text-[var(--muted)] hover:text-[var(--ink)] underline ml-1"
                               >
                                 View Details
                               </Link>
@@ -441,7 +565,7 @@ export default function QuoteDetailPage() {
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-[var(--ink)] text-[var(--card)] flex items-center justify-center font-bold text-[10px]">
+                        <span className="w-5 h-5 rounded-full bg-[var(--ink)] text-[var(--card)] flex items-center justify-center font-bold text-[12px]">
                           {leg.legNumber || idx + 1}
                         </span>
                         <span className="font-bold text-sm text-[var(--ink)] font-display">
@@ -451,7 +575,7 @@ export default function QuoteDetailPage() {
                           ({leg.origin?.city || (leg as any).from || "Origin"} to {leg.destination?.city || (leg as any).to || "Destination"})
                         </span>
                       </div>
-                      <div className="text-[11px] text-[var(--muted)] flex items-center gap-3 font-mono">
+                      <div className="text-[12px] text-[var(--muted)] flex items-center gap-3 font-mono">
                         <span>Date: <strong>{leg.flightDate || "TBD"}</strong></span>
                         <span>•</span>
                         <span>Depart: <strong>{leg.departureTimeLocal || "11:00"} LT</strong></span>
@@ -467,7 +591,7 @@ export default function QuoteDetailPage() {
                         {leg.paxCount || 2} Pax
                       </span>
                       {leg.aircraftType && (
-                        <span className="text-[10px] font-mono text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                        <span className="text-[12px] font-mono text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                           ✈ {leg.aircraftType}
                         </span>
                       )}
@@ -492,22 +616,22 @@ export default function QuoteDetailPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2 text-xs">
                   <div>
-                    <span className="text-[10px] font-bold text-[var(--muted)] uppercase block">AIRCRAFT MODEL</span>
+                    <span className="text-[12px] font-bold text-[var(--muted)] uppercase block">AIRCRAFT MODEL</span>
                     <span className="font-bold text-sm text-[var(--ink)] font-display">{quote.aircraft?.name || "Bombardier Challenger 350"}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-[var(--muted)] uppercase block">CABIN CAPACITY</span>
+                    <span className="text-[12px] font-bold text-[var(--muted)] uppercase block">CABIN CAPACITY</span>
                     <span className="text-[var(--ink)]">{quote.aircraft?.passengers || 8} Executive Seats • Enclosed Lavatory</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-[var(--muted)] uppercase block">CRUISE SPEED & RANGE</span>
+                    <span className="text-[12px] font-bold text-[var(--muted)] uppercase block">CRUISE SPEED & RANGE</span>
                     <span className="text-[var(--ink)] font-mono">{quote.aircraft?.cruiseSpeed || (quote.aircraft as any)?.speedKts || 450} KTAS • {quote.aircraft?.range || (quote.aircraft as any)?.rangeNm || 3200} NM</span>
                   </div>
                 </div>
 
                 {/* Aircraft Photo Previews */}
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="h-24 bg-slate-100 rounded-lg border border-[var(--line)] overflow-hidden flex items-center justify-center text-[10px] text-[var(--muted)]">
+                  <div className="h-24 bg-slate-100 rounded-lg border border-[var(--line)] overflow-hidden flex items-center justify-center text-[12px] text-[var(--muted)]">
                     {quote.aircraftCustomImages?.exterior || quote.aircraft?.imageExterior ? (
                       <img
                         src={quote.aircraftCustomImages?.exterior || quote.aircraft?.imageExterior}
@@ -518,7 +642,7 @@ export default function QuoteDetailPage() {
                       <span>Exterior Photo</span>
                     )}
                   </div>
-                  <div className="h-24 bg-slate-100 rounded-lg border border-[var(--line)] overflow-hidden flex items-center justify-center text-[10px] text-[var(--muted)]">
+                  <div className="h-24 bg-slate-100 rounded-lg border border-[var(--line)] overflow-hidden flex items-center justify-center text-[12px] text-[var(--muted)]">
                     {quote.aircraftCustomImages?.interior || quote.aircraft?.imageInterior ? (
                       <img
                         src={quote.aircraftCustomImages?.interior || quote.aircraft?.imageInterior}
@@ -536,18 +660,18 @@ export default function QuoteDetailPage() {
             {/* Additional Services & Write-ups Card (NF-07, NF-09, NF-10, NF-11) */}
             <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4">
               <h3 className="text-sm font-bold font-display text-[var(--ink)] m-0">
-                Concierge Services & Transfers (NF-09, NF-10, NF-11)
+                Concierge Services & Transfers
               </h3>
               <div className="space-y-2 text-xs">
                 {quote.services?.vipCateringDetails && (
                   <div className="p-3 bg-[var(--paper)] rounded-lg border border-[var(--line)]">
-                    <span className="font-bold text-[10px] uppercase text-[var(--muted)] block">VIP CATERING</span>
+                    <span className="font-bold text-[12px] uppercase text-[var(--muted)] block">VIP CATERING</span>
                     <p className="m-0 text-[var(--ink)]">{quote.services.vipCateringDetails}</p>
                   </div>
                 )}
                 {quote.services?.limousineService && (
                   <div className="p-3 bg-[var(--paper)] rounded-lg border border-[var(--line)]">
-                    <span className="font-bold text-[10px] uppercase text-[var(--muted)] block">GROUND TRANSPORTATION</span>
+                    <span className="font-bold text-[12px] uppercase text-[var(--muted)] block">GROUND TRANSPORTATION</span>
                     <p className="m-0 text-[var(--ink)]">
                       {(quote.groundTransportation as any)?.writeUp || quote.groundTransportation?.additionalRequirements?.specialInstructions || "VIP tarmac meet & greet with executive chauffeur transfer."}
                     </p>
@@ -555,7 +679,7 @@ export default function QuoteDetailPage() {
                 )}
                 {quote.services?.helicopterService && (
                   <div className="p-3 bg-[var(--paper)] rounded-lg border border-[var(--line)]">
-                    <span className="font-bold text-[10px] uppercase text-[var(--muted)] block">HELICOPTER TRANSFER</span>
+                    <span className="font-bold text-[12px] uppercase text-[var(--muted)] block">HELICOPTER TRANSFER</span>
                     <p className="m-0 text-[var(--ink)]">
                       {(quote.helicopterTransfer as any)?.writeUp || (quote.helicopterTransfer as any)?.instructions || "Direct helipad connection via twin-engine VIP helicopter."}
                     </p>
@@ -563,7 +687,7 @@ export default function QuoteDetailPage() {
                 )}
                 {quote.petDetails && (quote.petDetails as any).count > 0 && (
                   <div className="p-3 bg-[var(--paper)] rounded-lg border border-[var(--line)]">
-                    <span className="font-bold text-[10px] uppercase text-[var(--muted)] block">PET ACCOMMODATION (NF-07)</span>
+                    <span className="font-bold text-[12px] uppercase text-[var(--muted)] block">PET ACCOMMODATION</span>
                     <p className="m-0 text-[var(--ink)]">
                       {(quote.petDetails as any).count} pet(s) • Breed: {(quote.petDetails as any).breed || "Domestic"} • Weight: {(quote.petDetails as any).weight || "8"} kg • Cabin accommodation
                     </p>
@@ -604,7 +728,7 @@ export default function QuoteDetailPage() {
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between items-center text-slate-500 text-[11px]">
+                <div className="flex justify-between items-center text-slate-500 text-[12px]">
                   <span>VAT Exemption (Art. 44/196)</span>
                   <span>€ 0.00</span>
                 </div>
@@ -627,7 +751,7 @@ export default function QuoteDetailPage() {
               {/* Admin Internal Margin Indicator (Admin only) */}
               {isSuperAdminOrAdmin && (
                 <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-lg text-xs space-y-1">
-                  <span className="font-bold text-[10px] uppercase text-amber-900 block">INTERNAL MARGIN BREAKDOWN (ADMIN ONLY)</span>
+                  <span className="font-bold text-[12px] uppercase text-amber-900 block">INTERNAL MARGIN BREAKDOWN (ADMIN ONLY)</span>
                   {(() => {
                     // The builder saves margins as amounts (pricing.companyMargin / agentCommission) and as
                     // percentages of the buying cost (adminMarginValue / commissionPercentage). A margin typed in
@@ -653,18 +777,18 @@ export default function QuoteDetailPage() {
                       [Number.isFinite(amt) ? formatCurrency(amt, cur) : "", pct !== null ? `${pct} %` : ""].filter(Boolean).join(" · ") || "—";
                     return (
                       <>
-                        <div className="flex justify-between text-amber-800 text-[11px] font-mono">
+                        <div className="flex justify-between text-amber-800 text-[12px] font-mono">
                           <span>Company Margin:</span>
                           <span>{line(coAmt, coPct)}</span>
                         </div>
-                        <div className="flex justify-between text-amber-800 text-[11px] font-mono">
+                        <div className="flex justify-between text-amber-800 text-[12px] font-mono">
                           <span>Curator Mark-up:</span>
                           <span>{line(agAmt, agPct)}</span>
                         </div>
                       </>
                     );
                   })()}
-                  <span className="text-[10px] text-amber-700/80 block italic">Folded into charter total on client documents (MOD-09, MOD-15).</span>
+                  <span className="text-[12px] text-amber-700/80 block italic">Folded into charter total on client documents.</span>
                 </div>
               )}
             </div>
@@ -676,29 +800,29 @@ export default function QuoteDetailPage() {
               </h3>
               <div className="space-y-3 text-xs">
                 <div>
-                  <span className="text-[10px] font-bold text-[var(--muted)] uppercase block">ACCOUNT / ENTITY</span>
+                  <span className="text-[12px] font-bold text-[var(--muted)] uppercase block">ACCOUNT / ENTITY</span>
                   <span className="font-bold text-slate-900 block">{quote.client?.companyName || quote.client?.fullName || "Private Client"}</span>
-                  <span className="font-mono text-cyan-600 text-[11px]">{quote.accountNumber || "ACC-DIRECT"}</span>
+                  <span className="font-mono text-cyan-600 text-[12px]">{quote.accountNumber || "ACC-DIRECT"}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-[var(--muted)] uppercase block">AUTHORISED OWNER</span>
+                  <span className="text-[12px] font-bold text-[var(--muted)] uppercase block">AUTHORISED OWNER</span>
                   <span className="text-slate-800">{quote.client?.fullName || "Lead Passenger"}</span>
                 </div>
                 {(quote.client?.isHandledByPa || quote.isHandledByPa) && (quote.client?.paName || quote.paName) && (
                   <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-xs">
-                    <span className="font-bold block text-[10px] uppercase">REPRESENTATIVE / PA</span>
+                    <span className="font-bold block text-[12px] uppercase">REPRESENTATIVE / PA</span>
                     <span className="font-semibold">{quote.client?.paName || quote.paName}</span>
-                    <span className="block text-[10px] text-amber-700 font-mono mt-0.5">
+                    <span className="block text-[12px] text-amber-700 font-mono mt-0.5">
                       {[quote.client?.paEmail || quote.paEmail, quote.client?.paPhone || quote.paPhone].filter(Boolean).join(" • ")}
                     </span>
                   </div>
                 )}
                 <div>
-                  <span className="text-[10px] font-bold text-[var(--muted)] uppercase block">SEND DOCUMENTS TO</span>
+                  <span className="text-[12px] font-bold text-[var(--muted)] uppercase block">SEND DOCUMENTS TO</span>
                   <span className="text-slate-800 font-mono">{quote.client?.email || "Email pending"}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-[var(--muted)] uppercase block">ASSIGNED CURATOR</span>
+                  <span className="text-[12px] font-bold text-[var(--muted)] uppercase block">ASSIGNED CURATOR</span>
                   <span className="text-slate-800">{quote.agentName || "Direct Desk"}</span>
                 </div>
               </div>

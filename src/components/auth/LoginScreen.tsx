@@ -137,7 +137,7 @@ export default function LoginScreen() {
                     setResetEmail(email);
                     setIsResetOpen(true);
                   }}
-                  className="text-[11px] text-[#C9A052] hover:text-[#9A7A35] font-bold cursor-pointer"
+                  className="text-[12px] text-[#C9A052] hover:text-[#9A7A35] font-bold cursor-pointer"
                 >
                   Forgot Password?
                 </button>
@@ -162,16 +162,6 @@ export default function LoginScreen() {
                   title={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              <div className="flex items-center justify-between text-[11px] font-mono text-[#0F1420]/70 bg-[#F5F2EC] border border-[#E0DAD0] rounded-lg px-2.5 py-1.5 mt-1.5">
-                <span>Default password: <strong className="text-[#0F1420] font-bold font-mono">orbelo2026!</strong></span>
-                <button
-                  type="button"
-                  onClick={() => setPassword("orbelo2026!")}
-                  className="text-[10px] text-[#C9A052] font-bold hover:underline cursor-pointer"
-                >
-                  Auto-Fill
                 </button>
               </div>
             </div>
@@ -216,7 +206,7 @@ export default function LoginScreen() {
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-1">
                 <Check className="w-6 h-6 text-emerald-600 mx-auto" />
                 <p className="text-xs font-bold text-emerald-800">Password reset link sent!</p>
-                <p className="text-[11px] text-emerald-700">Check {resetEmail} for an expiring secure reset token.</p>
+                <p className="text-[12px] text-emerald-700">Check {resetEmail} for an expiring secure reset token.</p>
               </div>
             ) : (
               <form onSubmit={handleResetPassword} className="space-y-3">
@@ -224,7 +214,7 @@ export default function LoginScreen() {
                   Enter your corporate email address. A secure, time-limited reset link will be sent to your inbox.
                 </p>
                 <div>
-                  <label className="block text-[10px] font-mono uppercase text-gray-500 mb-1">Email Address</label>
+                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Email Address</label>
                   <input
                     type="email"
                     value={resetEmail}
@@ -256,7 +246,7 @@ export default function LoginScreen() {
 
       {/* Footer System Status */}
       <div className="text-center text-xs text-[#0F1420]/60 pb-2">
-        <p className="font-mono text-[11px]">
+        <p className="font-mono text-[12px]">
           OPS Dispatch v2.4 • Session Security Active
         </p>
       </div>
