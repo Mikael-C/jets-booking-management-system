@@ -545,6 +545,31 @@ router.post('/:id/send-to-curator', authorize('super_admin', 'admin', 'operation
 });
 
 /**
+ * POST /api/quotes/:id/share-with-curator   { document, ref }
+ * A document of a booked trip goes to the Curator (prototype "→ Curator"): it shows on their trip page, a message
+ * tagged with the trip lands in their conversation, and their bell rings. Nothing about the trip changes.
+ */
+const SHARE_LABEL = { quotation: 'Quote', charter_agreement: 'Charter agreement', invoice: 'Invoice', credit_note: 'Credit note', flight_brief: 'Flight brief' };
+router.post('/:id/share-with-curator', authorize('super_admin', 'admin', 'operations', 'finance'), async (req, res) => {
+  const booking = await findBooking(req.params.id);
+  if (!booking) return res.status(404).json({ message: 'Trip not found' });
+  const kind = SHARE_LABEL[req.body && req.body.document] ? req.body.document : null;
+  if (!kind) return res.status(400).json({ message: 'Choose the document to send.' });
+  if (!booking.agentEmail && !booking.sourceAgentRequestId) return res.status(400).json({ message: 'This trip has no Curator.' });
+  const ref = String((req.body && req.body.ref) || '').trim().slice(0, 60) || SHARE_LABEL[kind];
+  const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
+  recordSent(booking, { kind, ref, by, bookingId: booking.id || String(booking._id) });
+  await booking.save();
+  const text = `${SHARE_LABEL[kind]} ${ref} is on your trip page.`;
+  await postToCurator(booking, { text, user: req.user });
+  curatorUser(booking.agentEmail)
+    .then((who) => who && notify(who, { event: 'document_shared', ref, title: `${SHARE_LABEL[kind]} ${ref}`, text, link: '/agent/trips', priority: 'medium' }))
+    .catch(() => {});
+  createAuditEntry({ user: req.user, action: 'DOCUMENT_SENT_TO_CURATOR', entityType: 'Booking', entityId: ref, details: `${SHARE_LABEL[kind]} ${ref} sent to ${booking.agentName || booking.agentEmail || 'the Curator'}` }).catch(() => {});
+  res.json({ success: true, data: { kind, ref, sentAt: new Date().toISOString() } });
+});
+
+/**
  * Recheck after the Curator's choice (build pack §6 F7): "Not available" closes this version for signing and tells
  * the Curator; the desk then sends a new version with a replacement. "Available" is recorded when the agreement
  * is sent (send-to-curator), or here for a direct client.

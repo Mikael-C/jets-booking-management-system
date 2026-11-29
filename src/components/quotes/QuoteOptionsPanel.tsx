@@ -84,11 +84,11 @@ export function OptionsEditor({
   };
 
   return (
-    <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <div>
-          <h3 className="text-base font-bold text-[var(--ink)] m-0">Options</h3>
-          <p className="text-[12px] text-[var(--muted)] m-0">Offer 2 to 4 aircraft (A–D) on one quote. The client chooses one; the desk then rechecks it.</p>
+          <h2 style={{ margin: 0 }}>3 · Aircraft and options</h2>
+          <span className="mu">Up to 4 options. Each option covers every leg. The client chooses one; the desk then rechecks it.</span>
         </div>
         <label className="flex items-center gap-2 text-[13px] font-semibold text-[var(--ink)] cursor-pointer">
           <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} />
@@ -98,28 +98,16 @@ export function OptionsEditor({
 
       {enabled && (
         <>
-          <div className="flex items-center gap-1 border-b border-[var(--line)] overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setActive("A")}
-              className={`px-3.5 py-2 text-[13px] font-semibold border-b-2 -mb-px ${active === "A" ? "border-[var(--ink)] text-[var(--ink)]" : "border-transparent text-[var(--muted)]"}`}
-            >
-              Option A
-            </button>
-            {options.map((o) => (
-              <button
-                key={o.letter}
-                type="button"
-                onClick={() => setActive(o.letter)}
-                className={`px-3.5 py-2 text-[13px] font-semibold border-b-2 -mb-px ${active === o.letter ? "border-[var(--ink)] text-[var(--ink)]" : "border-transparent text-[var(--muted)]"}`}
-              >
-                Option {o.letter}
-              </button>
+          <div className="tabs">
+            {["A", ...options.map((o) => o.letter)].map((l) => (
+              <a key={l} role="tab" tabIndex={0} className={active === l ? "on" : ""} onClick={() => setActive(l as OptionLetter)} onKeyDown={(e) => e.key === "Enter" && setActive(l as OptionLetter)}>
+                Option {l}
+              </a>
             ))}
             {nextLetter && (
-              <button type="button" onClick={add} className="px-3.5 py-2 text-[13px] font-semibold text-blue-600 hover:underline">
+              <a role="button" tabIndex={0} onClick={add} onKeyDown={(e) => e.key === "Enter" && add()}>
                 + Add option
-              </button>
+              </a>
             )}
           </div>
 

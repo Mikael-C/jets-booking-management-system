@@ -1,4 +1,5 @@
 "use client";
+import { Ref as Oref } from "@/components/ui/proto";
 import React, { useMemo, useState } from "react";
 import TablePager, { usePagedRows } from "@/components/ui/TablePager";
 import { api } from "@/lib/api";
@@ -125,145 +126,108 @@ export default function AgentDocumentsView() {
   };
 
   const link = (label: string, onClick: () => void, key: string) => (
-    <button type="button" onClick={onClick} disabled={working === key} className={`${goldLinkCls} disabled:opacity-50`}>
+    <span className="link" style={{ opacity: working === key ? 0.5 : 1 }} onClick={() => working !== key && onClick()}>
       {label}
-    </button>
+    </span>
   );
-  const dot = <span className="text-white mx-1">·</span>;
+  const dot = <span className="mu"> · </span>;
 
   return (
     <div>
-      <PageTitle title="Documents" sub="What OrbAero has shared with you. Your own signed agreement is always here." />
-      <div className="mb-6 max-w-md">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search documents, trip or quote number…"
-          className={fieldCls}
-          aria-label="Search documents"
-        />
+      <div className="ph">
+        <h1>Documents</h1>
+        <div className="acts">
+          <input className="in" style={{ width: 260 }} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search documents, trip or quote" aria-label="Search documents" />
+        </div>
       </div>
       {!data ? (
         <LoadState loading={loading} error={error} onRetry={reload} />
       ) : (
-        <div className="space-y-6">
-          <div id="curator-shared-docs" className={`${cardCls} overflow-hidden px-3 py-1`}>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-white/[0.07]">
-                    <th className={`${thCls} w-[54%]`}>Document</th>
-                    <th className={thCls}>Version</th>
-                    <th className={thCls}>Updated</th>
-                    <th className={thCls} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {sharedRows.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                        {q ? "No shared document matches your search." : "Nothing shared with you yet."}
-                      </td>
-                    </tr>
+        <>
+          <div className="card" id="curator-shared-docs">
+            <h2>Your agreement with OrbAero</h2>
+            {sharedRows.length === 0 && <p className="s">{q ? "No shared document matches your search." : "Nothing shared with you yet."}</p>}
+            {sharedPage.pageRows.map((d) => (
+              <div className="row" key={d.code}>
+                <span>
+                  {d.title} {d.version ? <span className="mu">{d.version}</span> : null}
+                  {d.note ? <span className="mu"> · {d.note}</span> : null}
+                </span>
+                <span style={{ whiteSpace: "nowrap" }}>
+                  {d.kind === "agreement" &&
+                    (d.signed ? (
+                      <>
+                        <span className="pill ok">Signed</span>
+                        {dot}
+                        {link("PDF", () => openShared(d.code), d.code)}
+                      </>
+                    ) : (
+                      <>
+                        {link("PDF", () => openShared(d.code), d.code)}{" "}
+                        <button type="button" className="btn p sm" disabled={working === "sign"} onClick={sign}>
+                          Read and sign
+                        </button>
+                      </>
+                    ))}
+                  {d.kind === "conduct" && (
+                    <>
+                      {d.acknowledged ? <span className="pill ok">Acknowledged</span> : link("Acknowledge", () => acknowledge(d.code), `ack-${d.code}`)}
+                      {dot}
+                      {link("PDF", () => openShared(d.code), d.code)}
+                    </>
                   )}
-                  {sharedPage.pageRows.map((d) => (
-                    <tr key={d.code} className="border-b border-white/[0.05] last:border-0">
-                      <td className={`${tdCls} text-[16px]`}>
-                        <span className="font-bold text-white">{d.title}</span>
-                        {d.note && <span className={d.noteBold ? "font-bold text-white" : "text-white"}> {d.note}</span>}
-                      </td>
-                      <td className={`${tdCls} font-mono`}>{d.version}</td>
-                      <td className={`${tdCls} whitespace-nowrap`}>{d.updated}</td>
-                      <td className={`${tdCls} whitespace-nowrap`}>
-                        {d.kind === "agreement" && (
-                          <>
-                            {link("PDF", () => openShared(d.code), d.code)}
-                            {!d.signed && (
-                              <>
-                                {dot}
-                                {link("Sign", sign, "sign")}
-                              </>
-                            )}
-                          </>
-                        )}
-                        {d.kind === "conduct" && (
-                          <>
-                            {link("PDF", () => openShared(d.code), d.code)}
-                            {dot}
-                            {d.acknowledged ? <Badge tone="green">Acknowledged</Badge> : link("Acknowledge", () => acknowledge(d.code), `ack-${d.code}`)}
-                          </>
-                        )}
-                        {d.kind === "kit" && (
-                          <>
-                            {link("Open", () => openShared(d.code), d.code)}
-                            {dot}
-                            {link("PDF", () => openShared(d.code), d.code)}
-                          </>
-                        )}
-                        {d.kind === "brochure" && link("PDF to forward", () => openShared(d.code, true), d.code)}
-                        {d.kind === "pdf" && link("PDF", () => openShared(d.code), d.code)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  {d.kind === "kit" && link("Open", () => openShared(d.code), d.code)}
+                  {d.kind === "brochure" && link("PDF to forward", () => openShared(d.code, true), d.code)}
+                  {d.kind === "pdf" && link("PDF", () => openShared(d.code), d.code)}
+                </span>
+              </div>
+            ))}
             <TablePager {...sharedPage} label="documents" scrollToId="curator-shared-docs" />
           </div>
 
-          <div id="curator-desk-docs">
-            <h2 className="text-[19px] font-bold text-white mt-2 mb-3">From the desk</h2>
-            <div className={`${cardCls} overflow-hidden px-3 py-1`}>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-white/[0.07]">
-                      <th className={`${thCls} w-[54%]`}>Document</th>
-                      <th className={thCls}>Version</th>
-                      <th className={thCls}>Updated</th>
-                      <th className={thCls} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {deskRows.length === 0 && (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                          {q
-                            ? "No document from the desk matches your search."
-                            : "Quotes, contracts, invoices and flight briefs for your trips show here as soon as the desk produces them."}
-                        </td>
-                      </tr>
-                    )}
-                    {deskPage.pageRows.map((d) => (
-                      <tr key={d.key} className="border-b border-white/[0.05] last:border-0">
-                        <td className={`${tdCls} text-[16px]`}>
-                          <span className="font-bold text-white">{d.label}</span> <DocRef value={d.ref} className="text-[15px]" />
-                          <span className="text-[#A8B3C2]"> · {d.title}</span>
-                        </td>
-                        <td className={`${tdCls} font-mono`}>{d.version}</td>
-                        <td className={`${tdCls} whitespace-nowrap`}>{d.updated}</td>
-                        <td className={`${tdCls} whitespace-nowrap`}>
-                          <button
-                            type="button"
-                            disabled={busy === d.key}
-                            onClick={() => open(d.key, d.bookingId, d.docType, { invoice: d.invoice, creditNote: d.creditNote })}
-                            className={`${goldLinkCls} disabled:opacity-50`}
-                          >
-                            {busy === d.key ? "Opening…" : "PDF"}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <TablePager {...deskPage} label="documents" scrollToId="curator-desk-docs" />
-            </div>
+          <div className="card" id="curator-desk-docs">
+            <h2>From the desk</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Type</th>
+                  <th>Date</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {deskRows.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="s">
+                      {q ? "No document from the desk matches your search." : "Quotes, agreements, invoices and flight briefs for your trips show here as soon as the desk produces them."}
+                    </td>
+                  </tr>
+                )}
+                {deskPage.pageRows.map((d) => (
+                  <tr key={d.key}>
+                    <td>
+                      <Oref value={refText(d.ref)} />
+                    </td>
+                    <td>
+                      {d.label}
+                      {d.title ? <span className="mu"> · {d.title}</span> : null}
+                    </td>
+                    <td>{d.updated}</td>
+                    <td style={{ textAlign: "right" }}>
+                      <span className="link" onClick={() => busy !== d.key && open(d.key, d.bookingId, d.docType, { invoice: d.invoice, creditNote: d.creditNote })}>
+                        {busy === d.key ? "Opening…" : "PDF"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <TablePager {...deskPage} label="documents" scrollToId="curator-desk-docs" />
           </div>
-        </div>
+        </>
       )}
-      <p className="text-[15px] text-[#93A1B5] mt-5">Downloads carry your name and the date. Please don&apos;t forward the agreement or code of conduct.</p>
+      <p className="mu">Downloads carry your name and the date. Please don&apos;t forward the agreement or code of conduct.</p>
     </div>
   );
 }

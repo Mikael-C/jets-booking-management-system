@@ -5,7 +5,6 @@ import { api } from "@/lib/api";
 import type { Airport } from "@/types/aviation";
 import { useAirportDirectory } from "@/lib/airportDirectory";
 import CuratorAirportInput from "./CuratorAirportInput";
-import { GoldButton, cardCls, fieldCls, goldLinkCls, labelCls, tdCls, thCls } from "./curatorUi";
 
 interface EstimateRow {
   key: string;
@@ -38,6 +37,7 @@ export default function AgentPriceEstimateView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [cat, setCat] = useState<string>(params?.get("category") || "");
   const [airports] = useAirportDirectory();
 
   // Airports given in the link (e.g. from "Request this" or a shared estimate)
@@ -107,133 +107,112 @@ export default function AgentPriceEstimateView() {
     router.push(`/agent/requests/new?${q.toString()}`);
   };
 
+  // One amount for the chosen category (prototype cEstimate); the smallest category that seats everyone by default
+  const chosen = rows && rows.length ? rows.find((r) => r.key === cat) || rows[0] : null;
+
   return (
     <div>
-      <h1 className="text-[32px] leading-tight font-bold text-white tracking-tight m-0">Price estimate</h1>
-      <p className="text-[15px] text-[#93A1B5] mt-1.5 mb-6">
-        Estimate, not a quote: the public market rate plus OrbAero&apos;s mark-up. Your own mark-up is not included. The desk confirms the real price.
-      </p>
-
-      <div className={`${cardCls} p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6`}>
-        <div>
-          <label className={labelCls}>From</label>
-          <CuratorAirportInput
-            value={from}
-            onChange={(code, a) => {
-              setFrom(code);
-              setFromAp(a || null);
-            }}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>To</label>
-          <CuratorAirportInput
-            value={to}
-            onChange={(code, a) => {
-              setTo(code);
-              setToAp(a || null);
-            }}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Date</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={fieldCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Passengers</label>
-          <input type="number" min={1} max={19} value={pax} onChange={(e) => setPax(e.target.value)} className={fieldCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Trip</label>
-          <select value={trip} onChange={(e) => setTrip(e.target.value as "return" | "one_way")} className={fieldCls}>
-            <option value="return">Return same day</option>
-            <option value="one_way">One way</option>
-          </select>
-        </div>
+      <div className="ph">
+        <h1>Price estimate</h1>
       </div>
-
-      <div className={`${cardCls} overflow-hidden px-3 py-1 mb-6`}>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-white/[0.07]">
-                <th className={thCls}>Category</th>
-                <th className={thCls}>Seats</th>
-                <th className={thCls}>Flying time each way</th>
-                <th className={`${thCls} text-right`}>Estimate, {trip === "return" ? "return" : "one way"} · not a quote</th>
-                <th className={thCls} />
-              </tr>
-            </thead>
-            <tbody>
-              {!rows && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                    {error ? <span className="text-[#F08C8C]">{error}</span> : loading ? "Working out the ranges…" : "Pick both airports to see the ranges."}
-                  </td>
-                </tr>
+      <div className="grid2">
+        <div className="card">
+          <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div>
+              <label className="f">From</label>
+              <CuratorAirportInput
+                value={from}
+                onChange={(code, a) => {
+                  setFrom(code);
+                  setFromAp(a || null);
+                }}
+              />
+            </div>
+            <div>
+              <label className="f">To</label>
+              <CuratorAirportInput
+                value={to}
+                onChange={(code, a) => {
+                  setTo(code);
+                  setToAp(a || null);
+                }}
+              />
+            </div>
+            <div>
+              <label className="f">Date</label>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="in" />
+            </div>
+            <div>
+              <label className="f">Passengers</label>
+              <input type="number" min={1} max={19} value={pax} onChange={(e) => setPax(e.target.value)} className="in" />
+            </div>
+          </div>
+          <div className="row" style={{ marginTop: 10 }}>
+            <span>Category</span>
+            <span>
+              {rows && rows.length ? (
+                <select className="in" style={{ width: "auto" }} value={chosen?.key || ""} onChange={(e) => setCat(e.target.value)}>
+                  {rows.map((r) => (
+                    <option key={r.key} value={r.key}>
+                      {r.label} · {r.seats} seats
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="mu">Pick both airports</span>
               )}
-              {rows && rows.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                    No category seats {pax} passengers. Ask the desk for a larger aircraft.
-                  </td>
-                </tr>
+            </span>
+          </div>
+          <div className="row">
+            <span>Round trip</span>
+            <span>
+              <select className="in" style={{ width: "auto" }} value={trip} onChange={(e) => setTrip(e.target.value as "return" | "one_way")}>
+                <option value="return">Yes · back the same day</option>
+                <option value="one_way">No · one way</option>
+              </select>
+            </span>
+          </div>
+        </div>
+
+        <div className="card">
+          <h2>Estimated client price</h2>
+          {!chosen ? (
+            <p className="s">{error ? error : loading ? "Working out the estimate…" : rows && rows.length === 0 ? `No category seats ${pax} passengers. Ask the desk for a larger aircraft.` : "Pick both airports to see the estimate."}</p>
+          ) : (
+            <>
+              <div style={{ fontSize: 28, fontWeight: 600 }}>{chosen.estimate !== undefined ? `$ ${usd(chosen.estimate)}` : `$ ${usd(chosen.low)} – ${usd(chosen.high)}`}</div>
+              <div className="s">
+                {[chosen.label, trip === "return" ? "round trip" : "one way", pax ? `${pax} pax` : "", chosen.flyingTime ? `${chosen.flyingTime} each way` : ""].filter(Boolean).join(" · ")}
+              </div>
+              {chosen.estimate !== undefined && (
+                <>
+                  <div className="row" style={{ marginTop: 10 }}>
+                    <span className="s">Public market rate</span>
+                    <span>$ {usd(chosen.publicRate || 0)}</span>
+                  </div>
+                  <div className="row">
+                    <span className="s">OrbAero mark-up {chosen.markupPct} %</span>
+                    <span>$ {usd(chosen.markup || 0)}</span>
+                  </div>
+                </>
               )}
-              {rows?.map((r) => (
-                <tr key={r.key} className="border-b border-white/[0.05] last:border-0">
-                  <td className={`${tdCls} font-bold text-white text-[16px]`}>{r.label}</td>
-                  <td className={tdCls}>{r.seats}</td>
-                  <td className={tdCls}>{r.flyingTime}</td>
-                  <td className={`${tdCls} text-right whitespace-nowrap`}>
-                    {r.estimate !== undefined ? (
-                      <>
-                        <div className="font-bold text-[#E0C17C] text-[17px]">$ {usd(r.estimate)}</div>
-                        <div className="text-[13px] text-[#93A1B5]">Public rate $ {usd(r.publicRate || 0)}</div>
-                        <div className="text-[13px] text-[#93A1B5]">
-                          OrbAero mark-up {r.markupPct} % · $ {usd(r.markup || 0)}
-                        </div>
-                      </>
-                    ) : (
-                      <span className="font-bold text-[#E0C17C]">
-                        $ {usd(r.low)} – {usd(r.high)}
-                      </span>
-                    )}
-                  </td>
-                  <td className={`${tdCls} whitespace-nowrap`}>
-                    <button type="button" onClick={() => requestThis(r)} className={goldLinkCls}>
-                      Turn into a request
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              <div className="mu" style={{ marginTop: 8 }}>
+                An estimate from public market data, not a quote. Your own mark-up is added when the desk quotes. Valid for orientation only.
+                {placeholders ? " Shown as a range until the rate table is filled in Settings." : ""}
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10, gap: 10 }}>
+                <span className="link" onClick={copy}>
+                  {copied ? "Copied" : "Copy for WhatsApp"}
+                </span>
+                <button type="button" className="btn p" onClick={() => requestThis(chosen)}>
+                  Turn into a request
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6">
-        <div className={`${cardCls} p-6`}>
-          <h3 className="text-[19px] font-bold text-white m-0 mb-3">How the estimate is built</h3>
-          <p className="text-[15px] text-[#A8B3C2] leading-relaxed m-0">
-            Public rate: hourly rates by category from the rate table in Settings × flying time, plus typical landing, handling and waiting fees.
-            Then OrbAero&apos;s mark-up (Settings). December peak season adds about 15 %. Your own mark-up comes on top when the desk quotes.
-            {placeholders ? " Ranges shown are placeholders until the rate table is filled." : ""}
-          </p>
-        </div>
-        <div className={`${cardCls} p-6`}>
-          <h3 className="text-[19px] font-bold text-white m-0 mb-3">Share</h3>
-          <p className="text-[15px] text-[#A8B3C2] leading-relaxed mt-0 mb-4">
-            {shareText ? <>Send as text: “{shareText}”</> : "Pick a route to get a message you can send."}
-          </p>
-          <GoldButton className="w-full rounded-full" onClick={copy} disabled={!shareText}>
-            {copied ? "Copied" : "Copy for WhatsApp"}
-          </GoldButton>
-        </div>
-      </div>
-
-      <p className="text-[15px] text-[#93A1B5] mt-5">
-        Each estimate uses no tokens. Turning it into a request uses 1 token, as usual.
-      </p>
+      <p className="mu">Each estimate uses no tokens. Turning it into a request uses 1 token, as usual.</p>
     </div>
   );
 }

@@ -1,18 +1,15 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import Oid from "@/components/ui/Oid";
+import { Ref } from "@/components/ui/proto";
+import TablePager, { usePagedRows } from "@/components/ui/TablePager";
+import { useCurators, CuratorCell } from "@/lib/useCurators";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { Booking } from "@/types/aviation";
 import { extractFeToken, renderFormattedId } from "@/lib/idGenerator";
 import { formatCurrency } from "@/lib/pricingCalculator";
-import {
-  Search,
-  ChevronDown,
-  RotateCw
-} from "lucide-react";
 
 type BookingFilter =
   | "upcoming"
@@ -50,6 +47,10 @@ interface BookingRowData {
   section: "this_week" | "later";
   status: "confirmed" | "flown" | "cancelled" | "booked";
   createdAt: string;
+  agentEmail?: string;
+  agentName?: string;
+  legDates?: string[];
+  roundTrip?: boolean;
 }
 
 // Baseline mock data removed per request - purely dynamic from aviationContext
@@ -149,7 +150,11 @@ export default function BookingsView() {
         },
         section: isThisWeek ? "this_week" : "later",
         status: (latest.status as any) || "confirmed",
-        createdAt: latest.createdAt || new Date().toISOString()
+        createdAt: latest.createdAt || new Date().toISOString(),
+        agentEmail: (latest as any).agentEmail || "",
+        agentName: latest.agentName || "",
+        legDates: (latest.legs || []).map((l: any) => l?.flightDate).filter(Boolean),
+        roundTrip: latest.tripType === "round_trip"
       });
     });
 
@@ -208,424 +213,89 @@ export default function BookingsView() {
     router.push(`/trips/${rootId}/itinerary`);
   };
 
+  const curatorDir = useCurators();
+  const paged = usePagedRows(filteredRows, 20, activeFilter);
+  const shortDay = (v?: string) => {
+    if (!v) return "";
+    const d = new Date(String(v).length === 10 ? `${v}T12:00:00` : v);
+    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  };
+  const datesOf = (r: BookingRowData) => {
+    const ds = r.legDates || [];
+    if (!ds.length) return r.departureDate;
+    const first = shortDay(ds[0]);
+    const last = ds.length > 1 ? shortDay(ds[ds.length - 1]) : "";
+    return last && last !== first ? `${first} – ${last}` : first;
+  };
+  const statusPill = (r: BookingRowData) => {
+    if (r.status === "cancelled") return <span className="pill bad">Cancelled</span>;
+    if (r.status === "flown") return <span className="pill gr">Flown · to close</span>;
+    const pax = r.readiness.paxStatus !== "ok" && r.readiness.paxLabel ? <span className="mu"> · {r.readiness.paxLabel}</span> : null;
+    if (r.paymentStatus === "paid") return <><span className="pill ok">Paid</span>{pax}</>;
+    if (r.paymentStatus === "partially_paid") return <><span className="pill warn">{r.paymentLabel || "Part paid"}</span>{pax}</>;
+    return <><span className="pill warn">Awaiting payment</span>{pax}</>;
+  };
+
   return (
-    <div className="w-full space-y-5 pb-12">
-      {/* ─── Header ─────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 m-0">
-          Bookings
-        </h1>
-
-        <div className="flex items-center gap-1.5 self-start sm:self-auto">
-          <button
-            type="button"
-            className="bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-2xs transition-colors"
-          >
-            List
-          </button>
-          <button
-            type="button"
-            className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-2xs transition-colors"
-          >
-            Calendar
-          </button>
-          <button
-            type="button"
-            className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-2xs transition-colors"
-          >
-            Export
-          </button>
-          <button
-            type="button"
-            onClick={() => refreshBookings()}
-            disabled={isBookingsLoading}
-            className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-medium shadow-2xs transition-colors flex items-center gap-1.5"
-            title="Refresh bookings from server"
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${isBookingsLoading ? "animate-spin text-blue-600" : ""}`} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ─── Filter Pills & Search ─────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative min-w-[260px]">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search ID, client, tail, ICAO..."
-              className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400 font-sans shadow-2xs"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveFilter("upcoming")}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-              activeFilter === "upcoming"
-                ? "bg-[#0f172a] text-white"
-                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            Upcoming {counts.upcoming}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveFilter("flying_this_week")}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-              activeFilter === "flying_this_week"
-                ? "bg-[#0f172a] text-white"
-                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            Flying this week {counts.flying_this_week}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveFilter("unpaid")}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-              activeFilter === "unpaid"
-                ? "bg-[#0f172a] text-white"
-                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            Unpaid {counts.unpaid}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveFilter("missing_data")}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-              activeFilter === "missing_data"
-                ? "bg-[#0f172a] text-white"
-                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            Missing data {counts.missing_data}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveFilter("flown_to_close")}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-              activeFilter === "flown_to_close"
-                ? "bg-[#0f172a] text-white"
-                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            Flown · to close {counts.flown_to_close}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveFilter("cancelled")}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-              activeFilter === "cancelled"
-                ? "bg-[#0f172a] text-white"
-                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            Cancelled
-          </button>
-        </div>
-
-        {/* Sort */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-500 self-end lg:self-auto shrink-0">
-          <span>Sort</span>
-          <select
-            value={sortOption}
-            onChange={(e) => setSortOption(e.target.value as any)}
-            className="bg-white border border-slate-200 rounded-md px-2.5 py-1 text-xs text-slate-700 font-medium focus:outline-none focus:border-slate-400 cursor-pointer shadow-2xs"
-          >
-            <option value="newest">Newest booking first</option>
-            <option value="departure">Next departure first</option>
+    <>
+      <div className="ph">
+        <h1>Bookings</h1>
+        <div className="acts">
+          <select className="in" style={{ width: "auto" }} value={activeFilter} onChange={(e) => setActiveFilter(e.target.value as BookingFilter)}>
+            <option value="upcoming">Upcoming ({counts.upcoming})</option>
+            <option value="flying_this_week">Flying this week ({counts.flying_this_week})</option>
+            <option value="unpaid">Unpaid ({counts.unpaid})</option>
+            <option value="missing_data">Missing data ({counts.missing_data})</option>
+            <option value="flown_to_close">Flown, to close ({counts.flown_to_close})</option>
+            <option value="cancelled">Cancelled ({counts.cancelled})</option>
+          </select>
+          <select className="in" style={{ width: "auto" }} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}>
+            <option value="">All Curators</option>
+            {Array.from(new Set(combinedRows.map((r) => r.curator).filter((n) => n && n !== "Direct client")))
+              .sort()
+              .map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
           </select>
         </div>
       </div>
 
-      {/* ─── Table ─────────────────────────────────────────────────────────── */}
-      <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200/80 text-[12px] font-semibold text-slate-500 uppercase tracking-wider bg-white">
-                <th className="py-3 px-4">TRIP</th>
-                <th className="py-3 px-4">NEXT DEPARTURE</th>
-                <th className="py-3 px-4">ROUTE</th>
-                <th className="py-3 px-4">ACCOUNT · CURATOR</th>
-                <th className="py-3 px-4">AIRCRAFT · TAIL</th>
-                <th className="py-3 px-4">PAX</th>
-                <th className="py-3 px-4">PRICE</th>
-                <th className="py-3 px-4">PAYMENT</th>
-                <th className="py-3 px-4">OPS READINESS</th>
+      <div className="card" style={{ padding: "4px 8px" }} id="bookings-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Route and dates</th>
+              <th>Curator</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paged.pageRows.map((r) => (
+              <tr key={r.id} className="cl" onClick={() => handleRowClick(r.rootId)}>
+                <td>
+                  <Ref value={r.tripCode} />
+                </td>
+                <td>{[r.roundTrip ? r.route.replace(" → ", " ⇄ ") : r.route, datesOf(r), r.pax ? `${r.pax} pax` : ""].filter(Boolean).join(" · ")}</td>
+                <td>
+                  <CuratorCell email={r.agentEmail} name={r.agentName} find={curatorDir.find} />
+                </td>
+                <td>{statusPill(r)}</td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {/* THIS WEEK Section */}
-              {thisWeekItems.length > 0 && (
-                <>
-                  <tr className="bg-slate-50/60 text-[12px] font-bold text-slate-400 uppercase tracking-wider">
-                    <td colSpan={9} className="py-2 px-4">
-                      THIS WEEK
-                    </td>
-                  </tr>
-                  {thisWeekItems.map((item) => (
-                    <tr
-                      key={item.id}
-                      onClick={() => handleRowClick(item.rootId)}
-                      className="hover:bg-slate-50/80 transition-colors cursor-pointer"
-                    >
-                      {/* Trip */}
-                      <td className="py-3 px-4">
-                        <span className="font-mono font-bold text-slate-900 block">
-                          <Oid id={item.tripCode} />
-                        </span>
-                        <span className="text-[12px] text-slate-400 font-mono">
-                          {item.versionsCount} {item.versionsCount === 1 ? "version" : "versions"}
-                        </span>
-                      </td>
-
-                      {/* Next departure */}
-                      <td className="py-3 px-4">
-                        <span className="font-medium text-slate-900 block">
-                          {item.departureDate}
-                        </span>
-                        <span className="text-[12px] text-slate-500 font-mono">
-                          {item.departureTimeStr}
-                        </span>
-                      </td>
-
-                      {/* Route */}
-                      <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">
-                        {item.route}
-                      </td>
-
-                      {/* Account · Curator */}
-                      <td className="py-3 px-4">
-                        <span className="font-medium text-slate-900 block">
-                          {item.account}
-                        </span>
-                        <span className="text-[12px] text-slate-500">
-                          {item.curator}
-                        </span>
-                      </td>
-
-                      {/* Aircraft · Tail */}
-                      <td className="py-3 px-4">
-                        <span className="text-slate-900 block">
-                          {item.aircraftCategory} · {item.aircraftModel}
-                        </span>
-                        <span className="text-[12px] text-slate-500 font-mono">
-                          {item.tailNumber}
-                        </span>
-                      </td>
-
-                      {/* Pax */}
-                      <td className="py-3 px-4 font-mono font-medium text-slate-900">
-                        {item.pax}
-                      </td>
-
-                      {/* Price */}
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
-                        {item.price}
-                      </td>
-
-                      {/* Payment */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {item.paymentStatus === "paid" && (
-                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                            Paid
-                          </span>
-                        )}
-                        {item.paymentStatus === "partially_paid" && (
-                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
-                            {item.paymentLabel}
-                          </span>
-                        )}
-                        {item.paymentStatus === "awaiting_wire" && (
-                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-[#FEF3C7] text-[#92400E] border border-amber-200/80">
-                            Awaiting wire
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Ops Readiness */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {item.readiness.paxLabel && (
-                            <span
-                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
-                                item.readiness.paxStatus === "ok"
-                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                                  : "bg-amber-50 text-amber-800 border border-amber-200/80"
-                              }`}
-                            >
-                              {item.readiness.paxLabel}
-                            </span>
-                          )}
-
-                          {item.readiness.slotLabel && (
-                            <span
-                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
-                                item.readiness.slotStatus === "alert"
-                                  ? "bg-amber-50 text-amber-800 border border-amber-200/80"
-                                  : "bg-slate-100 text-slate-600 border border-slate-200"
-                              }`}
-                            >
-                              {item.readiness.slotLabel}
-                            </span>
-                          )}
-
-                          {item.readiness.permitLabel && (
-                            <span
-                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
-                                item.readiness.permitStatus === "ok"
-                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                                  : "bg-slate-100 text-slate-600 border border-slate-200"
-                              }`}
-                            >
-                              {item.readiness.permitLabel}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </>
-              )}
-
-              {/* LATER Section */}
-              {laterItems.length > 0 && (
-                <>
-                  <tr className="bg-slate-50/60 text-[12px] font-bold text-slate-400 uppercase tracking-wider">
-                    <td colSpan={9} className="py-2 px-4">
-                      LATER
-                    </td>
-                  </tr>
-                  {laterItems.map((item) => (
-                    <tr
-                      key={item.id}
-                      onClick={() => handleRowClick(item.rootId)}
-                      className="hover:bg-slate-50/80 transition-colors cursor-pointer"
-                    >
-                      {/* Trip */}
-                      <td className="py-3 px-4">
-                        <span className="font-mono font-bold text-slate-900 block">
-                          <Oid id={item.tripCode} />
-                        </span>
-                        <span className="text-[12px] text-slate-400 font-mono">
-                          {item.versionsCount} {item.versionsCount === 1 ? "version" : "versions"}
-                        </span>
-                      </td>
-
-                      {/* Next departure */}
-                      <td className="py-3 px-4">
-                        <span className="font-medium text-slate-900 block">
-                          {item.departureDate}
-                        </span>
-                        <span className="text-[12px] text-slate-500 font-mono">
-                          {item.departureTimeStr}
-                        </span>
-                      </td>
-
-                      {/* Route */}
-                      <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">
-                        {item.route}
-                      </td>
-
-                      {/* Account · Curator */}
-                      <td className="py-3 px-4">
-                        <span className="font-medium text-slate-900 block">
-                          {item.account}
-                        </span>
-                        <span className="text-[12px] text-slate-500">
-                          {item.curator}
-                        </span>
-                      </td>
-
-                      {/* Aircraft · Tail */}
-                      <td className="py-3 px-4">
-                        <span className="text-slate-900 block">
-                          {item.aircraftCategory} · {item.aircraftModel}
-                        </span>
-                        <span className="text-[12px] text-slate-500 font-mono">
-                          {item.tailNumber}
-                        </span>
-                      </td>
-
-                      {/* Pax */}
-                      <td className="py-3 px-4 font-mono font-medium text-slate-900">
-                        {item.pax}
-                      </td>
-
-                      {/* Price */}
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
-                        {item.price}
-                      </td>
-
-                      {/* Payment */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {item.paymentStatus === "paid" && (
-                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                            Paid
-                          </span>
-                        )}
-                        {item.paymentStatus === "partially_paid" && (
-                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80">
-                            {item.paymentLabel}
-                          </span>
-                        )}
-                        {item.paymentStatus === "awaiting_wire" && (
-                          <span className="px-2 py-0.5 rounded text-[12px] font-medium bg-[#FEF3C7] text-[#92400E] border border-amber-200/80">
-                            Awaiting wire
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Ops Readiness */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {item.readiness.paxLabel && (
-                            <span
-                              className={`px-2 py-0.5 rounded text-[12px] font-medium ${
-                                item.readiness.paxStatus === "ok"
-                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                                  : item.readiness.paxStatus === "alert"
-                                  ? "bg-amber-50 text-amber-800 border border-amber-200/80"
-                                  : "bg-slate-100 text-slate-600 border border-slate-200"
-                              }`}
-                            >
-                              {item.readiness.paxLabel}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </>
-              )}
-
-              {filteredRows.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="text-center py-12 text-slate-400">
-                    No bookings found matching this filter.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            ))}
+            {filteredRows.length === 0 && (
+              <tr>
+                <td colSpan={4} className="s">
+                  {isBookingsLoading && !bookings.length ? "Loading bookings…" : "No bookings in this view."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <TablePager {...paged} label="bookings" scrollToId="bookings-table" />
       </div>
-
-      {/* ─── Footer Note ───────────────────────────────────────────────────── */}
-      <div className="text-xs text-slate-400">
-        Only trips with a signed contract appear here. One row per trip, showing its latest version. Click a row to open the Trip page.
-      </div>
-    </div>
+    </>
   );
 }

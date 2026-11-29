@@ -8,7 +8,7 @@ import CuratorAirportInput from "./CuratorAirportInput";
 import { AddClientModal, CuratorClient } from "./AgentClientsView";
 import { GhostButton, GoldButton, announceTokens, cardCls, fieldCls, goldLinkCls, labelCls } from "./curatorUi";
 
-const STEPS = ["Client", "Route & dates", "Aircraft", "Passengers, luggage, pets", "Services", "Margin & send"];
+const STEPS = ["Client", "Route and dates", "Aircraft and options", "Passengers, luggage, pets", "Services", "Mark-up and send"];
 const CATEGORIES = ["Light", "Midsize", "Super midsize", "Heavy", "Ultra long range"];
 const CATEGORY_FROM_KEY: Record<string, string> = { light: "Light", midsize: "Midsize", "super-midsize": "Super midsize", large: "Heavy", "ultra-long-range": "Ultra long range" };
 const VEHICLES = ["Sedan", "SUV", "Van", "Luxury"];
@@ -73,11 +73,9 @@ const dayShort = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 };
 
-const pillCls = (on: boolean, size: "md" | "sm" = "md") =>
-  `rounded-full border font-semibold transition-colors ${size === "md" ? "px-5 py-2 text-[15px]" : "px-4 py-1.5 text-[14px]"} ${
-    on ? "bg-[#C9A24A] border-[#C9A24A] text-[#0B121C]" : "bg-transparent border-[#2A3749] text-[#D5DCE5] hover:border-[#3A4A60]"
-  }`;
-const boxCls = "border border-[#263345] rounded-xl p-5";
+// Choices as prototype buttons: dark when chosen
+const pillCls = (on: boolean, size: "md" | "sm" = "md") => `btn ${size === "sm" ? "sm" : ""} ${on ? "p" : ""}`;
+const boxCls = "card";
 const legTitleCls = "font-mono font-bold text-[15px] text-white mb-3";
 const checkCls = "w-4 h-4 accent-[#2F7BF6]";
 
@@ -297,53 +295,56 @@ export default function AgentNewRequestWizard() {
   const updateHeli = (i: number, patch: Partial<HeliLeg>) => setHeli((prev) => prev.map((h, j) => (j === i ? { ...h, ...patch } : h)));
   const legHead = (i: number) => `Leg ${i + 1} · ${flightLegs[i]?.from || "—"} → ${flightLegs[i]?.to || "—"}`;
 
-  const nextLabel = step < 6 ? `Next: ${STEPS[step]}` : "";
+  const nextLabel = step < 6 ? `Continue to ${step + 1}` : "";
   const nav = (
-    <div className="flex items-center gap-3 mt-6">
-      {step > 1 && <GhostButton onClick={() => go(step - 1)}>Back</GhostButton>}
-      {step < 6 && <GoldButton onClick={() => go(step + 1)}>{nextLabel}</GoldButton>}
+    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14 }}>
+      {step > 1 ? (
+        <button type="button" className="btn" onClick={() => go(step - 1)}>
+          Back
+        </button>
+      ) : (
+        <span />
+      )}
+      {step < 6 && (
+        <button type="button" className="btn p" onClick={() => go(step + 1)}>
+          {nextLabel}
+        </button>
+      )}
     </div>
   );
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-4 mb-6">
+      <div className="ph">
         <div>
-          <h1 className="text-[32px] leading-tight font-bold text-white tracking-tight m-0">New request</h1>
-          <p className="text-[15px] text-[#93A1B5] mt-1.5 mb-0">
-            {step === 1 ? "Pick an existing client; details fill in automatically." : `Step ${step} of 6${client ? ` · ${client.name}` : ""}`}
-          </p>
+          <h1>New request</h1>
+          <div className="s">{step === 1 ? "Pick an existing client; details fill in automatically." : `Step ${step} of 6${client ? ` · ${client.name}` : ""}`}</div>
         </div>
-        <Link href="/agent/estimate" className={`${goldLinkCls} mt-3 whitespace-nowrap`}>
-          Price estimate
-        </Link>
+        <div className="acts">
+          <Link href="/agent/estimate" className="link">
+            Price estimate
+          </Link>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 items-start">
-        <div className="space-y-1">
+      <div style={{ display: "grid", gridTemplateColumns: "230px minmax(0,1fr)", gap: 16, alignItems: "start" }}>
+        <div className="card steps" style={{ padding: 8 }}>
           {STEPS.map((label, i) => {
             const n = i + 1;
-            const active = n === step;
             return (
-              <button
-                key={label}
-                type="button"
-                onClick={() => go(n)}
-                className={`w-full text-left px-5 py-3 rounded-xl text-[18px] transition-colors ${
-                  active ? "bg-[#16233A] text-white font-bold" : "text-[#A8B3C2] hover:text-white"
-                }`}
-              >
-                {n} · {label}
-              </button>
+              <a key={label} role="button" tabIndex={0} className={`${n === step ? "on" : ""} ${n < step ? "dn" : ""}`} onClick={() => go(n)} onKeyDown={(e) => e.key === "Enter" && go(n)}>
+                <i>{n < step ? "✓" : n}</i>
+                {label}
+              </a>
             );
           })}
         </div>
 
-        <div className={`${cardCls} p-7`}>
+        <div className="card">
           {/* ───────── 1 · Client ───────── */}
           {step === 1 && (
             <div>
-              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Who is the client?</h2>
+              <h2>Who is the client?</h2>
               <label className={labelCls}>Search my clients</label>
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, owner or email" className={`${fieldCls} py-3`} />
               {clientError && <div className="text-[14px] text-[#F08C8C] mt-3">{clientError}</div>}
@@ -393,7 +394,7 @@ export default function AgentNewRequestWizard() {
           {/* ───────── 2 · Route & dates ───────── */}
           {step === 2 && (
             <div>
-              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Route &amp; dates</h2>
+              <h2>Route &amp; dates</h2>
               <div className="flex flex-wrap gap-3 mb-5">
                 {(
                   [
@@ -493,7 +494,7 @@ export default function AgentNewRequestWizard() {
           {/* ───────── 3 · Aircraft ───────── */}
           {step === 3 && (
             <div>
-              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Aircraft and options</h2>
+              <h2>Aircraft and options</h2>
               <div className="mb-6">
                 <div className="text-[14px] text-[#A8B3C2] mb-2">How many options should the desk offer?</div>
                 <div className="flex flex-wrap gap-3">
@@ -561,7 +562,7 @@ export default function AgentNewRequestWizard() {
           {/* ───────── 4 · Passengers, luggage, pets ───────── */}
           {step === 4 && (
             <div>
-              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Passengers, luggage, pets</h2>
+              <h2>Passengers, luggage, pets</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className={labelCls}>Passengers</label>
@@ -641,7 +642,7 @@ export default function AgentNewRequestWizard() {
           {/* ───────── 5 · Services ───────── */}
           {step === 5 && (
             <div>
-              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Services</h2>
+              <h2>Services</h2>
 
               <div className={`${boxCls} mb-5`}>
                 <h3 className="text-[18px] font-bold text-white mt-0 mb-4">Ground transportation</h3>
@@ -840,7 +841,7 @@ export default function AgentNewRequestWizard() {
           {/* ───────── 6 · Margin & send ───────── */}
           {step === 6 && (
             <div>
-              <h2 className="text-[20px] font-bold text-white mt-0 mb-5">Margin &amp; send</h2>
+              <h2>Margin &amp; send</h2>
               <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-4 items-end">
                 <div>
                   <label className={labelCls}>Your margin %</label>
@@ -895,15 +896,17 @@ export default function AgentNewRequestWizard() {
                   )}
                 </div>
               )}
-              <div className="flex items-center gap-3 mt-6">
-                <GhostButton onClick={() => go(5)}>Back</GhostButton>
-                <GoldButton onClick={submit} disabled={sending || practice}>
-                  {practice ? "Sign your Curator agreement first" : sending ? "Sending…" : `Send request · ${tokenCost} token${tokenCost === 1 ? "" : "s"}`}
-                </GoldButton>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14 }}>
+                <button type="button" className="btn" onClick={() => go(5)}>
+                  Back
+                </button>
+                <button type="button" className="btn p" onClick={submit} disabled={sending || practice} title={practice ? "Sign your Curator agreement first" : undefined}>
+                  {sending ? "Sending…" : `Send request · ${tokenCost} token${tokenCost === 1 ? "" : "s"}`}
+                </button>
               </div>
               {practice && (
-                <p className="text-[14px] text-[#E8D3A0] mt-3 mb-0">
-                  Practice account: everything works except sending, and no tokens are used.{" "}
+                <p className="mu" style={{ marginTop: 8 }}>
+                  Practice account: requests are not sent, and no tokens are used.{" "}
                   <Link href="/agent/documents" className={goldLinkCls}>
                     Sign the Curator agreement
                   </Link>

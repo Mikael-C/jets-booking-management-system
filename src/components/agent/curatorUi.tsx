@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Shared look of the Curator portal (dark theme, gold accents), as in the designs.
+ * Shared look of the Curator portal: the approved prototype (cream page, white cards, gold accents).
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Oid from "@/components/ui/Oid";
@@ -22,30 +22,30 @@ export const C = {
   text: "#E8EDF3"
 };
 
-export const cardCls = "bg-[#111A27] border border-[#1E2A3B] rounded-2xl";
-export const fieldCls =
-  "w-full bg-[#0D1520] border border-[#263345] rounded-lg px-4 py-2.5 text-[15px] text-white placeholder:text-[#5F6E82] focus:outline-none focus:border-[#C9A24A]";
-export const labelCls = "block text-[12px] font-semibold tracking-[0.06em] text-[#93A1B5] mb-1.5";
-export const thCls = "text-left text-[12px] font-semibold tracking-[0.06em] text-[#93A1B5] px-4 py-3.5 whitespace-nowrap";
-export const tdCls = "px-4 py-3.5 text-[15px] text-[#E8EDF3]";
-export const goldLinkCls = "text-[#C9A24A] underline underline-offset-4 decoration-1 hover:text-[#D7B05A] text-[15px] font-medium";
+// Prototype classes (src/app/ui.css): the Curator portal is the cream page with white cards
+export const cardCls = "card";
+export const fieldCls = "in";
+export const labelCls = "f";
+export const thCls = "";
+export const tdCls = "";
+export const goldLinkCls = "link";
 
 export function PageTitle({ title, sub, right }: { title: React.ReactNode; sub?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 mb-6">
+    <div className="ph">
       <div>
-        <h1 className="text-[32px] leading-tight font-bold text-white tracking-tight m-0">{title}</h1>
-        {sub && <p className="text-[15px] text-[#93A1B5] mt-1.5 mb-0">{sub}</p>}
+        <h1>{title}</h1>
+        {sub && <div className="s">{sub}</div>}
       </div>
-      {right}
+      {right ? <div className="acts">{right}</div> : null}
     </div>
   );
 }
 
 export function Card({ children, className = "", title }: { children: React.ReactNode; className?: string; title?: React.ReactNode }) {
   return (
-    <div className={`${cardCls} p-6 ${className}`}>
-      {title && <h3 className="text-[19px] font-bold text-white m-0 mb-4">{title}</h3>}
+    <div className={`card ${className}`}>
+      {title && <h2>{title}</h2>}
       {children}
     </div>
   );
@@ -65,12 +65,7 @@ export function GoldButton({
   className?: string;
 }) {
   return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      className={`bg-[#C9A24A] hover:bg-[#D7B05A] text-[#0B121C] font-bold text-[15px] px-6 py-3 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-    >
+    <button type={type} onClick={onClick} disabled={disabled} className={`btn p ${className}`}>
       {children}
     </button>
   );
@@ -88,12 +83,7 @@ export function GhostButton({
   className?: string;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`bg-transparent border border-[#2A3749] hover:border-[#3A4A60] hover:bg-white/[0.03] text-white font-bold text-[15px] px-6 py-3 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-    >
+    <button type="button" onClick={onClick} disabled={disabled} className={`btn ${className}`}>
       {children}
     </button>
   );
@@ -101,28 +91,16 @@ export function GhostButton({
 
 export function FilterPill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`px-5 py-2 rounded-full text-[15px] font-semibold transition-colors border ${
-        active ? "bg-[#C9A24A] border-[#C9A24A] text-[#0B121C]" : "bg-transparent border-[#2A3749] text-[#D5DCE5] hover:border-[#3A4A60]"
-      }`}
-    >
+    <button type="button" onClick={onClick} className={active ? "btn sm p" : "btn sm"}>
       {children}
     </button>
   );
 }
 
 export type Tone = "green" | "amber" | "slate" | "red" | "grey";
-const TONES: Record<Tone, string> = {
-  green: "bg-[#17372A] text-[#6BD49E]",
-  amber: "bg-[#3A2A10] text-[#F0B54C]",
-  slate: "bg-[#1A2738] text-[#C7D1DE]",
-  red: "bg-[#3A1A1F] text-[#F08C8C]",
-  grey: "bg-[#1A2230] text-[#93A1B5]"
-};
+const TONES: Record<Tone, string> = { green: "ok", amber: "warn", slate: "inf", red: "bad", grey: "gr" };
 export function Badge({ tone = "slate", children, className = "" }: { tone?: Tone; children: React.ReactNode; className?: string }) {
-  return <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[13px] font-semibold whitespace-nowrap ${TONES[tone]} ${className}`}>{children}</span>;
+  return <span className={`pill ${TONES[tone]} ${className}`}>{children}</span>;
 }
 
 export interface Ref {
@@ -140,7 +118,7 @@ export function DocRef({ value, className = "" }: { value?: Ref | null; classNam
 /** Heading ID: "TRI-FE4578 · Ibiza → Geneva". */
 export function HeadingRef({ value }: { value?: Ref | null }) {
   if (!value) return null;
-  return <Oid prefix={value.prefix} core={value.token} suffix={value.suffix} className="text-[#b8913f]" />;
+  return <Oid prefix={value.prefix} core={value.token} suffix={value.suffix} />;
 }
 
 export const refText = (r?: Ref | null) => (r ? `${r.prefix ? `${r.prefix}-` : ""}${r.token}${r.suffix || ""}` : "");
@@ -185,16 +163,16 @@ export function useLoad<T>(fetcher: () => Promise<{ data: T } | any>, deps: Reac
 export function LoadState({ loading, error, onRetry }: { loading: boolean; error: string | null; onRetry?: () => void }) {
   if (error)
     return (
-      <div className={`${cardCls} p-6 text-[15px] text-[#F08C8C] flex items-center justify-between gap-4`}>
-        <span>{error}</span>
+      <div className="card">
+        {error}{" "}
         {onRetry && (
-          <button type="button" onClick={onRetry} className={goldLinkCls}>
+          <span className="link" onClick={onRetry}>
             Try again
-          </button>
+          </span>
         )}
       </div>
     );
-  if (loading) return <div className={`${cardCls} p-6 text-[15px] text-[#93A1B5]`}>Loading…</div>;
+  if (loading) return <p className="mu">Loading…</p>;
   return null;
 }
 
@@ -235,12 +213,13 @@ export function Modal({ title, onClose, children, width = "max-w-lg" }: { title:
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const max = ({ "max-w-sm": 400, "max-w-md": 460, "max-w-lg": 540, "max-w-xl": 620, "max-w-2xl": 700, "max-w-3xl": 800 } as Record<string, number>)[width] || 540;
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onMouseDown={onClose}>
-      <div className={`${cardCls} w-full ${width} p-6 shadow-2xl max-h-[90vh] overflow-y-auto`} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <h3 className="text-[19px] font-bold text-white m-0">{title}</h3>
-          <button type="button" onClick={onClose} className="text-[#93A1B5] hover:text-white text-xl leading-none" aria-label="Close">
+    <div className="ds" style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(15,26,38,.35)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onMouseDown={onClose}>
+      <div className="card" style={{ width: "100%", maxWidth: max, maxHeight: "90vh", overflowY: "auto", marginBottom: 0 }} onMouseDown={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, marginBottom: 10 }}>
+          <h2 style={{ margin: 0 }}>{title}</h2>
+          <button type="button" className="btn ghost sm" onClick={onClose} aria-label="Close">
             ×
           </button>
         </div>

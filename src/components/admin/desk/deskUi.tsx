@@ -5,45 +5,41 @@ import { X } from "lucide-react";
 
 /** Small shared pieces for the desk pages added in the revamp (Curators, channel, Direct clients, Documents). */
 
-export const deskBtn =
-  "inline-flex items-center justify-center gap-1.5 bg-[#0f172a] text-white text-[13px] font-semibold px-4 py-2 rounded-lg hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors";
-export const deskGhostBtn =
-  "inline-flex items-center justify-center gap-1.5 bg-white text-slate-800 border border-slate-200 text-[13px] font-semibold px-4 py-2 rounded-lg hover:bg-slate-50 disabled:opacity-40 transition-colors";
-export const deskField =
-  "w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[13px] text-slate-900 focus:outline-none focus:border-slate-400";
-export const deskLabel = "block text-[12px] font-semibold text-slate-500 mb-1";
-export const deskTh = "text-left text-[12px] font-semibold uppercase tracking-wider text-slate-400 px-4 py-3 whitespace-nowrap";
+// Prototype classes (src/app/ui.css): primary button, plain button, field, field label, table head
+export const deskBtn = "btn p";
+export const deskGhostBtn = "btn";
+export const deskField = "in";
+export const deskLabel = "f";
+export const deskTh = "";
 
 /** Gold count badge; red when something is overdue (build pack §10). */
 export function CountBadge({ n, red = false }: { n: number; red?: boolean }) {
   if (!n) return null;
-  return (
-    <span
-      className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[12px] font-bold leading-none ${
-        red ? "bg-rose-600 text-white" : "bg-[#E59700] text-[#0B1320]"
-      }`}
-    >
-      {n}
-    </span>
-  );
+  return <span className={red ? "b red" : "b"}>{n}</span>;
 }
 
+/** A dialog in the prototype's card style. Escape or a click outside closes it. */
 export function DeskModal({ title, onClose, children, width = "max-w-lg" }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; width?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const max = { "max-w-sm": 400, "max-w-md": 460, "max-w-lg": 540, "max-w-xl": 620, "max-w-2xl": 700, "max-w-3xl": 800, "max-w-4xl": 900 }[width] || 540;
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`bg-white rounded-xl shadow-xl w-full ${width} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <h3 className="text-[15px] font-bold text-slate-900 m-0">{title}</h3>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700 p-1" aria-label="Close">
+    <div
+      className="ds"
+      style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(15,26,38,.35)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="card" style={{ width: "100%", maxWidth: max, maxHeight: "90vh", overflowY: "auto", marginBottom: 0, boxShadow: "0 20px 50px -12px rgba(15,26,38,.35)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>{title}</h2>
+          <button type="button" onClick={onClose} className="btn ghost sm" aria-label="Close">
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div>{children}</div>
       </div>
     </div>
   );
@@ -59,19 +55,20 @@ export function DeskTabs<T extends string>({
   onChange: (k: T) => void;
 }) {
   return (
-    <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto">
+    <div className="tabs">
       {tabs.map((t) => (
-        <button
+        <a
           key={t.key}
-          type="button"
+          role="tab"
+          tabIndex={0}
+          aria-selected={active === t.key}
+          className={active === t.key ? "on" : ""}
           onClick={() => onChange(t.key)}
-          className={`px-3.5 py-2.5 text-[13px] font-semibold whitespace-nowrap border-b-2 -mb-px flex items-center gap-1.5 transition-colors ${
-            active === t.key ? "border-[#0f172a] text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onChange(t.key)}
         >
           {t.label}
           {t.count ? <CountBadge n={t.count} red={t.red} /> : null}
-        </button>
+        </a>
       ))}
     </div>
   );
@@ -91,7 +88,7 @@ export const shortDate = (iso?: string | null) => {
 export function EmptyRow({ cols, text }: { cols: number; text: string }) {
   return (
     <tr>
-      <td colSpan={cols} className="px-4 py-8 text-center text-[13px] text-slate-400">
+      <td colSpan={cols} className="s">
         {text}
       </td>
     </tr>

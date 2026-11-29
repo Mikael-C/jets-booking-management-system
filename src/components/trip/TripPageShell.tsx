@@ -12,6 +12,7 @@ import StageStepper, { TripStage } from "@/components/ui/StageStepper";
 import StatusPill from "@/components/ui/StatusPill";
 import MissingDataBadge from "@/components/ui/MissingDataBadge";
 import { api } from "@/lib/api";
+import { toast } from "@/components/ui/Toaster";
 import TripItineraryTab from "./TripItineraryTab";
 import TripPassengersTab from "./TripPassengersTab";
 import TripSourcingTab from "./TripSourcingTab";
@@ -20,7 +21,9 @@ import TripAccountingTab from "./TripAccountingTab";
 import TripRevisionsTab from "./TripRevisionsTab";
 import DeskClientLinkCard from "./DeskClientLinkCard";
 import { HeaderId } from "@/components/ui/DocId";
-import TripInfoRail, { ItineraryNotesRail } from "./TripInfoRail";
+import { Ref, MoreMenu } from "@/components/ui/proto";
+import { useCurators } from "@/lib/useCurators";
+import { useChannelId } from "@/components/layout/ChannelBar";
 import { countMissingPassports, deriveTripServices, tripRouteLabel } from "./tripTabUtils";
 import {
   Plane,
@@ -93,6 +96,8 @@ interface TripPageShellProps {
 
 export default function TripPageShell({ tripId, initialTab = "itinerary" }: TripPageShellProps) {
   const router = useRouter();
+  const curatorDir = useCurators();
+  const channelId = useChannelId();
   const {
     bookings,
     role,
@@ -195,6 +200,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   // Changes made on this page; the starting state comes from the trip's real records (docFlow below)
   const [docFlowState, setDocFlowState] = useState<Record<string, { status: "Draft" | "Sent" | "Viewed" | "Accepted"; sentAt?: string }>>({});
   const [docFlowToast, setDocFlowToast] = useState<string | null>(null);
+  const [docSending, setDocSending] = useState("");
 
   const handleSendDocToCurator = (docType: string, docLabel: string) => {
     const now = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -754,144 +760,116 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
     );
   };
 
+  const curatorRow = curatorDir.find((currentTrip as any).agentEmail, currentTrip.agentName);
+  const changeReqs: any[] = Array.isArray((currentTrip as any).changeRequests) ? (currentTrip as any).changeRequests : [];
+  const openChange = changeReqs
+    .filter((r) => r && r.at && new Date(r.at).getTime() > new Date((currentTrip as any).createdAt || 0).getTime())
+    .slice(-1)[0];
+  const goBrief = () => {
+    if (activeTab === "itinerary") document.getElementById("generate-flight-brief")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else {
+      setActiveTab("itinerary");
+      router.push(`/trips/${rootId}/itinerary#generate-flight-brief`);
+    }
+  };
+
   return (
     <div className="space-y-5">
-      {/* 1. Modern Clean Header matching Image 2 */}
       <div>
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-500 font-normal mb-1.5">
-          <Link href="/bookings" className="hover:text-slate-800 transition-colors">Bookings</Link>
-          <span>/</span>
-          <span className="text-slate-500">
-            <HeaderId id={`TRI-${tripToken}`} affix={0.72} />
-          </span>
-          <span>/</span>
-          <span className="text-slate-500 font-normal capitalize">
-            {activeTab === "flight_watch" ? "Flight watch" : activeTab === "revisions" ? "History" : activeTab === "accounting" ? "Money" : activeTab}
-          </span>
-        </div>
+        {!channelId && currentTrip.agentName && (
+          <div className="mu" style={{ marginBottom: 8 }}>
+            Curator:{" "}
+            {curatorRow ? (
+              <Link className="link" href={`/curators/${curatorRow.id}`}>
+                {curatorRow.name}
+              </Link>
+            ) : (
+              currentTrip.agentName.replace(" (London Broker)", "")
+            )}
+          </div>
+        )}
 
-        {/* Title & Actions Row */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="ph">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex flex-wrap items-baseline gap-x-2">
-              <HeaderId id={`TRI-${tripToken}-${latestVersionLabel}`} scale={0.62} affix={0.5} />
-              <span>·</span>
-              <span>{tripRouteLabel(currentTrip) || "Route to be confirmed"}</span>
-            </h1>
-            <p className="text-xs text-slate-500 mt-1 flex items-center flex-wrap gap-1.5 font-normal">
+            <div style={{ fontSize: 20 }}>
+              <Ref value={`TRI-${tripToken}-${latestVersionLabel}`} />{" "}
+              <span style={{ fontSize: 18 }}>· {tripRouteLabel(currentTrip) || "Route to be confirmed"}</span>
+            </div>
+            <div className="s">
               {[
                 currentTrip.client?.companyName || currentTrip.client?.fullName,
-                headerOwner ? `${headerOwner} (authorised)` : "",
-                currentTrip.agentName ? `Curator ${currentTrip.agentName.replace(" (London Broker)", "")}` : "",
+                headerOwner && headerOwner !== (currentTrip.client?.companyName || currentTrip.client?.fullName) ? `${headerOwner} (authorised)` : "",
                 headerDay,
-                currentTrip.aircraft?.categoryLabel || (currentTrip.aircraft as any)?.category || "",
-                headerPax ? `${headerPax} pax` : "",
-                `latest version -${latestVersionLabel}`
+                currentTrip.aircraft?.name || currentTrip.aircraft?.categoryLabel || (currentTrip.aircraft as any)?.category || "",
+                headerPax ? `${headerPax} pax` : ""
               ]
                 .filter(Boolean)
-                .map((part, i) => (
-                  <React.Fragment key={i}>
-                    {i > 0 && <span>·</span>}
-                    <span>{part}</span>
-                  </React.Fragment>
-                ))}
-            </p>
+                .join(" · ")}
+            </div>
           </div>
-
-          <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-            <button
-              onClick={() => router.push(`/bookings/${currentTrip.id}/revise`)}
-              className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-colors"
-            >
-              Revise booking
-            </button>
-            <button
-              onClick={() => openDocument(currentTrip, "invoice")}
-              className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-colors"
-            >
-              New invoice
-            </button>
-            {activeTab === "accounting" ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const el = document.getElementById("new-credit-note-card");
-                  if (el) el.scrollIntoView({ behavior: "smooth" });
-                }}
-                className="bg-[#0B1320] hover:bg-slate-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition-colors"
-              >
-                New credit note
+          <div className="acts">
+            <MoreMenu
+              items={[
+                { label: "Generate flight brief", onClick: goBrief, hidden: !isBooked || isCancelled },
+                { label: "Invoice PDF", onClick: () => openDocument(currentTrip, "invoice"), hidden: !isBooked },
+                {
+                  label: "New credit note",
+                  onClick: () => {
+                    if (activeTab !== "accounting") {
+                      setActiveTab("accounting");
+                      router.push(`/trips/${rootId}/accounting#new-credit-note-card`);
+                    } else document.getElementById("new-credit-note-card")?.scrollIntoView({ behavior: "smooth" });
+                  },
+                  hidden: !isBooked || currentUser?.role === "operations"
+                },
+                { label: "Quote PDF", onClick: () => openDocument(currentTrip, "quotation") },
+                { label: "Open quote", onClick: () => router.push(`/quotes/${encodeURIComponent(currentTrip.id)}`), hidden: isBooked }
+              ]}
+            />
+            {isCancelled ? null : isBooked ? (
+              <button type="button" className="btn p" onClick={() => router.push(`/bookings/${currentTrip.id}/revise`)}>
+                Revise booking
               </button>
             ) : (
-              <button
-                onClick={() => {
-                  // The brief is generated on the Itinerary tab, no pop-up
-                  if (activeTab === "itinerary") {
-                    document.getElementById("generate-flight-brief")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  } else {
-                    setActiveTab("itinerary");
-                    router.push(`/trips/${rootId}/itinerary#generate-flight-brief`);
-                  }
-                }}
-                className="bg-[#0B1320] hover:bg-slate-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-colors"
-              >
-                Flight brief
-              </button>
+              <Link className="btn p" href={`/quotes/${currentTrip.id}/revise`}>
+                Revise quote
+              </Link>
             )}
           </div>
         </div>
 
-        {/* Status line: one pill and the next step, from data */}
-        <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 flex items-center gap-3 text-[14px] mt-4">
-          <span
-            className={`text-[12px] px-2 py-0.5 rounded-full whitespace-nowrap ${
-              tripStatus.tone === "ok"
-                ? "bg-[#e3f1e6] text-[#2e6b3f]"
-                : tripStatus.tone === "warn"
-                  ? "bg-[#fbf0d9] text-[#8a5a00]"
-                  : tripStatus.tone === "bad"
-                    ? "bg-[#f8e3e1] text-[#9b2c25]"
-                    : tripStatus.tone === "info"
-                      ? "bg-[#e4edf6] text-[#1f4f80]"
-                      : "bg-[#eef0f2] text-[#4d5763]"
-            }`}
-          >
-            {tripStatus.label}
-          </span>
-          <span className="text-[#4d5763]">Next: {tripStatus.next}</span>
+        <div className="status">
+          <span className={`pill ${tripStatus.tone === "info" ? "inf" : tripStatus.tone === "grey" ? "gr" : tripStatus.tone}`}>{tripStatus.label}</span>
+          <span className="s">Next: {tripStatus.next}</span>
+          {openChange ? (
+            <span className="pill warn" style={{ marginLeft: "auto" }} title={openChange.text}>
+              Change requested: {String(openChange.text).length > 60 ? `${String(openChange.text).slice(0, 60)}…` : openChange.text}
+            </span>
+          ) : null}
         </div>
 
-        {/* Sub-Tabs Navigation */}
-        <div className="flex items-center gap-6 border-b border-slate-200/90 mt-5 pt-1 text-xs font-medium overflow-x-auto">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                onClick={() => handleTabChange(tab.key)}
-                className={`pb-2.5 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-                  isActive
-                    ? "text-slate-900 font-semibold border-b-2 border-[#0B1320] -mb-px"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.countLabel ? (
-                  <span className="text-amber-600 font-semibold">{tab.countLabel}</span>
-                ) : typeof tab.count === "number" ? (
-                  <span className="text-slate-500 font-normal">({tab.count})</span>
-                ) : null}
-              </button>
-            );
-          })}
+        <div className="tabs" style={{ marginTop: 0 }}>
+          {tabs.map((tab) => (
+            <a
+              key={tab.key}
+              href={`/trips/${rootId}/${tab.key}`}
+              className={activeTab === tab.key ? "on" : ""}
+              onClick={(e) => {
+                e.preventDefault();
+                handleTabChange(tab.key);
+              }}
+            >
+              {tab.label}
+              {tab.countLabel ? <span className="b red">{tab.countLabel.replace("▲", "")}</span> : null}
+            </a>
+          ))}
         </div>
       </div>
 
       {/* 3. Main Workspace Grid: Content + Right Rail */}
-      <div className={`grid grid-cols-1 ${activeTab === "accounting" ? "lg:grid-cols-1" : "lg:grid-cols-4"} gap-6`}>
+      <div>
         {/* Main Tab Content Area */}
-        <div className={`${activeTab === "accounting" ? "w-full" : "lg:col-span-3"} space-y-5`}>
+        <div className="space-y-5">
           {/* TAB 1: ITINERARY · times, FBO, registration, crew and brief contact per leg */}
           {activeTab === "itinerary" && (
             <TripItineraryTab
@@ -1114,251 +1092,110 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           )}
 
           {/* TAB 6: DOCUMENTS (R-021) */}
-          {activeTab === "documents" && isBooked && <DeskClientLinkCard tripToken={extractFeToken(currentTrip.tripId || currentTrip.tripNumber || currentTrip.id) || ""} role={currentUser?.role} />}
           {activeTab === "documents" && (
-            <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">Trip Documents Vault</h3>
-                  <p className="text-xs text-[var(--muted)]">Generated quotations, contracts, briefs, and invoices across all iterations</p>
-                </div>
-
-                {!isBooked && (
-                  <Link href={`/quotes/${encodeURIComponent(currentTrip.id)}`} className="btn-primary text-xs">
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Agreement and signed copy</span>
-                  </Link>
-                )}
-              </div>
-
-              {docFlowToast && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-lg flex items-center justify-between">
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                    <span>{docFlowToast}</span>
-                  </span>
-                </div>
-              )}
-
-              <div className="tablewrap">
-                <table className="dense-table">
-                  <thead>
-                    <tr>
-                      <th>Document</th>
-                      <th>Type</th>
-                      <th>Version</th>
-                      <th>Curator Flow</th>
-                      <th>State</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td className="font-mono font-bold">{renderFormattedId(formatDocumentId("Q", rootId, versionNum))}</td>
-                      <td>Quotation</td>
-                      <td className="font-mono text-xs">{versionBadge}</td>
-                      <td>
-                        <div className="flex items-center gap-1.5">
-                          <StatusPill
-                            label={docFlow.quotation?.status || "Draft"}
-                            variant={docFlow.quotation?.status === "Accepted" ? "green" : docFlow.quotation?.status === "Sent" ? "blue" : "grey"}
-                          />
-                          {docFlow.quotation?.sentAt && (
-                            <span className="text-[12px] font-mono text-[var(--muted)]">{docFlow.quotation.sentAt}</span>
-                          )}
-                        </div>
-                      </td>
-                      <td><StatusPill label="ACTIVE" variant="blue" /></td>
-                      <td>
-                        <div className="flex items-center gap-2">
+            <div className="card">
+              {(() => {
+                const hasCurator = Boolean((currentTrip as any).agentEmail || (currentTrip as any).sourceAgentRequestId);
+                const rows: { kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief"; ref: string; label: string; state: string; tone: string; open: () => void }[] = [
+                  {
+                    kind: "quotation",
+                    ref: formatDocumentId("Q", rootId, versionNum),
+                    label: "Quote",
+                    state: docFlow.quotation?.status === "Draft" ? "Not sent" : "Sent",
+                    tone: docFlow.quotation?.status === "Draft" ? "gr" : "ok",
+                    open: () => openDocument(currentTrip, "quotation")
+                  },
+                  ...(isBooked || tAny.agreementSentAt
+                    ? [
+                        {
+                          kind: "charter_agreement" as const,
+                          ref: formatDocumentId("C", rootId, versionNum),
+                          label: "Charter agreement",
+                          state: agreementSigned ? (tAny.wetSignature?.confirmedAt ? "Signed copy uploaded" : "Signed online") : "Waiting for signature",
+                          tone: agreementSigned ? "ok" : "warn",
+                          open: () => openDocument(currentTrip, "charter_agreement")
+                        }
+                      ]
+                    : []),
+                  ...(isBooked
+                    ? [
+                        {
+                          kind: "invoice" as const,
+                          ref: formatDocumentId("INV", rootId, versionNum, 1),
+                          label: "Invoice",
+                          state: currentTrip.paymentStatus === "fully_paid" ? "Paid" : docFlow.invoice?.status === "Draft" ? "Not sent" : "Sent",
+                          tone: currentTrip.paymentStatus === "fully_paid" || docFlow.invoice?.status !== "Draft" ? "ok" : "gr",
+                          open: () => openDocument(currentTrip, "invoice")
+                        },
+                        ...(currentTrip.creditNotes || []).map((cn, idx) => ({
+                          kind: "credit_note" as const,
+                          ref: cn.creditNoteNumber || `CN-${rootId}-${versionNum}-${idx + 1}`,
+                          label: "Credit note",
+                          state: "Issued",
+                          tone: "ok",
+                          open: () => openDocument(currentTrip, "credit_note")
+                        })),
+                        {
+                          kind: "flight_brief" as const,
+                          ref: formatDocumentId("FB", rootId, versionNum),
+                          label: "Flight brief",
+                          state: tAny.lastBriefIssuedAt || docFlow.flight_brief?.status === "Sent" ? "Issued" : "Not yet",
+                          tone: tAny.lastBriefIssuedAt || docFlow.flight_brief?.status === "Sent" ? "ok" : "gr",
+                          open: () => openDocument(currentTrip, "flight_brief")
+                        }
+                      ]
+                    : [])
+                ];
+                const sentToCurator = (kind: string, ref: string) =>
+                  sentDocs.filter((d) => d && (d.kind === kind || d.document === kind || d.type === kind) && (!d.ref || String(d.ref) === ref)).slice(-1)[0] ||
+                  (docFlowState as any)[`${kind}:${ref}`];
+                return rows.map((d) => {
+                  const sent = sentToCurator(d.kind, d.ref);
+                  return (
+                    <div className="row" key={d.kind + d.ref}>
+                      <span className="m" style={{ cursor: "pointer" }} onClick={d.open} title="Open the PDF">
+                        <Ref value={String(d.ref)} />
+                      </span>
+                      <span style={{ flex: 1, marginLeft: 12 }}>{d.label}</span>
+                      <span className={`pill ${d.tone}`}>{d.state}</span>
+                      {hasCurator &&
+                        (sent ? (
+                          <span className="mu" style={{ minWidth: 120, textAlign: "right" }}>
+                            → Curator {fmtSent(sent.at || sent.sentAt) || ""}
+                          </span>
+                        ) : (
                           <button
-                            onClick={() => openDocument(currentTrip, "quotation")}
-                            className="text-xs font-mono text-[var(--accent)] hover:underline"
+                            type="button"
+                            className="btn sm"
+                            style={{ minWidth: 120 }}
+                            disabled={docSending === d.ref}
+                            onClick={async () => {
+                              setDocSending(d.ref);
+                              try {
+                                await api.quotes.shareWithCurator(currentTrip.id, d.kind, String(d.ref));
+                                setDocFlowState((prev) => ({ ...prev, [`${d.kind}:${d.ref}`]: { status: "Sent", sentAt: new Date().toISOString() } as any }));
+                                toast(`${d.label} sent to ${currentTrip.agentName || "the Curator"}.`);
+                              } catch (err: any) {
+                                toast(err?.message || "The document could not be sent.", "error");
+                              } finally {
+                                setDocSending("");
+                              }
+                            }}
                           >
-                            View PDF
+                            → Curator
                           </button>
-                          <span className="text-slate-300">·</span>
-                          <button
-                            onClick={() => handleSendDocToCurator("quotation", "Quotation")}
-                            className="text-xs font-mono text-slate-600 hover:text-slate-900 font-medium hover:underline"
-                          >
-                            Send to Curator
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                    {isBooked && (
-                      <>
-                        <tr>
-                          <td className="font-mono font-bold">{renderFormattedId(formatDocumentId("C", rootId, versionNum))}</td>
-                          <td>Charter Agreement</td>
-                          <td className="font-mono text-xs">{versionBadge}</td>
-                          <td>
-                            <div className="flex items-center gap-1.5">
-                              <StatusPill
-                                label={docFlow.charter_agreement?.status || "Draft"}
-                                variant={docFlow.charter_agreement?.status === "Accepted" ? "green" : "blue"}
-                              />
-                              {docFlow.charter_agreement?.sentAt && (
-                                <span className="text-[12px] font-mono text-[var(--muted)]">{docFlow.charter_agreement.sentAt}</span>
-                              )}
-                            </div>
-                          </td>
-                          <td><StatusPill label="SIGNED" variant="green" /></td>
-                          <td>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => openDocument(currentTrip, "charter_agreement")}
-                                className="text-xs font-mono text-[var(--accent)] hover:underline"
-                              >
-                                View PDF
-                              </button>
-                              <span className="text-slate-300">·</span>
-                              <button
-                                onClick={() => handleSendDocToCurator("charter_agreement", "Charter Agreement")}
-                                className="text-xs font-mono text-slate-600 hover:text-slate-900 font-medium hover:underline"
-                              >
-                                Send to Curator
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="font-mono font-bold">{renderFormattedId(formatDocumentId("INV", rootId, versionNum, 1))}</td>
-                          <td>Invoice (Primary)</td>
-                          <td className="font-mono text-xs">{versionBadge}</td>
-                          <td>
-                            <div className="flex items-center gap-1.5">
-                              <StatusPill
-                                label={docFlow.invoice?.status || "Draft"}
-                                variant={docFlow.invoice?.status === "Accepted" ? "green" : "blue"}
-                              />
-                              {docFlow.invoice?.sentAt && (
-                                <span className="text-[12px] font-mono text-[var(--muted)]">{docFlow.invoice.sentAt}</span>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <StatusPill
-                              label={(currentTrip.paymentStatus || "unpaid").toUpperCase()}
-                              variant={currentTrip.paymentStatus === "fully_paid" ? "green" : "amber"}
-                            />
-                          </td>
-                          <td>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => openDocument(currentTrip, "invoice")}
-                                className="text-xs font-mono text-[var(--accent)] hover:underline"
-                              >
-                                View PDF
-                              </button>
-                              <span className="text-slate-300">·</span>
-                              <button
-                                onClick={() => handleSendDocToCurator("invoice", "Invoice")}
-                                className="text-xs font-mono text-slate-600 hover:text-slate-900 font-medium hover:underline"
-                              >
-                                Send to Curator
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="font-mono font-bold">{renderFormattedId(formatDocumentId("FB", rootId, versionNum))}</td>
-                          <td>Flight Brief</td>
-                          <td className="font-mono text-xs">{versionBadge}</td>
-                          <td>
-                            <div className="flex items-center gap-1.5">
-                              <StatusPill
-                                label={docFlow.flight_brief?.status || "DRAFT"}
-                                variant={docFlow.flight_brief?.status === "Sent" ? "blue" : "grey"}
-                              />
-                            </div>
-                          </td>
-                          <td><StatusPill label="BRIEFED" variant="green" /></td>
-                          <td>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => openDocument(currentTrip, "flight_brief")}
-                                className="text-xs font-mono text-[var(--accent)] hover:underline"
-                              >
-                                View PDF
-                              </button>
-                              <span className="text-slate-300">·</span>
-                              <button
-                                onClick={() => handleSendDocToCurator("flight_brief", "Flight Brief")}
-                                className="text-xs font-mono text-slate-600 hover:text-slate-900 font-medium hover:underline"
-                              >
-                                Send to Curator
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        {/* Consolidated All-Iterations Invoice Row */}
-                        <tr>
-                          <td className="font-mono font-bold">{renderFormattedId(`INV-${rootId}-ALL`)}</td>
-                          <td>
-                            <span className="font-semibold text-xs block text-[var(--ink)]">Consolidated Invoice (All Iterations)</span>
-                            <span className="text-[12px] text-emerald-700 font-mono">Aggregated {tripVersions.length} iterations</span>
-                          </td>
-                          <td className="font-mono text-xs">ALL</td>
-                          <td>
-                            <StatusPill label="CONSOLIDATED" variant="green" />
-                          </td>
-                          <td>
-                            <StatusPill label="ACTIVE" variant="green" />
-                          </td>
-                          <td>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => {
-                                  const totalInvoiced = tripVersions.reduce((acc, v) => acc + (v.pricing?.totalFlightPrice || 0), 0);
-                                  const consolidatedTrip: Booking = {
-                                    ...currentTrip,
-                                    id: `cons-${currentTrip.id}`,
-                                    tripNumber: `${rootId}-ALL`,
-                                    invoiceNumber: `INV-${rootId}-CONSOLIDATED`,
-                                    pricing: {
-                                      ...currentTrip.pricing,
-                                      totalFlightPrice: totalInvoiced > 0 ? totalInvoiced : currentTrip.pricing.totalFlightPrice
-                                    }
-                                  };
-                                  openDocument(consolidatedTrip, "invoice");
-                                }}
-                                className="text-xs font-mono text-[var(--accent)] hover:underline font-bold"
-                              >
-                                View Total PDF
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-
-                        {/* Issued Credit Notes in Documents Table */}
-                        {(currentTrip.creditNotes || []).map((cn, idx) => (
-                          <tr key={cn.creditNoteNumber || idx}>
-                            <td className="font-mono font-bold text-rose-700">{renderFormattedId(cn.creditNoteNumber || `CN-${rootId}-0${idx + 1}`)}</td>
-                            <td>Credit Note</td>
-                            <td className="font-mono text-xs">{versionBadge}</td>
-                            <td>
-                              <StatusPill label="ISSUED" variant="amber" />
-                            </td>
-                            <td><StatusPill label="APPLIED" variant="blue" /></td>
-                            <td>
-                              <button
-                                onClick={() => openDocument(currentTrip, "credit_note")}
-                                className="text-xs font-mono text-rose-600 hover:underline"
-                              >
-                                View PDF
-                              </button>
-                            </td>
-                          </tr>
                         ))}
-                      </>
-                    )}
-                  </tbody>
-                </table>
+                    </div>
+                  );
+                });
+              })()}
+              <div className="mu" style={{ marginTop: 8 }}>
+                Click a reference to open the PDF. &ldquo;→ Curator&rdquo; puts the document on the Curator&rsquo;s trip page and tells them.
               </div>
             </div>
           )}
+
+          {activeTab === "documents" && isBooked && <DeskClientLinkCard tripToken={extractFeToken(currentTrip.tripId || currentTrip.tripNumber || currentTrip.id) || ""} role={currentUser?.role} />}
 
           {/* TAB 7: ACCOUNTING (Image 2) */}
           {activeTab === "accounting" && (
@@ -1796,20 +1633,6 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           )}
         </div>
 
-        {/* Right rail: notes on the Itinerary tab, trip facts on the other tabs */}
-        {activeTab !== "accounting" &&
-          (activeTab === "itinerary" ? (
-            <ItineraryNotesRail />
-          ) : (
-            <TripInfoRail
-              trip={currentTrip}
-              accounts={accounts}
-              operators={operators}
-              users={users}
-              missingPassports={tripMissingPassports}
-              onFullLog={() => handleTabChange("revisions")}
-            />
-          ))}
       </div>
 
       {/* View Message Modal */}

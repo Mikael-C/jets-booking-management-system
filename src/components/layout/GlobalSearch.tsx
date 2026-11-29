@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import Oid, { coreOf } from "@/components/ui/Oid";
 
@@ -71,8 +71,7 @@ export default function GlobalSearch() {
   const first = groups[0]?.items[0];
 
   return (
-    <div ref={box} className="relative w-full max-w-[320px]">
-      <Search className="w-4 h-4 text-[#7a838d] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+    <div ref={box} className="relative" style={{ width: 260 }}>
       <input
         value={q}
         onChange={(e) => {
@@ -87,9 +86,10 @@ export default function GlobalSearch() {
             else if (first) go(first.href);
           }
         }}
-        placeholder="Search IDs, e.g. FE1013"
+        placeholder="Search IDs, clients, Curators"
         aria-label="Search by reference"
-        className="w-full rounded-lg border border-[#e3e6ea] bg-white pl-8 pr-8 py-1.5 text-[14px] text-[#16202b] placeholder-[#7a838d] focus:outline-none focus:border-[#16202b]"
+        className="in"
+        style={{ width: 260, padding: "6px 10px" }}
       />
       {busy && <Loader2 className="w-4 h-4 text-[#7a838d] absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin" />}
       {show && coreOf(q).length >= 2 && (

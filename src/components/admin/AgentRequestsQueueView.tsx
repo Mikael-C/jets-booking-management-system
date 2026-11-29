@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import Oid from "@/components/ui/Oid";
+import Link from "next/link";
+import { Ref, KV, MoreMenu, Thread, type ThreadMsg } from "@/components/ui/proto";
+import { useCurators, CuratorCell } from "@/lib/useCurators";
 import TablePager, { usePagedRows } from "@/components/ui/TablePager";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { AgentRequest } from "@/types/aviation";
-import { HeaderId } from "@/components/ui/DocId";
 import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
 
@@ -19,9 +20,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
   const {
     agentRequests,
     accounts,
-    addMessage,
     updateAgentRequestStatus,
-    setActiveNav,
     settings,
     refreshAgentRequests,
     agentRequestsLoaded
@@ -62,7 +61,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPill, setFilterPill] = useState<"new" | "sourcing" | "quoted" | "declined" | "all">("new");
   const [agentFilter, setAgentFilter] = useState("all");
-  const [chatMessage, setChatMessage] = useState("");
+  const curatorDir = useCurators();
 
   // Sync selectedRequestId prop if passed
   React.useEffect(() => {
@@ -162,21 +161,6 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     }
   };
 
-  // Replies go to the Curator through the backend (they show on the Curator's request page)
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatMessage.trim() || !activeRequest) return;
-    const text = chatMessage.trim();
-    try {
-      await api.curatorInbox.reply(activeRequest.requestNumber || activeRequest.id, text);
-      setChatMessage("");
-      toast(`Message sent to ${activeRequest.agentName || "the Curator"} on ${activeRequest.requestNumber || activeRequest.id}.`);
-      refreshAgentRequests().catch(() => undefined);
-    } catch (err: any) {
-      toast(err?.message || "The message could not be sent.", "error");
-    }
-  };
-
   const handleDecline = async () => {
     if (!activeRequest) return;
     if (!window.confirm(`Decline ${activeRequest.requestNumber || activeRequest.id}? The Curator's tokens for it are returned.`)) return;
@@ -193,67 +177,10 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     router.push(`/quotes/new?fromRequest=${encodeURIComponent(activeRequest.id)}`);
   };
 
-  const getReceivedBadge = (req: AgentRequest) => {
-    const mins = minutesSince(req);
-    if (mins === null) return <span className="text-xs text-gray-400">—</span>;
-    const text = agoText(mins);
-    if (isOverdue(req)) {
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-medium bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA]">
-          {text} · overdue
-        </span>
-      );
-    }
-    if (req.status === "pending" && mins < 60) {
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]">
-          {text}
-        </span>
-      );
-    }
-    return <span className="text-xs text-gray-700">{text}</span>;
-  };
-
   const offersCount = (req: AgentRequest) => (Array.isArray(req.sourcingOptions) ? req.sourcingOptions.length : 0);
   const quotedRef = (req: AgentRequest) => {
     const raw = req.quoteGroupId || req.tripId || "";
     return raw ? raw.replace(/^(QUO|TRI)-/, "") : "";
-  };
-
-  const getStatusBadge = (req: AgentRequest) => {
-    if (req.status === "pending") {
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-800">
-          New
-        </span>
-      );
-    }
-    if (req.status === "in_sourcing") {
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-800">
-          Sourcing{offersCount(req) ? ` · ${offersCount(req)} offer${offersCount(req) === 1 ? "" : "s"}` : ""}
-        </span>
-      );
-    }
-    if (req.status === "completed") {
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
-          Quoted{quotedRef(req) ? ` → ${quotedRef(req)}` : ""}
-        </span>
-      );
-    }
-    if (req.status === "declined") {
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]">
-          Declined
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-gray-100 text-gray-700">
-        {req.status}
-      </span>
-    );
   };
 
   // ==========================================
@@ -335,425 +262,169 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
       : 0;
     const offers = offersCount(activeRequest);
 
+    const ref = activeRequest.requestNumber || activeRequest.id;
+    const mins = minutesSince(activeRequest);
+    const received = mins === null ? "" : mins < 1 ? "received just now" : `received ${agoText(mins).replace(" m", " min")} ago`;
+    const statusText = ({ pending: "New", in_sourcing: "Sourcing", processing: "Processing", completed: "Quoted", declined: "Declined" } as Record<string, string>)[activeRequest.status as string] || activeRequest.status;
+    const client = [activeRequest.companyName, activeRequest.clientName].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(" · ") || (linkedAccount ? linkedAccount.name : "Direct client");
+    const optionsWanted = Number((activeRequest as any).optionsWanted) || 1;
+    const servicesText = [
+      activeRequest.groundTransportation?.enabled ? "Ground transfer" : "",
+      activeRequest.helicopterTransfer?.enabled ? "Helicopter transfer" : "",
+      activeRequest.specialRequests ? `Catering / special: ${activeRequest.specialRequests}` : ""
+    ]
+      .filter(Boolean)
+      .join(" · ") || activeRequest.servicesText || (activeRequest.limousineService ? "Limousine requested" : "None");
+    const curator = curatorDir.find(activeRequest.agentEmail, activeRequest.agentName);
+    const messages: ThreadMsg[] = (activeRequest.messages || []).map((m) => ({
+      id: m.id,
+      mine: Boolean(m.isFromAdmin),
+      tag: ref,
+      text: m.content,
+      who: m.isFromAdmin ? "Desk" : m.senderName || activeRequest.agentName || "Curator",
+      at: m.timestamp
+    }));
+    const sendReply = async (text: string) => {
+      try {
+        await api.curatorInbox.reply(ref, text);
+        toast(`Message sent to ${activeRequest.agentName || "the Curator"} on ${ref}.`);
+        refreshAgentRequests().catch(() => undefined);
+      } catch (err: any) {
+        toast(err?.message || "The message could not be sent.", "error");
+        throw err;
+      }
+    };
+    const inChan = typeof window !== "undefined" && /[?&]via=/.test(window.location.search);
+
     return (
-      <div className="space-y-6 max-w-6xl mx-auto pb-12">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium">
-          <button
-            onClick={handleBackToList}
-            className="hover:text-gray-900 transition-colors"
-          >
-            Requests
-          </button>
-          <span>/</span>
-          <span className="text-gray-800">
-            <HeaderId id={activeRequest.requestNumber || activeRequest.id} affix={0.72} />
-          </span>
-        </div>
-
-        {/* Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <>
+        {!inChan && activeRequest.agentName && (
+          <div className="s" style={{ marginBottom: 6 }}>
+            Curator:{" "}
+            {curator ? (
+              <Link className="link" href={`/curators/${curator.id}`}>
+                {curator.name}
+              </Link>
+            ) : (
+              activeRequest.agentName
+            )}
+          </div>
+        )}
+        <div className="ph">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
-              <HeaderId id={activeRequest.requestNumber || activeRequest.id} scale={0.62} affix={0.5} />{" "}
-              · {activeRequest.route}
+            <h1>
+              <Ref value={ref} style={{ fontSize: 20 }} />
             </h1>
-            <p className="text-xs text-gray-500 mt-1">
-              From Curator {activeRequest.agentName}
-              {activeRequest.agentCompany ? ` (${activeRequest.agentCompany})` : ""} · received {receivedAt(activeRequest) || "—"} ·{" "}
-              {activeRequest.tokensUsed ?? 1} token{(activeRequest.tokensUsed ?? 1) === 1 ? "" : "s"} used
-            </p>
+            <div className="s">
+              {[activeRequest.routeDisplay || activeRequest.route, activeRequest.flightDateFormatted || day(activeRequest.flightDate), `${activeRequest.paxCount} pax`, received].filter(Boolean).join(" · ")}
+              {" · "}
+              <span className={`pill ${activeRequest.status === "pending" ? (isOverdue(activeRequest) ? "bad" : "inf") : activeRequest.status === "declined" ? "bad" : activeRequest.status === "completed" ? "ok" : "gr"}`}>
+                {isOverdue(activeRequest) ? `${statusText} · overdue` : statusText}
+              </span>
+            </div>
           </div>
-
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button
-              onClick={() => {
-                const inputEl = document.getElementById("request-message-input");
-                inputEl?.focus();
-              }}
-              className="bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 text-xs font-medium px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
-            >
-              Message Curator
-            </button>
-            <button
-              onClick={handleDecline}
-              className="bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 text-xs font-medium px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
-            >
-              Decline
-            </button>
-            <button
-              onClick={handleCreateQuote}
-              className="bg-[#111827] text-white hover:bg-gray-800 text-xs font-semibold px-4 py-1.5 rounded-lg shadow-sm transition-all"
-            >
-              Create quote
-            </button>
+          <div className="acts">
+            <MoreMenu
+              items={[
+                { label: "Back to Requests", onClick: handleBackToList },
+                { label: `Message ${activeRequest.agentName || "Curator"}`, onClick: () => document.querySelector<HTMLInputElement>("#request-thread input")?.focus() },
+                { label: "Decline request", onClick: handleDecline, danger: true, hidden: activeRequest.status === "declined" || activeRequest.status === "completed" }
+              ]}
+            />
+            {activeRequest.status === "completed" && (activeRequest.quoteGroupId || activeRequest.tripId) ? (
+              <button type="button" className="btn p" onClick={() => router.push(`/quotes/${encodeURIComponent(String(activeRequest.quoteGroupId || activeRequest.tripId).replace(/^TRI-/, "QUO-"))}`)}>
+                Open quote
+              </button>
+            ) : (
+              <button type="button" className="btn p" onClick={handleCreateQuote} disabled={activeRequest.status === "declined"}>
+                Start quote
+              </button>
+            )}
           </div>
         </div>
 
-        {/* 2-Column Main Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column (8 cols) */}
-          <div className="lg:col-span-8 space-y-6">
-            {/* Request Details Card */}
-            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-              <h2 className="text-sm font-bold text-gray-900 mb-5">Request</h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-xs">
-                {/* Row 1 */}
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    CLIENT
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    <button
-                      onClick={() => {
-                        const accId = linkedAccount?.accountNumber || linkedAccount?.id;
-                        setActiveNav("accounts");
-                        if (typeof window !== "undefined") {
-                          window.history.pushState(null, "", accId ? `/accounts/${accId}` : `/accounts`);
-                        }
-                      }}
-                      className="hover:underline text-blue-600 font-semibold"
-                    >
-                      {activeRequest.clientName || activeRequest.companyName || (linkedAccount ? linkedAccount.name : "Direct Client")}
-                    </button>
-                    {activeRequest.passengerNames && (
-                      <div className="text-gray-600 font-normal mt-0.5">
-                        {activeRequest.passengerNames}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    TRIP TYPE
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {isMultiLeg ? `Multi-leg · ${allLegs.length} legs` : isRoundTrip ? "Round trip" : "One way"}
-                  </div>
-                </div>
-
-                {/* Row 2: Leg 1 and Leg 2 */}
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    LEG 1
-                  </div>
-                  <div className="font-medium text-gray-900">{leg1Str}</div>
-                </div>
-
-                {laterLegs.length > 0 ? (
-                  laterLegs.map((t, i) => (
-                    <div key={`leg-${i + 2}`}>
-                      <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                        {isRoundTrip ? "RETURN · LEG 2" : `LEG ${i + 2}`}
-                      </div>
-                      <div className="font-medium text-gray-900">{t}</div>
-                    </div>
-                  ))
-                ) : (
-                  <div>
-                    <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                      RETURN
-                    </div>
-                    <div className="font-medium text-gray-900">{isRoundTrip ? "Return date to be confirmed" : "None (one way)"}</div>
-                  </div>
-                )}
-
-                {/* Row 3 */}
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    CATEGORY
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {activeRequest.categoryLabel || activeRequest.aircraftPreference || "Any"}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    LAVATORY
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {activeRequest.lavatoryPreference || "—"}
-                  </div>
-                </div>
-
-                {/* Row 4 */}
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    LUGGAGE
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {luggageText}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    PETS
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {petsText}
-                  </div>
-                </div>
-
-                {/* Row 5 */}
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    SERVICES
-                  </div>
-                  <div className="font-medium text-gray-900 space-y-1">
-                    {activeRequest.groundTransportation?.enabled && (
-                      <div className="text-xs">
-                        🚗 Ground: {activeRequest.groundTransportation.onArrival?.dropOffLocation ? `Drop-off: ${activeRequest.groundTransportation.onArrival.dropOffLocation} (${activeRequest.groundTransportation.onArrival.vehiclePreference})` : "Transfer requested"}
-                        {activeRequest.groundTransportation.onDeparture?.pickUpLocation ? ` · Pick-up: ${activeRequest.groundTransportation.onDeparture.pickUpLocation}` : ""}
-                      </div>
-                    )}
-                    {activeRequest.helicopterTransfer?.enabled && (
-                      <div className="text-xs">
-                        🚁 Heli: {activeRequest.helicopterTransfer.onArrival?.dropOffLocation || activeRequest.helicopterTransfer.onDeparture?.pickUpLocation || "Helicopter transfer"}
-                      </div>
-                    )}
-                    {!activeRequest.groundTransportation?.enabled && !activeRequest.helicopterTransfer?.enabled && (
-                      <span>{activeRequest.servicesText || (activeRequest.limousineService ? "Limousine requested" : "None")}</span>
-                    )}
-                    {activeRequest.specialRequests && (
-                      <div className="text-xs text-gray-500">
-                        Catering / Special: {activeRequest.specialRequests}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    ASK OPERATOR
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {askOperator}
-                  </div>
-                </div>
-
-                {/* Row 6 */}
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    CURATOR MARK-UP
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {activeRequest.agentMarginPct != null ? `${activeRequest.agentMarginPct} %` : "—"}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                    PAYMENT
-                  </div>
-                  <div className="font-medium text-gray-900">
-                    {activeRequest.paymentMethodText || "—"}
-                  </div>
-                </div>
+        <div className="grid2">
+          <div className="card">
+            <h2>Request</h2>
+            <KV k="Client">{client}</KV>
+            {activeRequest.passengerNames ? <KV k="Passengers named">{activeRequest.passengerNames}</KV> : null}
+            <KV k="Trip type">{isMultiLeg ? `Multi-leg · ${allLegs.length} legs` : isRoundTrip ? "Round trip" : "One way"}</KV>
+            {legStrs.map((t, i) => (
+              <KV key={i} k={legStrs.length === 1 ? "Route" : isRoundTrip && i === 1 ? "Return" : `Leg ${i + 1}`}>
+                {t}
+              </KV>
+            ))}
+            <KV k="Passengers">{activeRequest.paxCount}</KV>
+            <KV k="Category">{activeRequest.categoryLabel || activeRequest.aircraftPreference || "Any"}</KV>
+            <KV k="Options wanted">{optionsWanted > 1 ? `${optionsWanted} (compare)` : "1"}</KV>
+            {activeRequest.lavatoryPreference ? <KV k="Lavatory">{activeRequest.lavatoryPreference}</KV> : null}
+            <KV k="Luggage">{luggageText}</KV>
+            <KV k="Pets">{petsText}</KV>
+            <KV k="Services">{servicesText}</KV>
+            <KV k="Ask the operator">{askOperator}</KV>
+            <KV k="Curator mark-up">{activeRequest.agentMarginPct != null ? `${activeRequest.agentMarginPct} %` : "—"}</KV>
+            <KV k="Payment">{activeRequest.paymentMethodText || "—"}</KV>
+            <KV k="Tokens used">{activeRequest.tokensUsed ?? 1}</KV>
+            <KV k="Account">
+              {linkedAccount ? (
+                <Link className="link" href={`/accounts/${linkedAccount.accountNumber || linkedAccount.id}`}>
+                  {linkedAccount.name}
+                </Link>
+              ) : (
+                "No account linked"
+              )}
+              <span className="mu"> · {activeRequest.accountEarlierTrips ?? linkedAccount?.totalBookings ?? 0} earlier trips</span>
+            </KV>
+            <KV k="Operator offers">{offers ? `${offers} logged` : "None logged yet"}</KV>
+            {(activeRequest as any).notes || (activeRequest as any).note ? <KV k="Note">{(activeRequest as any).notes || (activeRequest as any).note}</KV> : null}
+            {activeRequest.agentName ? (
+              <div className="mu" style={{ marginTop: 10 }}>
+                {activeRequest.agentName}: conversion {agentConversion} % over {agentReqs.length} request{agentReqs.length === 1 ? "" : "s"}.
               </div>
-            </div>
-
-            {/* Messages with agent Card */}
-            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-              <h2 className="text-sm font-bold text-gray-900 mb-4">Messages with agent</h2>
-
-              <div className="space-y-4 mb-4">
-                {(!activeRequest.messages || activeRequest.messages.length === 0) ? (
-                  <p className="text-xs text-gray-400">No messages on this request yet.</p>
-                ) : (
-                  activeRequest.messages.map((msg) => (
-                    <div key={msg.id}>
-                      <div className="text-[12px] text-gray-500 font-medium mb-1">
-                        {msg.senderName} · {msg.timestamp}
-                      </div>
-                      <div
-                        className={`rounded-lg p-3 text-xs text-gray-800 leading-relaxed max-w-xl ${
-                          msg.isFromAdmin
-                            ? "bg-[#EAF2FA] border border-[#D5E5F5]"
-                            : "bg-gray-100/80"
-                        }`}
-                      >
-                        {msg.content}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {/* Chat Composer */}
-              <form onSubmit={handleSendMessage} className="space-y-2">
-                <textarea
-                  id="request-message-input"
-                  rows={2}
-                  value={chatMessage}
-                  onChange={(e) => setChatMessage(e.target.value)}
-                  placeholder="Write to the Curator..."
-                  className="w-full bg-white border border-gray-200 rounded-lg p-3 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-gray-400 transition-colors"
-                />
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    className="bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 text-xs font-semibold px-4 py-1.5 rounded-lg shadow-sm transition-all"
-                  >
-                    Send
-                  </button>
-                </div>
-              </form>
-            </div>
+            ) : null}
           </div>
 
-          {/* Right Column (4 cols) */}
-          <div className="lg:col-span-4 space-y-4">
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-5">
-              {/* STATUS */}
-              <div>
-                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                  STATUS
-                </div>
-                <div className="text-xs font-semibold text-gray-900">
-                  {{ pending: "New", in_sourcing: "Sourcing", processing: "Processing", completed: "Quoted", declined: "Declined" }[activeRequest.status as string] || activeRequest.status}
-                </div>
-                <div className="text-[12px] text-gray-500 mt-0.5">
-                  {offers ? `${offers} operator offer${offers === 1 ? "" : "s"} logged` : "No operator offers logged yet"}
-                </div>
-              </div>
-
-              {/* AGENT */}
-              <div>
-                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                  CURATOR
-                </div>
-                <div className="text-xs font-semibold text-gray-900">
-                  {activeRequest.agentName}
-                </div>
-                <div className="text-[12px] text-gray-500 mt-0.5">
-                  Conversion {agentConversion} % · {agentReqs.length} request{agentReqs.length === 1 ? "" : "s"}
-                </div>
-              </div>
-
-              {/* ACCOUNT */}
-              <div>
-                <div className="text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
-                  ACCOUNT
-                </div>
-                <div className="text-xs font-semibold text-gray-900">
-                  <button
-                    onClick={() => {
-                      const accId = linkedAccount?.accountNumber || linkedAccount?.id;
-                      setActiveNav("accounts");
-                      if (typeof window !== "undefined") {
-                        window.history.pushState(null, "", accId ? `/accounts/${accId}` : `/accounts`);
-                      }
-                    }}
-                    className="hover:underline text-blue-600"
-                  >
-                    {activeRequest.companyName || (linkedAccount ? linkedAccount.name : activeRequest.clientName || "—")}
-                  </button>
-                </div>
-                <div className="text-[12px] text-gray-500 mt-0.5">
-                  {linkedAccount?.accountNumber || "No account linked"} · {activeRequest.accountEarlierTrips ?? linkedAccount?.totalBookings ?? 0} earlier trips
-                </div>
-              </div>
-            </div>
-
-            <p className="text-[12px] text-gray-400 px-1 leading-relaxed">
-              &ldquo;Create quote&rdquo; opens the New quote builder pre-filled with everything above and creates trip <Oid id={activeRequest.tripId || activeRequest.createdTripId || (activeRequest.requestNumber || "").replace(/^REQ-/, "TRI-")} />.
-            </p>
+          <div className="card" id="request-thread">
+            <h2>
+              Messages · <Ref value={ref} />
+            </h2>
+            <Thread
+              messages={messages}
+              tag={ref}
+              onSend={sendReply}
+              note={<>Same conversation as the Curator&rsquo;s channel and Inbox, filtered to {ref}.</>}
+            />
           </div>
         </div>
-      </div>
+      </>
     );
   }
 
   // ==========================================
   // VIEW: LIST SCREEN (SCREEN 2)
   // ==========================================
+  const statusPill = (req: AgentRequest) => {
+    if (req.status === "pending") return <span className={`pill ${isOverdue(req) ? "bad" : "inf"}`}>{isOverdue(req) ? "New · overdue" : "New"}</span>;
+    if (req.status === "in_sourcing") return <span className="pill warn">Sourcing{offersCount(req) ? ` · ${offersCount(req)} offer${offersCount(req) === 1 ? "" : "s"}` : ""}</span>;
+    if (req.status === "completed") return <span className="pill gr">Quoted</span>;
+    if (req.status === "declined") return <span className="pill bad">Declined</span>;
+    return <span className="pill gr">{req.status}</span>;
+  };
+
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-12">
-      {/* Title */}
-      <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Requests</h1>
-
-      {/* Top Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Search input + Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Search box */}
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search request, agent, ICAO..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-white border border-gray-200 rounded-lg px-3.5 py-1.5 text-xs text-gray-900 placeholder-gray-400 w-64 focus:outline-none focus:border-gray-400 shadow-sm transition-colors"
-            />
-          </div>
-
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setFilterPill("new")}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                filterPill === "new"
-                  ? "bg-[#111827] text-white shadow-sm"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              New {counts.new}
-            </button>
-            <button
-              onClick={() => setFilterPill("sourcing")}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                filterPill === "sourcing"
-                  ? "bg-[#111827] text-white shadow-sm"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              Sourcing {counts.sourcing}
-            </button>
-            <button
-              onClick={() => setFilterPill("quoted")}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                filterPill === "quoted"
-                  ? "bg-[#111827] text-white shadow-sm"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              Quoted
-            </button>
-            <button
-              onClick={() => setFilterPill("declined")}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                filterPill === "declined"
-                  ? "bg-[#111827] text-white shadow-sm"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              Declined
-            </button>
-            <button
-              onClick={() => setFilterPill("all")}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                filterPill === "all"
-                  ? "bg-[#111827] text-white shadow-sm"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              All
-            </button>
-          </div>
-        </div>
-
-        {/* Right: Agent Dropdown */}
-        <div>
-          <select
-            value={agentFilter}
-            onChange={(e) => setAgentFilter(e.target.value)}
-            className="bg-white border border-gray-200 text-gray-700 rounded-full px-3 py-1 text-xs font-medium focus:outline-none focus:border-gray-400 shadow-sm cursor-pointer"
-          >
-            <option value="all">Curator: all</option>
+    <>
+      <div className="ph">
+        <h1>Requests</h1>
+        <div className="acts">
+          <select className="in" style={{ width: "auto" }} value={filterPill} onChange={(e) => setFilterPill(e.target.value as typeof filterPill)}>
+            <option value="new">New ({counts.new})</option>
+            <option value="sourcing">Sourcing ({counts.sourcing})</option>
+            <option value="quoted">Quoted</option>
+            <option value="declined">Declined</option>
+            <option value="all">All ({counts.all})</option>
+          </select>
+          <select className="in" style={{ width: "auto" }} value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)}>
+            <option value="all">All Curators</option>
             {uniqueAgents.map((agent) => (
               <option key={agent} value={agent}>
                 {agent}
@@ -763,111 +434,50 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
         </div>
       </div>
 
-      {/* Table Card */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table id="requests-table" className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-gray-100 bg-white">
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  REQUEST
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  RECEIVED
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  CURATOR
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  ROUTE
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  FLIGHT
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  PAX
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  CATEGORY
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  TOKENS
-                </th>
-                <th className="py-3.5 px-4 font-semibold text-gray-400 text-[12px] uppercase tracking-wider">
-                  STATUS
-                </th>
-                <th className="py-3.5 px-4 text-right"></th>
+      <div className="card" style={{ padding: "4px 8px" }} id="requests-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Route and dates</th>
+              <th>Curator</th>
+              <th>Received</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paged.pageRows.map((req) => {
+              const mins = minutesSince(req);
+              return (
+                <tr key={req.id} className="cl" onClick={() => handleOpenRequest(req)}>
+                  <td>
+                    <Ref value={req.requestNumber || req.id} />
+                  </td>
+                  <td>
+                    {[req.routeDisplay || req.route, req.flightDateFormatted || req.flightDate, req.paxCount ? `${req.paxCount} pax` : ""].filter(Boolean).join(" · ")}
+                  </td>
+                  <td>
+                    <CuratorCell email={req.agentEmail} name={req.agentName} find={curatorDir.find} />
+                  </td>
+                  <td className="mu">{mins === null ? "—" : `${agoText(mins).replace(" m", " min")} ago`}</td>
+                  <td>{statusPill(req)}</td>
+                </tr>
+              );
+            })}
+            {filteredRequests.length === 0 && (
+              <tr>
+                <td colSpan={5} className="s">
+                  {loadError ? loadError : !agentRequestsLoaded && agentRequests.length === 0 ? "Loading requests…" : "No requests in this view."}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {paged.pageRows.map((req) => (
-                <tr
-                  key={req.id}
-                  onClick={() => handleOpenRequest(req)}
-                  className="hover:bg-gray-50/70 transition-colors cursor-pointer group"
-                >
-                  <td className="py-3.5 px-4 font-mono font-medium text-gray-900">
-                    <Oid id={req.requestNumber || req.id} />
-                  </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    {getReceivedBadge(req)}
-                  </td>
-                  <td className="py-3.5 px-4 text-gray-900 font-medium">
-                    {req.agentName}
-                  </td>
-                  <td className="py-3.5 px-4 font-mono text-gray-900">
-                    {req.routeDisplay || req.route}
-                  </td>
-                  <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
-                    {req.flightDateFormatted || req.flightDate}
-                  </td>
-                  <td className="py-3.5 px-4 text-gray-700">
-                    {req.paxCount}
-                  </td>
-                  <td className="py-3.5 px-4 text-gray-700">
-                    {req.categoryLabel || req.aircraftPreference || "Any"}
-                  </td>
-                  <td className="py-3.5 px-4 text-gray-700">
-                    {req.tokensUsed ?? 1}
-                  </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    {getStatusBadge(req)}
-                  </td>
-                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenRequest(req);
-                      }}
-                      className="text-blue-600 hover:text-blue-800 text-xs font-medium"
-                    >
-                      Open
-                    </button>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredRequests.length === 0 && (
-                <tr>
-                  <td colSpan={10} className="py-8 text-center text-xs text-gray-400">
-                    {loadError
-                      ? loadError
-                      : !agentRequestsLoaded && agentRequests.length === 0
-                        ? "Loading requests…"
-                        : "No requests found matching your filter criteria."}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            )}
+          </tbody>
+        </table>
         <TablePager {...paged} label="requests" scrollToId="requests-table" />
-
-        {/* Footer Note */}
-        <div className="py-3.5 px-4 border-t border-gray-100 text-[12px] text-gray-400 leading-relaxed bg-white">
-          Newest request first. A request becomes overdue after {overdueMinutes} minutes without action (set in Settings). Opening it shows the request page, and &ldquo;Create quote&rdquo; turns it into a trip.
-        </div>
       </div>
-    </div>
+      <p className="mu">
+        Newest first. A new request is overdue after {overdueMinutes} minutes without action (Settings · Quotes and validity).
+      </p>
+    </>
   );
 }

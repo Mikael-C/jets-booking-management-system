@@ -49,75 +49,87 @@ export default function ClientQuotePage({ params }: { params: { token: string } 
     }
   };
 
-  if (error && !q)
-    return (
-      <main className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 max-w-md text-center text-[15px] text-slate-700">{error}</div>
-      </main>
-    );
-  if (!q) return <main className="min-h-screen bg-slate-100" aria-busy="true" />;
+  const page = (inner: React.ReactNode) => (
+    <main className="ds" style={{ background: "#f4f1ea", minHeight: "100vh", padding: "24px 12px" }}>
+      <div style={{ maxWidth: 620, margin: "0 auto" }}>{inner}</div>
+    </main>
+  );
+  if (error && !q) return page(<div className="card" style={{ textAlign: "center" }}>{error}</div>);
+  if (!q) return page(<p className="mu" aria-busy="true">Loading…</p>);
   const chosen = q.chosenOption;
   const canChoose = !q.hasCurator && !q.superseded && !q.isExpired && !chosen;
+  const validText = q.expires ? new Date(q.expires).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const title = q.legs.length ? q.legs.map((l) => l.route).join(" · ") : q.ref;
+  const dates = q.legs.length ? [day(q.legs[0].date), q.legs.length > 1 ? day(q.legs[q.legs.length - 1].date) : ""].filter(Boolean).join(" – ") : "";
 
-  return (
-    <main className="min-h-screen bg-slate-100 py-6 px-4">
-      <div className="max-w-2xl mx-auto space-y-4">
-        <header>
-          <div className="text-[13px] font-bold tracking-wider text-slate-500">ORBELO</div>
-          <h1 className="text-[24px] font-bold text-slate-900 m-0">Your charter options</h1>
-          <div className="text-[14px] text-slate-600 font-mono">{q.ref}</div>
-        </header>
+  return page(
+    <>
+      <div className="card">
+        <div className="mu">
+          QUOTE {q.ref}
+          {validText ? (q.isExpired ? " · EXPIRED" : ` · VALID UNTIL ${validText.toUpperCase()}`) : ""}
+        </div>
+        <h1 style={{ margin: "6px 0" }}>
+          {title}
+          {dates ? ` · ${dates}` : ""}
+        </h1>
+        {q.client ? <div className="s">{q.client}</div> : null}
+        {q.legs.map((l) => (
+          <div className="row" key={l.n}>
+            <span>{l.route}</span>
+            <span className="s">
+              {day(l.date)}
+              {l.departs ? ` · ${l.departs} LT` : ""}
+              {l.pax ? ` · ${l.pax} pax` : ""}
+            </span>
+          </div>
+        ))}
+        {q.isExpired && (
+          <div className="s" style={{ color: "var(--red)", marginTop: 6 }}>
+            This quote has expired. Reply to our email and we renew it.
+          </div>
+        )}
+      </div>
 
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-1">
-          {q.legs.map((l) => (
-            <div key={l.n} className="flex justify-between text-[15px]">
-              <span className="font-mono text-slate-900">{l.route}</span>
-              <span className="text-slate-600">
-                {day(l.date)}
-                {l.departs ? ` · ${l.departs} LT` : ""}
-                {l.pax ? ` · ${l.pax} pax` : ""}
-              </span>
-            </div>
-          ))}
-          {q.expires && (
-            <div className={`text-[13px] pt-1 ${q.isExpired ? "text-rose-700" : "text-slate-500"}`}>
-              {q.isExpired ? "This quote has expired. Reply to our email and we renew it." : `Valid until ${new Date(q.expires).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}
+      {done && <div className="note">{done}</div>}
+      {!done && chosen && <div className="note">Option {chosen} is chosen. We are rechecking the aircraft; the charter agreement follows by email.</div>}
+      {error && (
+        <div className="s" style={{ color: "var(--red)" }}>
+          {error}
+        </div>
+      )}
+
+      {q.options.map((o) => (
+        <div key={o.letter} className={`opt ${chosen === o.letter ? "ch" : o.recommended && !o.closed ? "rec" : ""}`} style={{ marginTop: 12, opacity: o.closed && chosen !== o.letter ? 0.5 : 1 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <b>
+              Option {o.letter} · {o.sameAircraft ? o.aircraft : o.legs.map((l) => `Leg ${l.legNo}: ${l.aircraft}`).join(" · ")}
+            </b>
+            {o.recommended && !o.closed ? <span className="pill gold">Recommended</span> : o.closed ? <span className="mu">{chosen === o.letter ? "Chosen" : "Not chosen"}</span> : null}
+          </div>
+          {o.image ? <img src={o.image} alt={o.aircraft} style={{ width: "100%", height: 140, objectFit: "cover", borderRadius: 8, margin: "8px 0" }} /> : null}
+          <div className="mu">{[o.category, o.year ? `built ${o.year}` : "", o.seats ? `${o.seats} seats` : "", o.lavatory ? "lavatory" : ""].filter(Boolean).join(" · ")}</div>
+          <div className="row">
+            <span className="s">Total</span>
+            <b>{money(o.clientTotal, o.currency)}</b>
+          </div>
+          {canChoose && !o.closed && (
+            <div style={{ textAlign: "right" }}>
+              <button type="button" className={`btn ${o.recommended ? "p" : ""}`} disabled={busy !== ""} onClick={() => choose(o.letter)}>
+                {busy === o.letter ? "Sending…" : `Choose option ${o.letter}`}
+              </button>
             </div>
           )}
-        </section>
-
-        {done && <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-4 text-[15px]">{done}</div>}
-        {!done && chosen && <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-4 text-[15px]">Option {chosen} is chosen. We are rechecking the aircraft; the charter agreement follows by email.</div>}
-        {error && q && <div className="text-[14px] text-rose-700">{error}</div>}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {q.options.map((o) => (
-            <div key={o.letter} className={`bg-white rounded-2xl border p-4 space-y-2 ${o.closed ? "opacity-50 border-slate-200" : o.recommended ? "border-amber-400" : "border-slate-200"}`}>
-              <div className="h-[130px] rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center text-[13px] text-slate-400">
-                {o.image ? <img src={o.image} alt={o.aircraft} className="w-full h-full object-cover" /> : "Photo follows"}
-              </div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-[17px] font-bold text-slate-900">Option {o.letter}</span>
-                {o.recommended && <span className="text-[12px] font-semibold text-amber-700">Recommended</span>}
-                {o.closed && <span className="text-[12px] text-slate-500">{chosen === o.letter ? "Chosen" : "Not chosen"}</span>}
-              </div>
-              <div className="text-[15px] text-slate-900">{o.sameAircraft ? o.aircraft : o.legs.map((l) => `Leg ${l.legNo}: ${l.aircraft}`).join(" · ")}</div>
-              <div className="text-[13px] text-slate-500">{[o.category, o.year ? `built ${o.year}` : "", o.seats ? `${o.seats} seats` : "", o.lavatory ? "lavatory" : ""].filter(Boolean).join(" · ")}</div>
-              <div className="flex justify-between items-baseline border-t border-slate-100 pt-2">
-                <span className="text-[13px] text-slate-500">Total</span>
-                <span className="text-[19px] font-bold text-slate-900">{money(o.clientTotal, o.currency)}</span>
-              </div>
-              {canChoose && !o.closed && (
-                <button type="button" disabled={busy !== ""} onClick={() => choose(o.letter)} className="w-full bg-slate-900 text-white rounded-lg py-3 text-[15px] font-semibold disabled:opacity-40">
-                  {busy === o.letter ? "Sending…" : `Choose option ${o.letter}`}
-                </button>
-              )}
-            </div>
-          ))}
         </div>
-        {q.hasCurator && <p className="text-[13px] text-slate-500 text-center">Your Curator confirms your choice with our desk.</p>}
-        <p className="text-[13px] text-slate-500 text-center">Subject to aircraft availability, slots, permits and operator confirmation. Nothing is booked until you sign the charter agreement.</p>
+      ))}
+      {q.hasCurator && (
+        <div className="mu" style={{ textAlign: "center", marginTop: 14 }}>
+          Your Curator confirms your choice with our desk.
+        </div>
+      )}
+      <div className="mu" style={{ textAlign: "center", margin: "14px 0" }}>
+        Questions? Reply to the email or call the desk 24/7. Subject to aircraft availability, slots, permits and operator confirmation; nothing is booked until you sign the charter agreement.
       </div>
-    </main>
+    </>
   );
 }

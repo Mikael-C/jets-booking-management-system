@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { api, type CuratorRow, type StaffRow } from "@/lib/api";
 import { useAviation } from "@/lib/aviationContext";
 import { toast } from "@/components/ui/Toaster";
-import { DeskModal, deskBtn, deskGhostBtn, deskField, deskLabel, deskTh, CountBadge } from "./deskUi";
+import { DeskModal, deskBtn, deskGhostBtn, deskField, deskLabel } from "./deskUi";
 
 const TIER_ORDER = ["Founding", "Patron", "Associate"];
 
@@ -19,7 +19,6 @@ export default function CuratorsListView() {
   const { role } = useAviation();
   const [rows, setRows] = useState<CuratorRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
   const [inviting, setInviting] = useState(false);
 
   const load = useCallback(async () => {
@@ -37,10 +36,7 @@ export default function CuratorsListView() {
   }, [load]);
 
   const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = (rows || []).filter(
-      (r) => !q || [r.name, r.email, r.city, r.owner?.name].some((x) => String(x || "").toLowerCase().includes(q))
-    );
+    const list = rows || [];
     const tiers = [...TIER_ORDER, ...Array.from(new Set(list.map((r) => r.tier))).filter((t) => !TIER_ORDER.includes(t))];
     return tiers
       .map((tier) => ({
@@ -48,55 +44,55 @@ export default function CuratorsListView() {
         rows: list.filter((r) => r.tier === tier).sort((a, b) => b.waiting - a.waiting || a.name.localeCompare(b.name))
       }))
       .filter((g) => g.rows.length);
-  }, [rows, query]);
+  }, [rows]);
 
   const canInvite = role === "super_admin" || role === "admin";
-  const total = rows?.length || 0;
+  const initials = (n: string) =>
+    String(n || "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join("");
+  const BLURB: Record<string, string> = {
+    Founding: "Requests go to the desk; card-scan clients sit here",
+    Patron: "Desk or self, by choice",
+    Associate: "Handle their own trips"
+  };
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-12">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight m-0">Curators</h1>
-          <p className="text-[13px] text-slate-500 mt-1 m-0">
-            {role === "admin" ? "Your Curators, and those you stand in for while their owner is away." : `${total} Curator${total === 1 ? "" : "s"}`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link href="/curators/tiers" className={deskGhostBtn}>
+    <>
+      <div className="ph">
+        <h1>Curators</h1>
+        <div className="acts">
+          <Link href="/curators/tiers" className="btn">
             Tier rules
           </Link>
           {canInvite && (
-            <button type="button" onClick={() => setInviting(true)} className={deskBtn}>
+            <button type="button" onClick={() => setInviting(true)} className="btn p">
               Invite Curator
             </button>
           )}
         </div>
       </div>
 
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search name, city, owner…"
-        className="w-full sm:w-72 bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
-      />
-
       {error && !rows && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 text-[13px] text-rose-700 flex items-center justify-between">
-          <span>{error}</span>
-          <button type="button" onClick={load} className="underline">
+        <div className="banner">
+          {error}{" "}
+          <span className="link" onClick={load}>
             Try again
-          </button>
+          </span>
         </div>
       )}
-      {!rows && !error && <div className="bg-white border border-slate-200 rounded-xl p-6 text-[13px] text-slate-400">Loading Curators…</div>}
+      {!rows && !error && <p className="mu">Loading Curators…</p>}
       {rows && groups.length === 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-[13px] text-slate-500">
-          {query ? "No Curator matches your search." : "No Curators yet."}
-          {!query && canInvite && (
-            <div className="mt-3">
-              <button type="button" onClick={() => setInviting(true)} className={deskBtn}>
+        <div className="card">
+          <p className="s" style={{ margin: 0 }}>
+            No Curators yet.
+          </p>
+          {canInvite && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" onClick={() => setInviting(true)} className="btn p">
                 Invite the first Curator
               </button>
             </div>
@@ -105,68 +101,72 @@ export default function CuratorsListView() {
       )}
 
       {groups.map((g) => (
-        <section key={g.tier} className="space-y-2">
-          <h2 className="text-[12px] font-bold uppercase tracking-wider text-slate-500 m-0">
-            {g.tier} · {g.rows.length}
-          </h2>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
-                <thead className="bg-slate-50 border-b border-slate-200">
-                  <tr>
-                    <th className={deskTh}>Curator</th>
-                    <th className={deskTh}>Owner</th>
-                    <th className={deskTh}>Waiting on you</th>
-                    <th className={deskTh}>New requests</th>
-                    <th className={deskTh}>Open quotes</th>
-                    <th className={deskTh}>Trips</th>
-                    <th className={deskTh}>Agreement</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {g.rows.map((r) => (
-                    <tr key={r.id} onClick={() => router.push(`/curators/${r.id}`)} className="hover:bg-slate-50/70 cursor-pointer">
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900 flex items-center gap-2">
-                          {r.name}
-                          {r.unread > 0 && (
-                            <span className="text-[12px] font-semibold text-amber-700" title="Unread messages">
-                              ● {r.unread}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[12px] text-slate-500">{[r.city, r.email].filter(Boolean).join(" · ")}</div>
-                      </td>
-                      <td className="px-4 py-3 text-slate-800 whitespace-nowrap">
-                        {r.owner ? (
-                          <>
-                            {r.owner.name}
-                            {r.owner.away && <span className="text-[12px] text-amber-700"> · away{r.standin ? `, ${r.standin.name} stands in` : ""}</span>}
-                          </>
-                        ) : (
-                          <span className="text-slate-400">Not assigned</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">{r.waiting ? <CountBadge n={r.waiting} /> : <span className="text-slate-400">—</span>}</td>
-                      <td className="px-4 py-3 text-slate-900">{r.newRequests || <span className="text-slate-400">—</span>}</td>
-                      <td className="px-4 py-3 text-slate-900">{r.openQuotes || <span className="text-slate-400">—</span>}</td>
-                      <td className="px-4 py-3 text-slate-900">{r.trips || <span className="text-slate-400">—</span>}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {!r.active ? (
-                          <span className="pill bg-slate-100 text-slate-600">Inactive</span>
-                        ) : r.signed ? (
-                          <span className="pill bg-emerald-50 text-emerald-700">Signed</span>
-                        ) : (
-                          <span className="pill bg-amber-50 text-amber-800">Practice account</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        <React.Fragment key={g.tier}>
+          <div style={{ display: "flex", gap: 10, alignItems: "baseline", margin: "16px 0 8px" }}>
+            <h2 style={{ margin: 0 }}>{g.tier}</h2>
+            <span className="mu">{BLURB[g.tier] || ""}</span>
           </div>
-        </section>
+          <div className="card" style={{ padding: "4px 8px" }}>
+            <table style={{ tableLayout: "fixed" }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 50 }}></th>
+                  <th>Curator</th>
+                  <th style={{ width: 110 }}>Owner</th>
+                  <th style={{ width: 140 }}>Waiting on you</th>
+                  <th style={{ width: 90 }}>Requests</th>
+                  <th style={{ width: 80 }}>Quotes</th>
+                  <th style={{ width: 70 }}>Trips</th>
+                  <th style={{ width: 110 }}>Agreement</th>
+                </tr>
+              </thead>
+              <tbody>
+                {g.rows.map((r) => (
+                  <tr key={r.id} className="cl" onClick={() => router.push(`/curators/${r.id}`)}>
+                    <td>
+                      <div className="av">{initials(r.name)}</div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{r.name}</div>
+                      <div className="mu">{r.city || r.email}</div>
+                    </td>
+                    <td>
+                      {r.owner ? (
+                        <>
+                          {String(r.owner.name || "").split(" ")[0]}
+                          {r.owner.away && <div className="mu">away{r.standin ? ` · ${String(r.standin.name || "").split(" ")[0]}` : ""}</div>}
+                        </>
+                      ) : (
+                        <span className="mu">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {r.waiting || r.unread ? (
+                        <>
+                          <span className="dot"></span> {r.waiting || r.unread}
+                        </>
+                      ) : (
+                        <span className="mu">—</span>
+                      )}
+                    </td>
+                    <td>{r.newRequests || "—"}</td>
+                    <td>{r.openQuotes || "—"}</td>
+                    <td>{r.trips || "—"}</td>
+                    <td>
+                      {!r.active ? (
+                        <span className="pill gr">Inactive</span>
+                      ) : r.signed ? (
+                        <span className="pill ok">Signed</span>
+                      ) : (
+                        <span className="pill warn">Practice</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </React.Fragment>
       ))}
 
       {inviting && (
@@ -180,7 +180,7 @@ export default function CuratorsListView() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -301,7 +301,7 @@ function InviteCuratorModal({ superAdmin, onClose, onDone }: { superAdmin: boole
             </select>
           </label>
         </div>
-        {error && <div className="text-[13px] text-rose-700">{error}</div>}
+        {error && <div className="s" style={{ color: "var(--red)" }}>{error}</div>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className={deskGhostBtn} onClick={onClose}>
             Cancel

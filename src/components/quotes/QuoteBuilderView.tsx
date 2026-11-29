@@ -21,6 +21,7 @@ import { airportsData, findAirportByCode } from "@/data/airports";
 import AirportSearchSelect from "@/components/common/AirportSearchSelect";
 import AircraftSearchSelect from "@/components/common/AircraftSearchSelect";
 import { OptionsEditor, OptionsPriceTable, type PricedOptionRow } from "@/components/quotes/QuoteOptionsPanel";
+import { Ref } from "@/components/ui/proto";
 import { priceOption, optionProblems, round2 as r2, type OptionLetter, type QuoteOption } from "@/lib/quoteOptions";
 import {
   Plane,
@@ -848,7 +849,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   );
   // Step 7 · where the quote goes
   const [sendToClient, setSendToClient] = useState<boolean>(true);
-  const [sendToCurator, setSendToCurator] = useState<boolean>(() => Boolean(reqId || (sourceTrip as any)?.agentEmail));
+  const [sendToCurator, setSendToCurator] = useState<boolean>(() => Boolean(reqId || (sourceTrip as any)?.agentEmail || searchParams.get("curator")));
   const [sendWhatsApp, setSendWhatsApp] = useState<boolean>(false);
   const [previewDoc, setPreviewDoc] = useState<"quote" | "agreement">("quote");
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -2568,7 +2569,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       .join(", ");
   }, [activeAccount]);
 
-  const curatorName = sourceRequest?.agentName || (sourceTrip as any)?.agentName || (activeAccount as any)?.agentName || "";
+  const curatorName = sourceRequest?.agentName || (sourceTrip as any)?.agentName || (activeAccount as any)?.agentName || searchParams.get("curatorName") || "";
 
   // Submission handler
   // The quote exactly as it is saved (also used for the live document preview on step 7)
@@ -3086,8 +3087,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       checklist: sourceTrip?.checklist || [],
       quoteVersion: nextVersionNum,
       // A revision stays with the Curator and the request it came from
-      agentName: sourceRequest?.agentName || (sourceTrip as any)?.agentName,
-      agentEmail: sourceRequest?.agentEmail || (sourceTrip as any)?.agentEmail,
+      // "New quote" from a Curator channel carries the Curator in the address (?curator=email&curatorName=…)
+      agentName: sourceRequest?.agentName || (sourceTrip as any)?.agentName || searchParams.get("curatorName") || undefined,
+      agentEmail: sourceRequest?.agentEmail || (sourceTrip as any)?.agentEmail || searchParams.get("curator") || undefined,
       commissionPercentage: effectiveAgentMarginPct,
       adminMarginValue: effectiveCompanyMarginPct,
       manualServices: activeServicesList,
@@ -3652,32 +3654,24 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   );
 
   const renderStageList = () => (
-    <nav className="xl:sticky xl:top-6 bg-white border border-slate-200 rounded-xl p-2 shadow-2xs">
+    <nav className="card steps" style={{ padding: 8, position: "sticky", top: 76 }}>
       {QB_STAGES.map(({ n, label }) => {
         const active = n === stage;
         const issues = quoteWarnings.filter((w) => w.stage === n).length;
         const done = !active && n <= stagesSeen && issues === 0;
         return (
-          <button
+          <a
             key={n}
-            type="button"
+            role="button"
+            tabIndex={0}
+            className={`${active ? "on" : ""} ${done ? "dn" : ""}`}
             onClick={() => goToStage(n)}
-            className={`w-full text-left rounded-lg px-3 py-2.5 flex gap-3 items-start transition-colors ${active ? "bg-[#0B1320] text-white" : "hover:bg-slate-50 text-slate-900"}`}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && goToStage(n)}
+            title={stageSummary(n)}
           >
-            <span
-              className={`mt-[1px] w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-[12px] font-bold ${
-                active ? "bg-[#C9A24A] text-[#0B1320]" : done ? "bg-emerald-600 text-white" : issues && n <= stagesSeen ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {done ? "✓" : issues && n <= stagesSeen && !active ? "!" : n}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[14px] font-semibold leading-tight">{label}</span>
-              <span className={`block text-[12px] leading-snug mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`} title={stageSummary(n)}>
-                {stageSummary(n)}
-              </span>
-            </span>
-          </button>
+            <i style={issues && n <= stagesSeen && !active ? { background: "#fbf0d9", color: "var(--amber)" } : undefined}>{done ? "✓" : issues && n <= stagesSeen && !active ? "!" : n}</i>
+            {n === 3 && optionsOn ? "Aircraft and options" : label}
+          </a>
         );
       })}
     </nav>
@@ -3685,96 +3679,76 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   const charterSum = legPricingBreakdown.reduce((sum, l) => sum + l.charterPrice, 0);
   const renderRightPanel = () => (
-    <aside className="xl:sticky xl:top-6 space-y-4">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">{isBookingRevision ? "Booking revision" : "Quote"}</div>
-        <div className="text-[17px]">
-          <IdMark id={isBookingRevision ? versionLabel : formattedQuoteId} />
-        </div>
-        {!isBookingRevision && <div className="text-[12px] text-slate-500 mt-0.5">Valid until {validUntil}</div>}
-      </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs text-[13px] space-y-1.5">
-        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">Running total</div>
-        <div className="flex justify-between gap-3">
-          <span className="text-slate-500">Charter price</span>
-          <span className="font-mono">{money(charterSum)}</span>
-        </div>
-        {passengerFeesItemised && passengerFeesLineAtCost > 0 && (
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">Passenger fees</span>
-            <span className="font-mono">{money(passengerFeesLineAtCost)}</span>
+    <aside className="card" style={{ position: "sticky", top: 76 }}>
+      <h3 style={{ margin: 0 }}>
+        <Ref value={String(isBookingRevision ? versionLabel : formattedQuoteId)} />
+      </h3>
+      <div className="mu">{isBookingRevision ? "Booking revision" : optionsActive ? `Valid ${Number((settings as any)?.quotes?.optionsValidityHours) || 24} h after sending` : `Valid until ${validUntil}`}</div>
+      {optionsActive ? (
+        optionRows.map((o) => (
+          <div className="row" key={o.letter}>
+            <span>
+              Option {o.letter}
+              {o.letter === recommendedOption ? <span className="mu"> · recommended</span> : null}
+            </span>
+            <b>{money(o.clientTotal)}</b>
           </div>
-        )}
-        <div className="flex justify-between gap-3">
-          <span className="text-slate-500">Services</span>
-          <span className="font-mono">{money(servicesTotal)}</span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-slate-500">Taxes</span>
-          <span className="font-mono">{taxRulesState === "ready" ? money(taxTotal) : "—"}</span>
-        </div>
-        <div className="flex justify-between gap-3 border-t border-slate-200 pt-1.5 font-semibold text-slate-900">
-          <span>Total</span>
-          <span className="font-mono">{money(grandTotal)}</span>
-        </div>
-        <div className="border-t border-dashed border-slate-200 pt-1.5 space-y-1 text-[12px]">
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">Buying prices</span>
-            <span className="font-mono">{money(effectiveOperatorFlightCost)}</span>
+        ))
+      ) : (
+        <>
+          <div className="row">
+            <span className="s">Charter price</span>
+            <span>{money(charterSum)}</span>
           </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">Company margin</span>
-            <span className="font-mono">{money(companyMarginAmount)}</span>
-          </div>
-          {agentMarginAmount > 0 && (
-            <div className="flex justify-between gap-3">
-              <span className="text-slate-500">Curator mark-up</span>
-              <span className="font-mono">{money(agentMarginAmount)}</span>
+          {passengerFeesItemised && passengerFeesLineAtCost > 0 && (
+            <div className="row">
+              <span className="s">Passenger fees</span>
+              <span>{money(passengerFeesLineAtCost)}</span>
             </div>
           )}
-        </div>
-      </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs text-[13px]">
-        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">Warnings</div>
-        {quoteWarnings.length === 0 ? (
-          <div className="text-emerald-700">✓ Nothing to fix</div>
-        ) : (
-          <ul className="m-0 p-0 list-none space-y-1.5">
-            {quoteWarnings.map((w, i) => (
-              <li key={`${w.stage}-${i}`}>
-                <button type="button" onClick={() => goToStage(w.stage)} className="text-left text-amber-800 hover:underline">
-                  ▲ {w.text} <span className="text-slate-400">({w.stage})</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-[13px] space-y-1">
-        <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1">Always visible</div>
-        <div className="font-semibold text-slate-900">{activeAccount?.name || "No client yet"}</div>
-        {leadPaxName && leadPaxName !== activeAccount?.name && <div className="text-slate-600">Owner: {leadPaxName}</div>}
-        {routeWord && (
-          <div className="text-slate-600">
-            {routeWord}
-            {datesWord ? ` · ${datesWord}` : ""}
+          <div className="row">
+            <span className="s">Services</span>
+            <span>{money(servicesTotal)}</span>
           </div>
+          <div className="row">
+            <span className="s">Taxes</span>
+            <span>{taxRulesState === "ready" ? money(taxTotal) : "—"}</span>
+          </div>
+          <div className="row">
+            <span>Client total</span>
+            <b>{money(grandTotal)}</b>
+          </div>
+        </>
+      )}
+      {String(currentUser?.role || "") !== "operations" && !optionsActive && (
+        <div className="mu" style={{ marginTop: 6 }}>
+          Buying {money(effectiveOperatorFlightCost)} · margin {money(companyMarginAmount)}
+          {agentMarginAmount > 0 ? ` · Curator ${money(agentMarginAmount)}` : ""}
+        </div>
+      )}
+      <div className="mu" style={{ marginTop: 8 }}>
+        {quoteWarnings.length === 0 ? (
+          "Warnings: none"
+        ) : (
+          <>
+            Warnings:
+            {quoteWarnings.map((w, i) => (
+              <div key={`${w.stage}-${i}`}>
+                <span className="link" style={{ color: "var(--amber)" }} onClick={() => goToStage(w.stage)}>
+                  {w.text} ({w.stage})
+                </span>
+              </div>
+            ))}
+          </>
         )}
-        <div className="text-slate-600">
+      </div>
+      <div className="mu" style={{ marginTop: 10, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+        {activeAccount?.name || "No client yet"}
+        {leadPaxName && leadPaxName !== activeAccount?.name ? ` · ${leadPaxName}` : ""}
+        {routeWord ? <div>{[routeWord, datesWord].filter(Boolean).join(" · ")}</div> : null}
+        <div>
           {paxCount} pax{hasPets && pets.length ? ` · ${pets.length} pet${pets.length === 1 ? "" : "s"}` : ""}
         </div>
-        {sourceRequest && (
-          <div className="text-slate-600 pt-1">
-            From <IdMark id={sourceRequest.id} />
-            {sourceRequest.agentName ? ` · ${sourceRequest.agentName}` : ""}
-          </div>
-        )}
-        {sourceRequest && ((sourceRequest as any).notes || sourceRequest.specialRequests) && (
-          <div className="text-slate-600 text-[12px] italic">“{(sourceRequest as any).notes || sourceRequest.specialRequests}”</div>
-        )}
       </div>
     </aside>
   );
@@ -3872,6 +3846,18 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </div>
 
           <div className="mt-5 border-t border-slate-100 pt-1">
+            {optionsActive && (
+              <div className="row">
+                <span>Recommended option</span>
+                <select className="in" style={{ width: 140 }} value={recommendedOption} onChange={(e) => setRecommendedOption(e.target.value as OptionLetter)}>
+                  {optionRows.map((o) => (
+                    <option key={o.letter} value={o.letter}>
+                      {o.letter}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <Toggle
               on={docOptionsValue.showPricePerLeg}
               onChange={(v) => setDocPricePerLeg(v)}
@@ -4541,64 +4527,32 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   return (
     <div className="space-y-5">
-      {/* Page header · breadcrumb, title and actions */}
-      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-slate-500 mb-2">
-            <Link
-              href={isBookingRevision ? "/bookings" : "/quotes"}
-              className="hover:text-slate-800 transition-colors"
-            >
-              {isBookingRevision ? "Bookings" : "Quotes"}
-            </Link>
-            <span>/</span>
-            <span className="inline-flex items-baseline gap-1">
-              {reviseTripId || effectiveReviseId ? (
-                isBookingRevision ? "Revise booking" : "Revise quote"
-              ) : sourceRequest ? (
-                <>
-                  New quote from <IdMark id={sourceRequest.id} />
-                </>
-              ) : (
-                "New quote"
-              )}
-            </span>
-            <span>/</span>
-            <span>{`${stage} ${QB_STAGES[stage - 1]?.label || ""}`}</span>
-          </div>
-          <h1 className="text-[28px] leading-tight font-bold text-slate-900 m-0 flex flex-wrap items-baseline gap-x-2">
-            <span>
-              {effectiveReviseId ? (isBookingRevision ? "Revise booking" : "Revise quote") : "New quote"}
-            </span>
-            <span className="text-slate-400">·</span>
-            <IdMark id={isBookingRevision ? versionLabel : formattedQuoteId} large />
+      {/* Page header (prototype builder): title with the quote number, where it was built from, Cancel and Save draft */}
+      <div className="ph">
+        <div>
+          <h1>
+            {effectiveReviseId ? (isBookingRevision ? "Revise booking" : "Revise quote") : "New quote"}{" "}
+            <Ref value={String(isBookingRevision ? versionLabel : formattedQuoteId)} style={{ fontSize: 18 }} />
           </h1>
+          <div className="s">
+            {[
+              sourceRequest ? `Built from ${sourceRequest.requestNumber || sourceRequest.id}` : effectiveReviseId ? "From the current version" : "New",
+              curatorName || sourceRequest?.agentName || "",
+              optionsActive ? "options quote" : "single quote"
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
         </div>
-
-        <div className="flex items-center gap-2.5 flex-shrink-0">
-          <Link
-            href={isBookingRevision ? `/trips/${rootId}/revisions` : "/quotes"}
-            className="bg-white border border-slate-200 text-slate-900 hover:bg-slate-50 px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-colors"
-          >
+        <div className="acts">
+          <Link href={isBookingRevision ? `/trips/${rootId}/revisions` : "/quotes"} className="btn">
             Cancel
           </Link>
           {!isBookingRevision && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleCompleteQuotation("draft")}
-              className="bg-white border border-slate-200 text-slate-900 hover:bg-slate-50 px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
-            >
+            <button type="button" className="btn" disabled={saving} onClick={() => handleCompleteQuotation("draft")}>
               Save draft
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => goToStage(7)}
-            className="bg-[#0B1320] hover:bg-slate-800 text-white px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-colors"
-          >
-            Review and send
-          </button>
         </div>
       </div>
 
@@ -4647,7 +4601,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       )}
 
       {/* Staged layout: steps on the left, the current stage, the running total on the right */}
-      <div className="grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)_290px] gap-5 items-start">
+      <div style={{ display: "grid", gridTemplateColumns: "230px minmax(0,1fr) 260px", gap: 16, alignItems: "start" }}>
         {renderStageList()}
         <div className="min-w-0 space-y-5">
       {/* Builder rows */}
@@ -7815,20 +7769,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
           {stage < 7 && (
             <div className="flex items-center justify-between gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => goToStage(stage - 1)}
-                disabled={stage === 1}
-                className="bg-white border border-slate-200 text-slate-900 hover:bg-slate-50 px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm disabled:opacity-40"
-              >
+              <button type="button" className="btn" onClick={() => goToStage(stage - 1)} disabled={stage === 1}>
                 Back
               </button>
-              <button
-                type="button"
-                onClick={() => goToStage(stage + 1)}
-                className="bg-[#0B1320] hover:bg-slate-800 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-sm"
-              >
-                Continue to {stage + 1} {QB_STAGES[stage]?.label}
+              <button type="button" className="btn p" onClick={() => goToStage(stage + 1)}>
+                Continue to {stage + 1} · {stage + 1 === 3 && optionsOn ? "Aircraft and options" : QB_STAGES[stage]?.label}
               </button>
             </div>
           )}

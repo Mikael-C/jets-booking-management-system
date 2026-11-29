@@ -1,4 +1,5 @@
 "use client";
+import { Ref as Oref } from "@/components/ui/proto";
 import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "@/components/ui/Toaster";
@@ -156,36 +157,43 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
 
   return (
     <div>
-      <h1 className="text-[40px] leading-tight font-bold text-white tracking-tight m-0 flex flex-wrap items-baseline gap-x-3">
-        <HeadingRef value={t.ref} />
-        <span>·</span>
-        <span>{t.title}</span>
-      </h1>
-      <p className="text-[15px] text-[#93A1B5] mt-1.5 mb-4">{t.sub.join(" · ")}</p>
-      <div className="flex flex-wrap gap-2.5 mb-6">
-        {t.badges.cancelled ? (
-          <Badge tone="red">Cancelled</Badge>
-        ) : t.badges.contract === "signed" ? (
-          <Badge tone="green">Contract signed</Badge>
-        ) : (
-          <Badge tone="amber">Contract awaiting signature</Badge>
-        )}
-        {t.badges.open > 0 && <Badge tone="amber">{money(t.badges.open, t.currency)} open</Badge>}
-        {t.badges.missingPassports > 0 && (
-          <Badge tone="amber">
-            ▲ {t.badges.missingPassports} passport{t.badges.missingPassports === 1 ? "" : "s"} missing
-          </Badge>
-        )}
-        <span className="ml-auto flex items-center gap-3">
-          {!t.badges.cancelled && t.badges.contract === "signed" && (
-            <GhostButton onClick={() => setChanging((x) => !x)}>Ask for a change</GhostButton>
-          )}
+      <div className="ph">
+        <div>
+          <div style={{ fontSize: 20 }}>
+            <Oref value={refText(t.ref)} /> <span style={{ fontSize: 18 }}>· {t.title}</span>
+          </div>
+          <div className="s">{t.sub.join(" · ")}</div>
+        </div>
+        <div className="acts">
           <MessageDeskButton onClick={() => setMessaging(true)} />
+          {!t.badges.cancelled && t.badges.contract === "signed" && (
+            <button type="button" className="btn" onClick={() => setChanging((x) => !x)}>
+              Ask for a change
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="status">
+        {t.badges.cancelled ? (
+          <span className="pill bad">Cancelled</span>
+        ) : t.badges.contract !== "signed" ? (
+          <span className="pill warn">Contract awaiting signature</span>
+        ) : t.badges.open > 0 ? (
+          <span className="pill warn">Booked · awaiting payment</span>
+        ) : (
+          <span className="pill ok">Paid</span>
+        )}
+        <span className="s">
+          {t.badges.cancelled
+            ? "This trip was cancelled."
+            : [t.badges.open > 0 ? `${money(t.badges.open, t.currency)} open` : "", t.badges.missingPassports > 0 ? `${t.badges.missingPassports} passport${t.badges.missingPassports === 1 ? "" : "s"} missing · send them at least 48 h before departure` : ""]
+                .filter(Boolean)
+                .join(" · ") || "Everything is in place."}
         </span>
       </div>
       {changing && (
-        <div className={`${cardCls} p-5 mb-6 space-y-3`}>
-          <div className="text-[16px] font-semibold text-white">Ask for a change · {refText(t.ref)}</div>
+        <div className="card">
+          <h2>Ask for a change · {refText(t.ref)}</h2>
           <p className="text-[14px] text-[#93A1B5] m-0">The desk revises the booking: date, route or aircraft changes need a revised agreement; same-day times are only logged.</p>
           <textarea value={changeText} onChange={(e) => setChangeText(e.target.value)} rows={3} className={`${fieldCls} resize-none`} placeholder="e.g. Move the return flight one day later" autoFocus />
           <div className="flex justify-end gap-2">
@@ -197,7 +205,7 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-6 items-start">
+      <div className="grid2">
         <div className="space-y-6">
           <Card title="Payment">
             {t.invoices.length === 0 ? (

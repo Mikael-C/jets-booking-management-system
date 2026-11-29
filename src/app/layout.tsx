@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./tokens.css";
 import "./globals.css";
+import "./ui.css";
 import { AviationProvider } from "@/lib/aviationContext";
 import Toaster from "@/components/ui/Toaster";
 

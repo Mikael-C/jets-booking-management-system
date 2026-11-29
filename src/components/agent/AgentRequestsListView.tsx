@@ -3,7 +3,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { Badge, DocRef, FilterPill, LoadState, PageTitle, Ref, cardCls, goldLinkCls, money, tdCls, thCls, useLoad } from "./curatorUi";
+import { Badge, DocRef, LoadState, Ref, money, useLoad } from "./curatorUi";
+import { Ref as Oref } from "@/components/ui/proto";
 import { DeskThreadModal, MessageDeskButton } from "./DeskThread";
 import { ConfirmQuoteButton, UploadSignedButton, UploadSignedModal } from "./AgreementActions";
 
@@ -81,35 +82,39 @@ export default function AgentRequestsListView() {
   const counts = data?.counts;
   const label = (base: string, n?: number) => (n ? `${base} ${n}` : base);
 
+  const pillOf = (row: Row) => {
+    const opts = (row as any).options || 0;
+    const state = row.deal?.state || "";
+    if (row.status === "confirmed") return <span className="pill ok">{row.statusLabel || "Booked"}</span>;
+    if (state === "agreement_sent") return <span className="pill warn">Agreement ready</span>;
+    if (state === "confirmed" || state === "rechecking") return <span className="pill warn">{row.statusLabel || "Desk rechecking"}</span>;
+    if (row.status === "quoted") return <span className="pill inf">{opts > 1 ? `${opts} options · choose` : row.statusLabel || "Quoted"}</span>;
+    if (row.status === "expired") return <span className="pill gr">{row.statusLabel || "Expired"}</span>;
+    return <span className="pill gr">{row.statusLabel || "Waiting for quote"}</span>;
+  };
+
   return (
     <div>
-      <PageTitle title="My requests and quotes" sub="Newest first. A quote shows here as soon as the desk completes it." />
-
-      <div className="flex items-center justify-between gap-4 flex-wrap mb-6">
-        <div className="flex items-center gap-3 flex-wrap">
-          <FilterPill active={filter === "all"} onClick={() => setFilter("all")}>
-            {label("All", counts?.all || 0) || "All"}
-          </FilterPill>
-          <FilterPill active={filter === "waiting"} onClick={() => setFilter("waiting")}>
-            {label("Waiting for quote", counts?.waiting)}
-          </FilterPill>
-          <FilterPill active={filter === "quoted"} onClick={() => setFilter("quoted")}>
-            {label("Quoted", counts?.quoted)}
-          </FilterPill>
-          <FilterPill active={filter === "confirmed"} onClick={() => setFilter("confirmed")}>
-            {label("Confirmed", counts?.confirmed)}
-          </FilterPill>
-          <FilterPill active={filter === "expired"} onClick={() => setFilter("expired")}>
-            {label("Expired", counts?.expired)}
-          </FilterPill>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-[15px] text-[#93A1B5]">Sort</span>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
-            className="bg-[#0D1520] border border-[#263345] rounded-xl px-4 py-2.5 text-[15px] text-white focus:outline-none focus:border-[#C9A24A]"
-          >
+      <div className="ph">
+        <h1>Requests and quotes</h1>
+        <div className="acts">
+          <div className="seg" style={{ borderColor: "var(--line)" }}>
+            {(
+              [
+                ["all", "All"],
+                ["waiting", "Waiting for quote"],
+                ["quoted", "Quoted"],
+                ["confirmed", "Booked"],
+                ["expired", "Expired"]
+              ] as [FilterKey, string][]
+            ).map(([k, l]) => (
+              <button key={k} type="button" className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>
+                {l}
+                {counts?.[k] && k !== "all" ? ` ${counts[k]}` : ""}
+              </button>
+            ))}
+          </div>
+          <select className="in" style={{ width: "auto" }} value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
             <option value="flight">Flight date</option>
@@ -120,81 +125,75 @@ export default function AgentRequestsListView() {
       {!data ? (
         <LoadState loading={loading} error={error} onRetry={reload} />
       ) : (
-        <div className={`${cardCls} overflow-hidden px-3 py-1`}>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-white/[0.07]">
-                  <th className={thCls}>Reference</th>
-                  <th className={thCls}>Client</th>
-                  <th className={thCls}>Route</th>
-                  <th className={thCls}>Flight</th>
-                  <th className={thCls}>Status</th>
-                  <th className={`${thCls} text-right`}>Client price</th>
-                  <th className={thCls}>Expires</th>
-                  <th className={thCls} />
+        <div className="card" style={{ padding: "4px 8px" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Client</th>
+                <th>Route</th>
+                <th>Status</th>
+                <th style={{ textAlign: "right" }}>Price</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="s">
+                    {filter === "all" ? (
+                      <>
+                        No requests yet.{" "}
+                        <Link href="/agent/requests/new" className="link">
+                          Start a new request
+                        </Link>
+                      </>
+                    ) : (
+                      "Nothing here."
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                      {filter === "all" ? (
-                        <>
-                          No requests yet.{" "}
-                          <Link href="/agent/requests/new" className={goldLinkCls}>
-                            Start a new request
-                          </Link>
-                        </>
-                      ) : (
-                        "Nothing here."
-                      )}
-                    </td>
-                  </tr>
-                )}
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    onClick={() => {
-                      const href = rowHref(row);
-                      if (href) router.push(href);
-                    }}
-                    className="border-b border-white/[0.05] last:border-0 cursor-pointer hover:bg-white/[0.025] transition-colors"
-                  >
-                    <td className={`${tdCls} text-[16px]`}>
-                      <DocRef value={row.ref} />
-                    </td>
-                    <td className={tdCls}>{row.client}</td>
-                    <td className={`${tdCls} font-mono whitespace-nowrap`}>{row.route || "—"}</td>
-                    <td className={`${tdCls} whitespace-nowrap`}>{row.flight || "—"}</td>
-                    <td className={tdCls}>
-                      <StatusBadge row={row} />
-                    </td>
-                    <td className={`${tdCls} text-right whitespace-nowrap`}>{row.clientPrice ? money(row.clientPrice, row.currency) : "—"}</td>
-                    <td className={`${tdCls} whitespace-nowrap`}>{row.expires || "—"}</td>
-                    <td className={`${tdCls} whitespace-nowrap`}>
-                      <div className="flex items-center justify-end gap-4">
-                        {row.canConfirm && row.deal?.quoteId && (
-                          <ConfirmQuoteButton quoteId={row.deal.quoteId} refLabel={refText(row.ref)} onDone={reload} />
-                        )}
-                        {row.canUploadSigned && <UploadSignedButton onClick={() => setUploading(row)} />}
-                        {row.action?.href && !row.action.message && (
-                          <Link href={row.action.href} onClick={(e) => e.stopPropagation()} className={goldLinkCls}>
-                            {row.action.label}
-                          </Link>
-                        )}
-                        {(row.threadKey || row.requestId) && <MessageDeskButton unread={row.unread} onClick={() => setMessaging(row)} />}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              )}
+              {rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className="cl"
+                  onClick={() => {
+                    const href = rowHref(row);
+                    if (href) router.push(href);
+                  }}
+                >
+                  <td>
+                    <Oref value={refText(row.ref)} />
+                  </td>
+                  <td>{row.client}</td>
+                  <td>
+                    {row.route || "—"}
+                    {row.flight ? <div className="mu">{row.flight}</div> : null}
+                  </td>
+                  <td>
+                    {pillOf(row)}
+                    {row.expires && row.status === "quoted" ? <div className="mu">valid {row.expires}</div> : null}
+                  </td>
+                  <td style={{ textAlign: "right" }}>{row.clientPrice ? `${(row as any).options > 1 ? "from " : ""}${money(row.clientPrice, row.currency, 2)}` : "—"}</td>
+                  <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+                    <span style={{ display: "inline-flex", gap: 10, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
+                      {row.canConfirm && row.deal?.quoteId && !((row as any).options > 1) && <ConfirmQuoteButton quoteId={row.deal.quoteId} refLabel={refText(row.ref)} onDone={reload} />}
+                      {row.canUploadSigned && <UploadSignedButton onClick={() => setUploading(row)} />}
+                      {(row.threadKey || row.requestId) && <MessageDeskButton unread={row.unread} onClick={() => setMessaging(row)} />}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="mu" style={{ padding: "8px 2px" }}>
+            One row per request: once a quote exists, the row shows the quote.
           </div>
         </div>
       )}
 
-      <p className="text-[15px] text-[#93A1B5] mt-5">Curators only ever see their own clients, requests and trips.</p>
+      <p className="mu">You only ever see your own clients, requests and trips.</p>
 
       {uploading && (
         <UploadSignedModal

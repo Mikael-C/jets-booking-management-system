@@ -146,70 +146,60 @@ export default function AgentClientsView() {
 
   return (
     <div>
-      <PageTitle title="My clients" sub="Clients you add are linked to you. Only you and the desk can see them." />
-      <div className="flex items-center justify-between gap-4 mb-6">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search clients…" className={`${fieldCls} max-w-[420px] py-3`} />
-        <GoldButton onClick={() => setAdding(true)}>+ Add client</GoldButton>
+      <div className="ph">
+        <h1>Clients</h1>
+        <div className="acts">
+          <input className="in" style={{ width: 220 }} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search clients" />
+          <button type="button" className="btn p" onClick={() => setAdding(true)}>
+            Add client
+          </button>
+        </div>
       </div>
 
       {!data ? (
         <LoadState loading={loading} error={error} onRetry={reload} />
       ) : (
-        <div className={`${cardCls} overflow-hidden px-3 py-1`}>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-white/[0.07]">
-                  <th className={thCls}>Client</th>
-                  <th className={thCls}>Type</th>
-                  <th className={thCls}>Authorised person</th>
-                  <th className={thCls}>Trips</th>
-                  <th className={thCls}>Last trip</th>
-                  <th className={thCls}>Documents</th>
-                  <th className={thCls} />
+        <div className="card" style={{ padding: "4px 8px" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Authorised person</th>
+                <th>Trips</th>
+                <th>Passports</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="s">
+                    {search ? "No client matches." : "No clients yet. Add your first client."}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                      {search ? "No client matches." : "No clients yet. Add your first client."}
-                    </td>
-                  </tr>
-                )}
-                {rows.map((c) => (
-                  <tr key={c.id} className="border-b border-white/[0.05] last:border-0">
-                    <td className={tdCls}>{c.name}</td>
-                    <td className={tdCls}>{c.type}</td>
-                    <td className={tdCls}>{c.authorisedPerson}</td>
-                    <td className={tdCls}>{c.trips}</td>
-                    <td className={`${tdCls} whitespace-nowrap`}>{c.lastTrip}</td>
-                    <td className={tdCls}>
-                      {c.missingPassports ? (
-                        <Badge tone="amber">
-                          ▲ {c.missingPassports} passport{c.missingPassports === 1 ? "" : "s"}
-                        </Badge>
-                      ) : (
-                        <Badge tone="green">Complete</Badge>
-                      )}
-                    </td>
-                    <td className={`${tdCls} whitespace-nowrap`}>
-                      <Link href={`/agent/requests/new?client=${encodeURIComponent(c.id)}`} className={goldLinkCls}>
-                        New request
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              )}
+              {rows.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    {c.name}
+                    <div className="mu">{[c.type, c.lastTrip && c.lastTrip !== "—" ? `last trip ${c.lastTrip}` : ""].filter(Boolean).join(" · ")}</div>
+                  </td>
+                  <td>{c.authorisedPerson}</td>
+                  <td>{c.trips}</td>
+                  <td>{c.missingPassports ? <span className="pill warn">{c.missingPassports} missing</span> : <span className="pill ok">Complete</span>}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <Link href={`/agent/requests/new?client=${encodeURIComponent(c.id)}`} className="link">
+                      New request
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      <p className="text-[15px] text-[#93A1B5] mt-5">
-        Adding a client creates the account and its authorised person once. If the desk already has them, you are asked to link instead of creating a
-        copy.
-      </p>
+      <p className="mu">Adding a client creates the account and its authorised person once. If the desk already has them, you are asked to link instead of creating a copy.</p>
 
       {adding && (
         <AddClientModal

@@ -429,6 +429,7 @@ function requestRows(requests, groups) {
       deal,
       canConfirm: deal.state === 'quoted' && !expired,
       canUploadSigned: deal.state === 'agreement_sent',
+      options: q.quoteKind === 'options' && Array.isArray(q.options) && !q.chosenOption ? q.options.length : 0,
       id: `quote-${q._id}`,
       kind: 'quote',
       ref: docRef('QUO', g.token, P.versionOf(q)),
@@ -1974,6 +1975,46 @@ router.get('/estimate', async (req, res) => {
     markupPct: Number((await getSettings().catch(() => ({}))).estimateMarkupPercent) || 15
   });
   res.json({ success: true, data: { ...data, placeholders: !rateTable } });
+});
+
+/**
+ * Introductions (Founding Curators · prototype cIntro): the card and its code, the scan log with bookings left in
+ * each 3-booking window, and "Introduce a client" (sent to the desk).
+ */
+const I = require('../services/introService');
+const IntroductionModel = require('../models/Introduction');
+const isFounding = async (user) => String(P.tierOf(user, await getConfig()).tier || '').toLowerCase() === 'founding';
+
+router.get('/introductions', async (req, res) => {
+  const user = await User.findById(req.userId);
+  if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+  if (!(await isFounding(user))) return res.status(403).json({ success: false, code: 'NOT_FOUNDING', message: 'Introductions are for Founding Curators.' });
+  const code = await I.codeFor(user);
+  const list = await IntroductionModel.find({ curatorId: user._id }).sort({ createdAt: -1 }).limit(200).lean();
+  res.json({
+    success: true,
+    data: {
+      code,
+      scanPath: `/scan/${code}`,
+      rule: { window: 3, rescan: 'Starts a fresh 3', goesTo: 'The desk (Founding)' },
+      scans: await I.viewAll(list)
+    }
+  });
+});
+
+router.post('/introductions', async (req, res) => {
+  const user = await User.findById(req.userId);
+  if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+  if (!(await isFounding(user))) return res.status(403).json({ success: false, code: 'NOT_FOUNDING', message: 'Introductions are for Founding Curators.' });
+  if (!user.agreementSignedAt) return res.status(409).json({ success: false, code: 'PRACTICE_ACCOUNT', message: 'Sign your Curator agreement first. Until then this is a practice account and nothing is sent.' });
+  try {
+    await I.codeFor(user);
+    const intro = await I.create(user, req.body || {}, { source: 'curator' });
+    createAuditEntry({ user: req.user, action: 'CLIENT_INTRODUCED', entityType: 'Introduction', entityId: String(intro._id), details: `${intro.clientName} introduced by ${user.name}`, req }).catch(() => {});
+    res.json({ success: true, data: { id: String(intro._id) } });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'Could not send. Try again.' });
+  }
 });
 
 module.exports = router;

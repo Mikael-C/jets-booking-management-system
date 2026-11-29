@@ -177,17 +177,63 @@ export interface CuratorRow extends CuratorHeader {
   trips: number;
   unread: number;
 }
+export interface IntroScan {
+  id: string;
+  at: string;
+  source: "scan" | "curator";
+  code: string;
+  client: string;
+  phone: string;
+  email: string;
+  need: string;
+  status: "new" | "contacted" | "request" | "closed";
+  requestRef: string;
+  handledBy: string;
+  curatorId: string;
+  curatorName: string;
+  bookingsLeft: number;
+  bookingsUsed: number;
+}
+export interface CuratorIntroductions { code: string; scanPath: string; rule: { window: number; rescan: string; goesTo: string }; scans: IntroScan[] }
+export interface DeskDocument { ref: string; type: string; date?: string; href: string; curator?: string; agentEmail?: string; client?: string }
+export interface DirectRequest {
+  id: string;
+  ref: string;
+  client: string;
+  company: string;
+  email: string;
+  phone: string;
+  route: string;
+  flightDate: string;
+  returnDate: string;
+  tripType: string;
+  pax: number;
+  category: string;
+  note: string;
+  source: string;
+  status: string;
+  createdAt: string;
+  deposit: { amount: number; currency: string; method: string; paidAt: string | null };
+  owner: { id: string; name: string } | null;
+  accountId: string;
+  accountNumber: string;
+  kyc: string;
+  tripId: string;
+  quoteGroupId: string;
+  messages: { id: string; text: string; who: string; fromDesk: boolean; at: string | null }[];
+}
 export interface StaffAbsence { from: string; to: string; note?: string }
 export interface StaffRow { id: string; name: string; email: string; role: string; roleLabel: string; away: boolean; absences?: StaffAbsence[] }
 export interface CuratorWaiting { kind: string; tone: "bad" | "warn" | "info"; detail: string; href: string; action: string; at?: string }
 export interface CuratorChannel {
+  introductions?: { code: string; scans: IntroScan[] } | null;
   curator: CuratorHeader;
   waiting: CuratorWaiting[];
   unread: number;
-  requests: { id: string; ref: string; route: string; date: string; pax: number; source?: string; status: string; createdAt?: string; href: string; client?: string; email?: string; deposit?: number }[];
-  quotes: { id: string; ref: string; route: string; client: string; state: string; total: number; currency: string; createdAt?: string; href: string }[];
+  requests: { id: string; ref: string; route: string; date: string; pax: number; source?: string; status: string; createdAt?: string; href: string; client?: string; email?: string; deposit?: number; depositCurrency?: string; owner?: string }[];
+  quotes: { id: string; ref: string; route: string; client: string; state: string; total: number; currency: string; kind?: string; from?: number; createdAt?: string; href: string }[];
   trips: { token: string; ref: string; route: string; client: string; firstFlight: string; status: string; total: number; commission: number; currency: string; flown: boolean; departure: string | null; href: string }[];
-  documents: { ref: string; type: string; date?: string; href: string }[];
+  documents: DeskDocument[];
   earnings: { earnedThisYear: number; dueAfterFlights: number; currency: string };
 }
 
@@ -635,6 +681,14 @@ export const api = {
     dutyRota: () => request<{ success: boolean; data: { staffIds: string[] } }>("/curators/duty-rota"),
     saveDutyRota: (staffIds: string[]) =>
       request<{ success: boolean; data: { staffIds: string[] } }>("/curators/duty-rota", { method: "PUT", body: JSON.stringify({ staffIds }) }),
+    documents: () => request<{ success: boolean; data: DeskDocument[] }>("/curators/documents"),
+    introUpdate: (id: string, status: "new" | "contacted" | "request" | "closed", requestRef?: string) =>
+      request<{ success: boolean; data: { id: string; status: string } }>(`/curators/introductions/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ status, requestRef }) }),
+    directGet: (id: string) => request<{ success: boolean; data: DirectRequest }>(`/curators/direct/${encodeURIComponent(id)}`),
+    directUpdate: (id: string, patch: { deposit?: { amount: number; currency: string; method: string; paidAt?: string }; ownerStaffId?: string | null }) =>
+      request<{ success: boolean; data: DirectRequest }>(`/curators/direct/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }),
+    directMessage: (id: string, message: string) =>
+      request<{ success: boolean; data: DirectRequest & { emailed: boolean } }>(`/curators/direct/${encodeURIComponent(id)}/message`, { method: "POST", body: JSON.stringify({ message }) }),
     direct: () =>
       request<{ success: boolean; data: { onRota: boolean; requests: CuratorChannel["requests"]; quotes: CuratorChannel["quotes"]; trips: CuratorChannel["trips"]; waiting?: CuratorChannel["waiting"] } }>("/curators/direct"),
     invite: (body: { name: string; email: string; tier: string; city?: string; ownerStaffId?: string; standinStaffId?: string }) =>
@@ -706,6 +760,9 @@ export const api = {
   /** Curator portal: everything is scoped to the signed-in Curator on the backend. */
   curator: {
     me: () => request<{ success: boolean; data: any }>(`/curator/me`),
+    introductions: () => request<{ success: boolean; data: CuratorIntroductions }>(`/curator/introductions`),
+    introduce: (body: { name: string; phone: string; email?: string; need?: string }) =>
+      request<{ success: boolean; data: { id: string } }>(`/curator/introductions`, { method: "POST", body: JSON.stringify(body) }),
     /** Conversations with the desk: one per request, or per trip made without a request. */
     messages: () => request<{ success: boolean; data: any }>(`/curator/messages`),
     thread: (key: string) => request<{ success: boolean; data: any }>(`/curator/messages/${encodeURIComponent(key)}`),
@@ -932,6 +989,12 @@ export const api = {
     /** Recheck after the Curator's choice: "not_available" tells the Curator a replacement follows. */
     recheck: (id: string, result: "available" | "not_available", note?: string) =>
       request<{ success: boolean; data: any }>(`/quotes/${encodeURIComponent(id)}/recheck`, { method: "POST", body: JSON.stringify({ result, note }) }),
+    /** "→ Curator" on a trip's Documents tab: the document shows on the Curator's trip page. */
+    shareWithCurator: (id: string, document: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief", ref: string) =>
+      request<{ success: boolean; data: { kind: string; ref: string; sentAt: string } }>(`/quotes/${encodeURIComponent(id)}/share-with-curator`, {
+        method: "POST",
+        body: JSON.stringify({ document, ref })
+      }),
     sendToCurator: (id: string, document: "quotation" | "charter_agreement") =>
       request<{ success: boolean; data: { ref: string; sentAt: string; emailed: boolean; curator: string } }>(
         `/quotes/${encodeURIComponent(id)}/send-to-curator`,
@@ -993,6 +1056,12 @@ export const api = {
       request<{ success: boolean }>(`/public/trip/${encodeURIComponent(token)}/passport`, { method: "POST", body: JSON.stringify(body) })
   },
   /** Client quote link (direct clients): see the options and choose one. Public: the token is the key. */
+  /** Card scan (public): a Founding Curator's card code. */
+  publicScan: {
+    get: (code: string) => request<{ success: boolean; data: { curator: { name: string; tier: string }; code: string } }>(`/public/scan/${encodeURIComponent(code)}`),
+    send: (code: string, body: { name: string; phone: string; email?: string; need?: string }) =>
+      request<{ success: boolean; data: { curator: string } }>(`/public/scan/${encodeURIComponent(code)}`, { method: "POST", body: JSON.stringify(body) })
+  },
   publicQuote: {
     get: (token: string) => request<{ success: boolean; data: any }>(`/public/quote/${encodeURIComponent(token)}`),
     choose: (token: string, option: string) =>

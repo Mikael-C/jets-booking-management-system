@@ -1,0 +1,141 @@
+/* Orbelo Revamp · UI from the approved prototype ("proposed app, clickable surface").
+   Every rule is the prototype's own, scoped to .ds (desk shell and Curator portal carry .ds on their root).
+   Element rules use :where() so utility classes on older screens still win where they set a value. */
+.ds{--gold:#b8913f;--blue:#1f4f80;--red:#9b2c25;--green:#2e6b3f;--amber:#8a5a00;--gold2:#f6eedb;--sub:#4d5763;--mute:#7a838d;--ink:#16202b;--line:#e3e6ea;--bg:#f6f7f9;--nav:#0f1a26;--cream:#fbf8f2;font-family:'IBM Plex Sans',system-ui,sans-serif;color:var(--ink);font-size:14px;line-height:1.45}
+.ds .m{font-family:'IBM Plex Mono',monospace;font-size:13px}
+.ds .m small{font-size:.62em;opacity:.75}
+:where(.ds) h1{font-size:28px;font-weight:600;margin:0}
+:where(.ds) h2{font-size:16px;font-weight:600;margin:0 0 10px}
+:where(.ds) h3{font-size:14px;font-weight:600;margin:0 0 6px}
+.ds .s{color:var(--sub)}
+.ds .mu{color:var(--mute);font-size:12px}
+.ds .seg{display:inline-flex;border:1px solid #d6c79f;border-radius:8px;overflow:hidden;background:#fff}
+.ds .seg button{border:0;background:none;padding:5px 10px;font:inherit;font-size:12px;color:var(--sub);cursor:pointer}
+.ds .seg button.on{background:var(--ink);color:#fff}
+:where(.ds) select.sm{font:inherit;font-size:12px;padding:4px 6px;border-radius:6px;border:1px solid #d6c79f;background:#fff}
+.ds .app{display:flex;min-height:100vh}
+.ds nav.side{width:236px;background:var(--nav);color:#c8ced6;padding:16px 12px;flex:none;position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column}
+.ds .logo{display:flex;align-items:center;gap:10px;color:#fff;font-weight:600;font-size:18px;padding:0 8px 14px}
+.ds .logo i{width:24px;height:24px;border-radius:7px;background:var(--gold);display:block}
+.ds .grp{font-size:11px;letter-spacing:.1em;color:#7f8a96;margin:14px 10px 6px}
+.ds nav.side a{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;color:#d3d8de;text-decoration:none;font-size:14px}
+.ds nav.side a:hover{background:#1a2735}
+.ds nav.side a.on{background:#22344a;color:#fff}
+.ds .b{background:var(--gold);color:#16202b;border-radius:999px;padding:0 7px;font-size:12px;font-weight:600;min-width:20px;text-align:center}
+.ds .b.red{background:#e0675e;color:#fff}
+.ds .me{margin-top:auto;border-top:1px solid #22303e;padding:12px 8px 0;font-size:12px;color:#9aa4ae}
+.ds .me b{display:block;color:#fff;font-size:14px;font-weight:500}
+.ds .ob-main{flex:1;min-width:0;padding:18px 32px 60px}
+.ds .top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:4px}
+.ds .crumb{font-size:12px;color:var(--mute)}
+.ds .crumb a{color:var(--mute)}
+.ds .bell{position:relative;border:1px solid var(--line);background:#fff;border-radius:8px;width:36px;height:34px;cursor:pointer;font-size:16px}
+.ds .bell .b{position:absolute;top:-7px;right:-8px}
+.ds .ph{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:6px 0 16px}
+.ds .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ds .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.ds .card+.card{margin-top:14px}
+.ds .grid2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
+.ds .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ds .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ds .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.ds .row:first-child{border-top:0}
+.ds .btn{border:1px solid #c9ced4;background:#fff;border-radius:8px;padding:7px 13px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink);white-space:nowrap}
+.ds .btn:hover{background:#f1f3f5}
+.ds .btn.p{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ds .btn.p:hover{background:#2b3846}
+.ds .btn.g{background:var(--gold);border-color:var(--gold);color:#16202b}
+.ds .btn.sm{padding:4px 10px;font-size:12px}
+.ds .btn.ghost{border-color:transparent;color:var(--blue)}
+.ds a.btn{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.ds .btn:disabled{opacity:.45;cursor:not-allowed}
+.ds .btn.p:disabled:hover{background:var(--ink)}
+:where(.ds) span.f{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+:where(.ds) a.stat{display:block}
+:where(.ds) a.stat:hover{background:#eceef1}
+.ds .link{color:var(--blue);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.ds .pill{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;display:inline-block}
+.ds .ok{background:#e3f1e6;color:var(--green)}
+.ds .warn{background:#fbf0d9;color:var(--amber)}
+.ds .bad{background:#f8e3e1;color:var(--red)}
+.ds .inf{background:#e4edf6;color:var(--blue)}
+.ds .gr{background:#eef0f2;color:var(--sub)}
+.ds .gold{background:var(--gold2);color:#6b5121}
+.ds .av{width:34px;height:34px;border-radius:50%;background:#e9e3d6;color:#6b5a33;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;flex:none}
+:where(.ds) table{width:100%;border-collapse:collapse}
+:where(.ds) th{font-size:12px;letter-spacing:.04em;color:var(--mute);text-align:left;font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line)}
+:where(.ds) td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+:where(.ds) tr.cl{cursor:pointer}
+:where(.ds) tr.cl:hover td{background:#f8f9fb}
+.ds .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:14px 0 14px;flex-wrap:wrap}
+.ds .tabs a{padding:9px 13px;cursor:pointer;color:var(--sub);border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none}
+.ds .tabs a.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:500}
+.ds .tabs a .b{margin-left:5px}
+.ds .dot{width:8px;height:8px;border-radius:50%;background:var(--gold);display:inline-block}
+.ds .stat{background:#f3f4f6;border-radius:10px;padding:12px 14px}
+.ds .stat b{display:block;font-size:18px;font-weight:600;margin-top:2px;white-space:nowrap}
+.ds .bub{max-width:72%;padding:9px 12px;border-radius:12px;margin:6px 0;line-height:1.45}
+.ds .them{background:#f1f3f5}
+.ds .mine{background:#e4edf6;margin-left:auto}
+.ds .tag{font-family:'IBM Plex Mono',monospace;font-size:11px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:6px;color:var(--sub)}
+:where(.ds) input.in,:where(.ds) select.in,:where(.ds) textarea.in{border:1px solid #c9ced4;border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;width:100%;background:#fff}
+:where(.ds) label.f{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+.ds .note{background:#fff8e6;border:1px solid #efd9a5;border-radius:10px;padding:9px 13px;font-size:12px;color:#5c4a1f;margin-bottom:14px}
+.ds .status{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.ds .opt{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff}
+.ds .opt.rec{border:2px solid var(--gold)}
+.ds .opt.ch{border:2px solid var(--green)}
+.ds .drawer{position:fixed;top:58px;right:16px;width:380px;max-height:70vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.12);z-index:30;padding:6px 14px}
+.ds .toast{position:fixed;bottom:22px;right:22px;background:#16202b;color:#fff;padding:11px 16px;border-radius:10px;font-size:14px;z-index:40;max-width:380px}
+.ds .chan{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.ds .steps{display:flex;flex-direction:column;gap:2px}
+.ds .steps a{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:8px;color:var(--ink);text-decoration:none;cursor:pointer}
+.ds .steps a.on{background:#eef1f4;font-weight:500}
+.ds .steps i{width:22px;height:22px;border-radius:50%;background:#eef0f2;font-style:normal;font-size:12px;display:flex;align-items:center;justify-content:center}
+.ds .steps a.dn i{background:#e3f1e6;color:var(--green)}
+.ds .a4{background:#fff;width:595px;min-height:842px;padding:36px 40px;box-shadow:0 2px 14px rgba(0,0,0,.08);margin:0 auto 18px;font-size:11px;display:flex;flex-direction:column;gap:12px}
+.ds .a4 h4{font-size:18px;margin:0}
+.ds .a4 table td,.ds .a4 table th{padding:5px 6px;font-size:10px}
+/* Curator portal */
+.ds.cp{background:var(--cream);min-height:100vh}
+.ds.cp header.cph{display:flex;align-items:center;gap:22px;padding:14px 40px;border-bottom:1px solid #eadfcb;background:#fff;position:sticky;top:0;z-index:10}
+.ds.cp header.cph .lg{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;letter-spacing:.08em}
+.ds.cp header.cph .lg i{width:22px;height:22px;border-radius:50%;border:2px solid var(--gold);display:block}
+.ds.cp header.cph a{color:var(--sub);text-decoration:none;font-size:14px;padding:6px 0;border-bottom:2px solid transparent;display:flex;gap:6px;align-items:center}
+.ds.cp header.cph a.on{color:var(--ink);border-bottom-color:var(--gold)}
+.ds.cp header.cph a.btn{padding:7px 12px;border:1px solid var(--gold);color:#16202b;display:inline-flex}
+.ds.cp header.cph a.btn:hover{filter:brightness(1.05)}
+.ds.cp header.cph a.link{color:var(--blue);text-decoration:underline;border-bottom:0;padding:0}
+.ds.cp header.cph a.s{color:var(--sub);border-bottom:0;padding:0;display:inline}
+.ds.cp header.cph a.lg{color:var(--ink);border-bottom:0;padding:0}
+.ds.cp header.cph .cp-search > div{width:180px !important}
+.ds.cp header.cph .cp-search input{width:180px !important}
+@media (max-width:1300px){.ds.cp header.cph{gap:14px;padding:12px 20px;flex-wrap:wrap}.ds.cp header.cph .cp-search{display:none}}
+.ds.cp .wrap.curator-light{background:transparent;color:var(--ink)}
+.ds.cp .wrap{max-width:1120px;margin:0 auto;padding:26px 32px 60px}
+.ds .banner{background:#fbf0d9;border:1px solid #edd3a1;color:#5c4a1f;border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+.ds .sign{max-width:820px;margin:0 auto;padding:30px}
+@media (max-width:1000px){.ds .grid2{grid-template-columns:1fr}.ds nav.side{width:200px}}
+
+/* ── Bridge: panels still built with utility classes take the prototype's type, colours, borders and buttons ── */
+.ds .font-sans,.ds .font-display{font-family:inherit}
+.ds .font-mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.ds .text-slate-900,.ds .text-gray-900,.ds .text-slate-800,.ds .text-gray-800,.ds .text-\[var\(--ink\)\]{color:var(--ink)}
+.ds .text-slate-700,.ds .text-gray-700,.ds .text-slate-600,.ds .text-gray-600,.ds .text-slate-500,.ds .text-gray-500,.ds .text-\[var\(--muted\)\]{color:var(--sub)}
+.ds .text-slate-400,.ds .text-gray-400,.ds .text-slate-300{color:var(--mute)}
+.ds .border-slate-200,.ds .border-gray-200,.ds .border-slate-100,.ds .border-gray-100,.ds .border-\[var\(--line\)\],.ds [class*="border-slate-200\/"],.ds [class*="border-gray-200\/"]{border-color:var(--line)}
+.ds .divide-slate-100>*+*,.ds .divide-gray-100>*+*{border-color:var(--line)}
+.ds .bg-slate-50,.ds .bg-gray-50,.ds [class*="bg-slate-50\/"],.ds .bg-\[var\(--paper\)\]{background-color:#fafbfc}
+.ds .bg-\[var\(--card\)\]{background-color:#fff}
+.ds .shadow-sm,.ds .shadow-2xs,.ds .shadow-xs{box-shadow:none}
+.ds .rounded-xl{border-radius:12px}
+.ds .rounded-lg{border-radius:8px}
+.ds .bg-\[\#0B1320\],.ds .bg-\[\#0f172a\],.ds .bg-\[\#111827\],.ds .bg-\[\#0b1320\]{background-color:var(--ink)}
+.ds .text-blue-600,.ds .text-\[\#1F5FAE\]{color:var(--blue)}
+.ds thead .uppercase,.ds th.uppercase,.ds tr.uppercase th{text-transform:none;letter-spacing:.04em}
+.ds table:not(.raw) th[class*="py-"]{padding:8px 10px;font-size:12px;color:var(--mute);font-weight:500}
+.ds .btn-primary{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:8px;padding:7px 13px;font:inherit;font-size:14px;box-shadow:none}
+.ds .btn-primary:hover{background:#26313d}
+.ds .btn-secondary{background:#fff;color:var(--ink);border:1px solid #c9ced4;border-radius:8px;padding:7px 13px;font:inherit;font-size:14px;box-shadow:none}
+.ds .btn-secondary:hover{background:#f3f4f6}
+.ds h3.text-lg,.ds h2.text-lg,.ds h3.text-sm,.ds h2.text-sm{font-size:16px;font-weight:600;letter-spacing:0;text-transform:none}

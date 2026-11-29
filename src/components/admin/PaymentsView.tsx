@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import DocId from "@/components/ui/DocId";
+import { Ref } from "@/components/ui/proto";
 import { downloadCsv, money, shortDay } from "@/lib/financeDocs";
 
 interface PayRow {
@@ -43,16 +43,15 @@ interface Kpis {
 
 type Filter = "open" | "proof" | "paid" | "overdue" | "card" | "bank";
 
-const thCls = "text-left text-[12px] font-semibold uppercase tracking-wider text-gray-400 px-4 py-3.5 whitespace-nowrap";
-const labelCls = "block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5";
-const inputCls =
-  "w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500";
+const thCls = "";
+const labelCls = "f";
+const inputCls = "in";
 
 const statusPill = (r: PayRow) => {
-  if (r.status === "paid") return { text: "Paid", cls: "bg-emerald-50 text-emerald-700" };
-  if (r.status === "proof_uploaded") return { text: "Proof uploaded · confirm", cls: "bg-amber-50 text-amber-800" };
-  if (r.status === "overdue") return { text: "Overdue", cls: "bg-rose-50 text-rose-700" };
-  return { text: r.methodKey === "card" ? "Awaiting card" : "Awaiting wire", cls: "bg-amber-50 text-amber-800" };
+  if (r.status === "paid") return { text: "Paid", cls: "ok" };
+  if (r.status === "proof_uploaded") return { text: "Proof uploaded · confirm", cls: "warn" };
+  if (r.status === "overdue") return { text: "Overdue", cls: "bad" };
+  return { text: r.methodKey === "card" ? "Open · card" : "Open", cls: "warn" };
 };
 
 const flightLabel = (iso: string | null) => {
@@ -219,105 +218,62 @@ export default function PaymentsView() {
   );
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-12">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight m-0">Payments</h1>
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => openRecord()}
-            disabled={openRows.length === 0}
-            className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm disabled:opacity-50"
-          >
-            Record payment
-          </button>
-          <button
-            type="button"
-            onClick={exportCsv}
-            className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm"
-          >
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <select className="in" style={{ width: "auto" }} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+          <option value="open">Open ({counts.open})</option>
+          <option value="proof">Proof uploaded ({counts.proof})</option>
+          <option value="overdue">Overdue</option>
+          <option value="paid">Paid</option>
+          <option value="card">Card</option>
+          <option value="bank">Bank transfer</option>
+        </select>
+        <select className="in" style={{ width: "auto" }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="due">Due soonest</option>
+        </select>
+        <span className="mu">
+          Received {kpis?.month ? `in ${kpis.month}` : "this month"} {money(kpis?.received || 0).replace(/\.00$/, "")} · awaiting {money(kpis?.awaiting || 0).replace(/\.00$/, "")} · overdue{" "}
+          <span style={{ color: (kpis?.overdue || 0) > 0 ? "var(--red)" : undefined }}>{money(kpis?.overdue || 0).replace(/\.00$/, "")}</span>
+        </span>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+          <button type="button" className="btn" onClick={exportCsv}>
             Export
           </button>
-        </div>
-      </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-        {kpiCell(
-          `Received · ${kpis?.month || new Date().toLocaleDateString("en-GB", { month: "short" }).toUpperCase()}`,
-          money(kpis?.received || 0).replace(/\.00$/, ""),
-          `${kpis?.receivedCount || 0} payment${kpis?.receivedCount === 1 ? "" : "s"}`
-        )}
-        {kpiCell("Awaiting", money(kpis?.awaiting || 0).replace(/\.00$/, ""), `${kpis?.awaitingTrips || 0} trip${kpis?.awaitingTrips === 1 ? "" : "s"}`, "text-amber-700")}
-        {kpiCell("Overdue", money(kpis?.overdue || 0).replace(/\.00$/, ""), "", "text-rose-700")}
-        {kpiCell(
-          "Flies within 3 days, unpaid",
-          String(kpis?.soonUnpaidCount || 0),
-          kpis?.soonUnpaidFirst ? (
-            <span className="inline-flex items-baseline gap-1">
-              <DocId id={kpis.soonUnpaidFirst.trip} className="[&>span]:!text-amber-700" /> · {money(kpis.soonUnpaidFirst.amount, kpis.soonUnpaidFirst.currency).replace(/\.00$/, "")}
-            </span>
-          ) : (
-            ""
-          ),
-          "text-amber-700"
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2.5">
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search trip, invoice, client..."
-          className="w-full sm:w-64 bg-white border border-slate-200 rounded-lg px-3.5 py-1.5 text-xs shadow-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
-        />
-        {pill("open", `Open ${counts.open}`)}
-        {pill("proof", `Proof uploaded ${counts.proof}`)}
-        {pill("paid", "Paid")}
-        {pill("overdue", "Overdue")}
-        {pill("card", "Card")}
-        {pill("bank", "Bank transfer")}
-        <div className="ml-auto flex items-center gap-2">
-          <span className="text-xs text-slate-500">Sort</span>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as typeof sort)}
-            className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="due">Due soonest</option>
-          </select>
-        </div>
+          <button type="button" className="btn p" onClick={() => openRecord()} disabled={openRows.length === 0}>
+            Record payment
+          </button>
+        </span>
       </div>
 
       {notice && (
-        <div className="flex items-center justify-between gap-3 bg-[#EEF4FD] border border-[#C9DBF5] rounded-lg px-4 py-2 text-xs text-slate-800">
+        <div className="note" style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
           <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-slate-500 hover:text-slate-800 text-xs">
+          <span className="link" onClick={() => setNotice(null)}>
             Close
-          </button>
+          </span>
         </div>
       )}
 
       {isRecordOpen && (
-        <form onSubmit={submitRecord} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-900 m-0">Record payment</h3>
-            <button type="button" onClick={() => setIsRecordOpen(false)} className="text-xs text-slate-500 hover:text-slate-800">
+        <form onSubmit={submitRecord} className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <h2>Record payment</h2>
+            <span className="link" onClick={() => setIsRecordOpen(false)}>
               Close
-            </button>
+            </span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-            <div className="md:col-span-2">
-              <label className={labelCls}>Invoice</label>
+          <div className="grid2" style={{ gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 10 }}>
+            <div>
+              <label className="f">Invoice</label>
               <select
+                className="in"
                 value={form.rowId}
                 onChange={(e) => {
                   const r = openRows.find((x) => x.id === e.target.value);
                   setForm({ ...form, rowId: e.target.value, amount: r ? String(r.amount) : form.amount });
                 }}
-                className={inputCls}
               >
                 {openRows.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -327,139 +283,141 @@ export default function PaymentsView() {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Amount received</label>
-              <input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={inputCls} />
+              <label className="f">Amount received</label>
+              <input className="in" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
             </div>
             <div>
-              <label className={labelCls}>Method</label>
-              <select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value as typeof form.method })} className={inputCls}>
+              <label className="f">Method</label>
+              <select className="in" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value as typeof form.method })}>
                 <option value="bank_transfer">Bank transfer</option>
                 <option value="card">Card</option>
               </select>
             </div>
             <div>
-              <label className={labelCls}>Received on</label>
-              <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={inputCls} />
-            </div>
-            <div className="md:col-span-5">
-              <label className={labelCls}>Bank reference</label>
-              <input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Optional" className={inputCls} />
+              <label className="f">Received on</label>
+              <input className="in" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
             </div>
           </div>
-          {formError && <p className="text-xs text-rose-700 m-0">{formError}</p>}
-          <div className="flex justify-end">
-            <button type="submit" disabled={busy === "record"} className="bg-[#0B1320] hover:bg-slate-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50">
+          <div style={{ marginTop: 10 }}>
+            <label className="f">Bank reference</label>
+            <input className="in" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Optional" />
+          </div>
+          {formError && (
+            <p className="s" style={{ color: "var(--red)" }}>
+              {formError}
+            </p>
+          )}
+          <div style={{ textAlign: "right", marginTop: 12 }}>
+            <button type="submit" className="btn p" disabled={busy === "record"}>
               {busy === "record" ? "Saving…" : "Save payment"}
             </button>
           </div>
         </form>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200">
+      <div className="card" style={{ padding: "4px 8px" }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Invoice</th>
+              <th>Trip</th>
+              <th>Client</th>
+              <th>Purpose</th>
+              <th>Due</th>
+              <th style={{ textAlign: "right" }}>Open</th>
+              <th></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {state === "loading" && (
               <tr>
-                <th className={thCls}>Status</th>
-                <th className={thCls}>Trip · flight</th>
-                <th className={thCls}>Invoice</th>
-                <th className={thCls}>Client</th>
-                <th className={thCls}>Purpose</th>
-                <th className={`${thCls} text-right`}>Amount</th>
-                <th className={thCls}>Due</th>
-                <th className={thCls}>Method</th>
-                <th className={thCls}>Proof</th>
-                <th className={thCls}></th>
+                <td colSpan={8} className="s">
+                  Loading payments…
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {state === "loading" && (
-                <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-slate-400 text-xs">
-                    Loading payments…
+            )}
+            {state === "error" && (
+              <tr>
+                <td colSpan={8} className="s">
+                  {errorText}{" "}
+                  <span
+                    className="link"
+                    onClick={() => {
+                      setState("loading");
+                      load();
+                    }}
+                  >
+                    Try again
+                  </span>
+                </td>
+              </tr>
+            )}
+            {state === "ready" && filtered.length === 0 && (
+              <tr>
+                <td colSpan={8} className="s">
+                  Nothing here.
+                </td>
+              </tr>
+            )}
+            {filtered.map((r) => {
+              const st = statusPill(r);
+              return (
+                <tr key={r.id}>
+                  <td>
+                    <Ref value={r.invoice} />
                   </td>
-                </tr>
-              )}
-              {state === "error" && (
-                <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-xs text-rose-700">
-                    {errorText}{" "}
-                    <button type="button" onClick={() => { setState("loading"); load(); }} className="underline">
-                      Try again
-                    </button>
+                  <td>
+                    <Link href={`/trips/${r.tripToken}/accounting`} style={{ color: "inherit", textDecoration: "none" }}>
+                      <Ref value={r.trip} />
+                    </Link>
+                    {r.departure ? <div className="mu">{flightLabel(r.departure)}</div> : null}
                   </td>
-                </tr>
-              )}
-              {state === "ready" && filtered.length === 0 && (
-                <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-slate-400 text-xs">
-                    Nothing here.
+                  <td>{r.client}</td>
+                  <td className="s">
+                    {r.purpose}
+                    {r.method ? ` · ${r.method}` : ""}
                   </td>
-                </tr>
-              )}
-              {filtered.map((r) => {
-                const st = statusPill(r);
-                return (
-                  <tr key={r.id} className="align-top hover:bg-slate-50/60">
-                    <td className="px-4 py-3.5">
-                      <span className={`text-[12px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}>{st.text}</span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Link href={`/trips/${r.tripToken}/accounting`} className="hover:underline">
-                        <DocId id={r.trip} />
-                      </Link>
-                      <div className="text-[12px] text-slate-500">{flightLabel(r.departure)}</div>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <DocId id={r.invoice} />
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-900">{r.client}</td>
-                    <td className="px-4 py-3.5 text-slate-900">{r.purpose}</td>
-                    <td className="px-4 py-3.5 text-slate-900 text-right whitespace-nowrap">{money(r.amount, r.currency)}</td>
-                    <td className="px-4 py-3.5 text-slate-900 whitespace-nowrap">{shortDay(r.due)}</td>
-                    <td className="px-4 py-3.5 text-slate-900 whitespace-nowrap">{r.method}</td>
-                    <td className="px-4 py-3.5">
-                      {r.proofUrl ? (
-                        <a href={r.proofUrl} download={r.proofName || "proof"} target="_blank" rel="noopener noreferrer" className="text-[#1F5FAE] underline underline-offset-2">
-                          {r.proofName || "proof"}
-                        </a>
-                      ) : (
-                        <span className="text-slate-700">{r.proofName || "—"}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap text-right">
-                      {r.status === "proof_uploaded" && (
-                        <button type="button" disabled={busy === r.id} onClick={() => confirm(r)} className="font-semibold text-[#1F5FAE] hover:underline disabled:opacity-50">
-                          {busy === r.id ? "Saving…" : "Confirm received"}
+                  <td>{shortDay(r.due)}</td>
+                  <td style={{ textAlign: "right" }}>{money(r.amount, r.currency)}</td>
+                  <td>
+                    <span className={`pill ${st.cls}`}>{st.text}</span>
+                    {r.proofName ? (
+                      <div className="mu">
+                        {r.proofUrl ? (
+                          <a className="link" href={r.proofUrl} download={r.proofName || "proof"} target="_blank" rel="noopener noreferrer">
+                            {r.proofName}
+                          </a>
+                        ) : (
+                          r.proofName
+                        )}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+                    {r.status === "proof_uploaded" && (
+                      <button type="button" className="btn p sm" disabled={busy === r.id} onClick={() => confirm(r)}>
+                        {busy === r.id ? "Saving…" : "Confirm received"}
+                      </button>
+                    )}
+                    {(r.status === "awaiting" || r.status === "overdue") && (
+                      <span style={{ display: "inline-flex", gap: 6 }}>
+                        <button type="button" className="btn sm" disabled={busy === r.id} onClick={() => remind(r)}>
+                          {busy === r.id ? "Sending…" : "Remind"}
                         </button>
-                      )}
-                      {(r.status === "awaiting" || r.status === "overdue") && (
-                        <span className="inline-flex items-center gap-3">
-                          <button type="button" disabled={busy === r.id} onClick={() => remind(r)} className="font-semibold text-[#1F5FAE] hover:underline disabled:opacity-50">
-                            {busy === r.id ? "Sending…" : "Remind"}
-                          </button>
-                          <button type="button" onClick={() => openRecord(r)} className="text-[12px] text-slate-500 hover:text-slate-800 hover:underline">
-                            Record
-                          </button>
-                        </span>
-                      )}
-                      {r.status === "paid" && (
-                        <Link href={`/trips/${r.tripToken}/accounting`} className="text-[#1F5FAE] underline underline-offset-2">
-                          Open
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-[12px] text-gray-400 leading-relaxed px-4 py-3.5 m-0 border-t border-slate-100">
-          Amber = waiting for money or for you to confirm a wire. Green = received (card payments turn green automatically). Two or three days
-          before a flight with money still open, the admin and the linked Curator are notified.
-        </p>
+                        <button type="button" className="btn sm ghost" onClick={() => openRecord(r)}>
+                          Record
+                        </button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-    </div>
+      <p className="mu">Two or three days before a flight with money still open, the account manager and the linked Curator are notified. Card payments turn green automatically.</p>
+    </>
   );
 }

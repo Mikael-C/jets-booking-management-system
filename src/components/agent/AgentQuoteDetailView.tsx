@@ -1,4 +1,5 @@
 "use client";
+import { Ref as Oref } from "@/components/ui/proto";
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -180,46 +181,44 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
 
   return (
     <div>
-      <h1 className="text-[40px] leading-tight font-bold text-white tracking-tight m-0 flex flex-wrap items-baseline gap-x-3">
-        <HeadingRef value={q.ref} />
-        <span>·</span>
-        <span>{q.title}</span>
-      </h1>
-      <div className="flex flex-wrap items-center justify-between gap-3 mt-1.5 mb-6">
-        <p className="text-[15px] text-[#93A1B5] m-0">{sub}</p>
-        <MessageDeskButton onClick={() => setMessaging(true)} />
-      </div>
-
-      <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#C9A24A]/40 bg-[#C9A24A]/10 px-3.5 py-1.5 text-[14px] font-semibold text-[#E8D3A0]">
-        {statusLine}
-      </div>
-
-      {!q.state.isLatest && (
-        <div className="mb-5 text-[15px] text-[#F0B54C]">
-          A newer version of this quote exists.{" "}
-          <Link href={q.state.latestHref} className={goldLinkCls}>
-            Open the latest
-          </Link>
+      <div className="ph">
+        <div>
+          <div style={{ fontSize: 20 }}>
+            <Oref value={refText(q.ref)} /> <span style={{ fontSize: 18 }}>· {q.title}</span>
+          </div>
+          <div className="s">{sub}</div>
         </div>
-      )}
+        <div className="acts">
+          <MessageDeskButton onClick={() => setMessaging(true)} />
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
+      <div className="status">
+        <span className="pill inf">{statusLine}</span>
+        {!q.state.isLatest && (
+          <span className="s">
+            A newer version exists ·{" "}
+            <Link href={q.state.latestHref} className="link">
+              open the latest
+            </Link>
+          </span>
+        )}
+      </div>
+
+      <div className="grid2">
         <div className="space-y-6">
           {isOptions && (
             <Card title="Options">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {(q.options || []).map((o) => (
-                  <div
-                    key={o.letter}
-                    className={`rounded-xl border p-4 flex flex-col gap-3 ${o.closed ? "border-white/[0.06] opacity-50" : o.recommended ? "border-[#C9A24A]/60" : "border-white/[0.1]"}`}
-                  >
-                    <div className="h-[120px] rounded-lg bg-white/[0.04] overflow-hidden flex items-center justify-center text-[13px] text-[#5F6E82]">
+                  <div key={o.letter} className={`opt ${o.recommended && !o.closed ? "rec" : ""}`} style={{ display: "flex", flexDirection: "column", gap: 8, opacity: o.closed ? 0.5 : 1 }}>
+                    <div style={{ height: 90, borderRadius: 8, background: "#eef1f4", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }} className="mu">
                       {o.image ? <img src={o.image} alt={o.aircraft} className="w-full h-full object-cover" /> : "Photo follows"}
                     </div>
                     <div className="flex items-baseline justify-between gap-2">
                       <div className="text-[17px] font-bold text-white">
                         Option {o.letter}
-                        {o.recommended && <span className="ml-2 text-[12px] font-semibold text-[#C9A24A]">Recommended</span>}
+                        {o.recommended && <span className="pill gold" style={{ marginLeft: 8 }}>Recommended</span>}
                       </div>
                       {o.closed && <span className="text-[12px] text-[#93A1B5]">Not chosen</span>}
                     </div>

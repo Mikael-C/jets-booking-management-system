@@ -152,6 +152,7 @@ router.get('/alerts', authorize('super_admin', 'admin', 'operations'), async (re
 
 // ─── Overview & Board (live data from bookings, requests, contacts, flight watch) ───
 const { buildOverview, boardColumns, moveCard } = require('../services/overviewService');
+const { withExtras } = require('../services/overviewExtras');
 const { createAuditEntry } = require('../services/auditService');
 
 const userEmailOf = (req) => (req.user && req.user.email) || '';
@@ -165,6 +166,14 @@ async function overviewFor(req) {
   // Account managers see only their own Curators' trips, requests and tasks (build pack §2)
   const scope = await scopeFilter(req.user);
   const data = await buildOverview({ userEmail: userEmailOf(req), scope });
+  // "Waiting on you" also holds unanswered messages, payouts to authorise and direct requests (prototype)
+  if (req.user) {
+    try {
+      data.needsAction = await withExtras(req.user, data.needsAction);
+    } catch {
+      // the overview still loads with the trip and request tasks
+    }
+  }
   cache.set(key, { at: Date.now(), data });
   return data;
 }

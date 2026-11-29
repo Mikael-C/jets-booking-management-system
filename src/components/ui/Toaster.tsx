@@ -36,30 +36,33 @@ export default function Toaster() {
   }, []);
 
   if (!items.length) return null;
+  // Prototype toast: dark ink panel, bottom right; an error keeps a thin red edge so it is not missed
   return (
-    <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-2.5 items-end pointer-events-none print:hidden" aria-live="polite">
+    <div
+      style={{ position: "fixed", bottom: 22, right: 22, zIndex: 100, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-end", pointerEvents: "none" }}
+      className="print:hidden"
+      aria-live="polite"
+    >
       {items.map((t) => (
         <div
           key={t.id}
           role="status"
-          className={`pointer-events-auto flex items-start gap-3 min-w-[260px] max-w-[420px] px-4 py-3 rounded-xl shadow-2xl border text-[14px] font-medium animate-in fade-in slide-in-from-bottom-2 ${
-            t.tone === "error"
-              ? "bg-[#3A1A1F] border-[#5C2A31] text-[#FBD5D5]"
-              : t.tone === "info"
-                ? "bg-[#111A27] border-[#263345] text-white"
-                : "bg-[#0F2A1E] border-[#1E5A3E] text-[#C9F2DC]"
-          }`}
+          onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}
+          style={{
+            pointerEvents: "auto",
+            background: "#16202b",
+            color: "#fff",
+            padding: "11px 16px",
+            borderRadius: 10,
+            fontSize: 14,
+            lineHeight: 1.45,
+            maxWidth: 380,
+            fontFamily: "'IBM Plex Sans',system-ui,sans-serif",
+            borderLeft: t.tone === "error" ? "3px solid #e0675e" : undefined,
+            cursor: "pointer"
+          }}
         >
-          <span className="mt-[1px]">{t.tone === "error" ? "⚠" : t.tone === "info" ? "ℹ" : "✓"}</span>
-          <span className="flex-1">{t.text}</span>
-          <button
-            type="button"
-            onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}
-            className="opacity-60 hover:opacity-100 leading-none"
-            aria-label="Dismiss"
-          >
-            ×
-          </button>
+          {t.text}
         </div>
       ))}
     </div>

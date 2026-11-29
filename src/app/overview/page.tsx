@@ -2,12 +2,12 @@
 
 import React from "react";
 import AppShell from "@/components/layout/AppShell";
-import OperationsOverview from "@/components/admin/OperationsOverview";
+import DeskOverviewView from "@/components/admin/desk/DeskOverviewView";
 
 export default function OverviewPage() {
   return (
     <AppShell navKey="overview">
-      <OperationsOverview />
+      <DeskOverviewView />
     </AppShell>
   );
 }

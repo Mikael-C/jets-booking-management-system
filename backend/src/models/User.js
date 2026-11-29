@@ -115,6 +115,9 @@ const userSchema = new mongoose.Schema(
     ownerStaffId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     standinStaffId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     curatorCity: { type: String, default: '' },
+    // Founding Curator card (prototype "Introductions"): the current scan code, renewed after every scan
+    introCode: { type: String, default: undefined, index: { unique: true, sparse: true } },
+    introCodeAt: { type: Date, default: null },
     invitedAt: { type: Date, default: null },
     invitedBy: { type: String, default: '' },
     // Staff: absence periods (switch the stand-in on for the owner's Curators)

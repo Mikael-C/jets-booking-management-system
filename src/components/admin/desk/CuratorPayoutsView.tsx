@@ -5,17 +5,9 @@ import Link from "next/link";
 import { api, type PayoutRow } from "@/lib/api";
 import { useAviation } from "@/lib/aviationContext";
 import { toast } from "@/components/ui/Toaster";
-import Oid from "@/components/ui/Oid";
-import { DeskModal, deskBtn, deskGhostBtn, deskField, deskLabel, deskTh, EmptyRow, eur, shortDate } from "./deskUi";
+import { Ref, Seg } from "@/components/ui/proto";
+import { DeskModal, eur, shortDate } from "./deskUi";
 
-const PILL: Record<string, string> = {
-  ready: "bg-amber-50 text-amber-800",
-  authorised: "bg-sky-50 text-sky-800",
-  paid: "bg-emerald-50 text-emerald-700",
-  blocked: "bg-rose-50 text-rose-700",
-  not_due: "bg-slate-100 text-slate-600",
-  cancelled: "bg-slate-100 text-slate-500"
-};
 
 /**
  * Payments → Curator payouts (build pack §7 F13): basis (agreement and rate), condition, amount.
@@ -76,132 +68,134 @@ export default function CuratorPayoutsView() {
 
   if (error && !data)
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-6 text-[13px] text-rose-700 flex items-center justify-between">
-        <span>{error}</span>
-        <button type="button" onClick={load} className="underline">
+      <div className="card">
+        {error}{" "}
+        <span className="link" onClick={load}>
           Try again
-        </button>
+        </span>
       </div>
     );
-  if (!data) return <div className="bg-white border border-slate-200 rounded-xl p-6 text-[13px] text-slate-400">Loading payouts…</div>;
+  if (!data) return <p className="mu">Loading payouts…</p>;
 
   const rows = data.rows.filter((r) => filter === "all" || (r.status !== "paid" && r.status !== "cancelled"));
   const canPay = role === "finance" || role === "super_admin";
   const t = data.totals;
 
+  const pill = (p: (typeof rows)[number]) =>
+    p.status === "ready" ? (
+      <span className="pill warn">Ready · needs MD</span>
+    ) : p.status === "authorised" ? (
+      <span className="pill inf">Authorised · to pay</span>
+    ) : p.status === "paid" ? (
+      <span className="pill ok">Authorised · paid {p.paidAt ? shortDate(p.paidAt) : ""}</span>
+    ) : p.status === "blocked" ? (
+      <span className="pill bad">Blocked</span>
+    ) : (
+      <span className="pill gr">{p.statusLabel || "Not due"}</span>
+    );
+
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          ["Ready · with the MD", t.ready],
-          ["Authorised · to pay", t.authorised],
-          ["Blocked · client open", t.blocked],
-          ["Paid", t.paid]
-        ].map(([label, value]) => (
-          <div key={String(label)} className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="text-[12px] font-semibold uppercase tracking-wider text-slate-400">{label}</div>
-            <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">{eur(Number(value) || 0)}</div>
-          </div>
-        ))}
+    <>
+      <div className="note">
+        The MD authorises every payout against the Curator&rsquo;s signed agreement. A payout becomes ready one week after the last flight, once the client has paid in full.{" "}
+        {data.canAuthorise ? "You can authorise." : "Only the MD can authorise; you can prepare and check."}
       </div>
-
-      <div className="flex items-center gap-2">
-        {(["open", "all"] as const).map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border ${filter === f ? "bg-[#0f172a] text-white border-[#0f172a]" : "bg-white text-slate-600 border-slate-200"}`}
-          >
-            {f === "open" ? "Open" : "All"}
-          </button>
-        ))}
-        {!data.canAuthorise && <span className="text-[12px] text-slate-500 ml-2">Only the MD (Super admin) authorises payouts.</span>}
+      <div style={{ display: "flex", gap: 10, alignItems: "center", margin: "0 0 10px" }}>
+        <Seg
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { key: "open", label: "Open" },
+            { key: "all", label: "All" }
+          ]}
+        />
+        <span className="mu">
+          Ready {eur(Number(t.ready) || 0)} · authorised {eur(Number(t.authorised) || 0)} · blocked {eur(Number(t.blocked) || 0)} · paid {eur(Number(t.paid) || 0)}
+        </span>
       </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead className="bg-slate-50 border-b border-slate-200">
+      <div className="card" style={{ padding: "4px 8px" }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Payout</th>
+              <th>Curator</th>
+              <th>Trip</th>
+              <th>Basis (agreement)</th>
+              <th>Condition</th>
+              <th style={{ textAlign: "right" }}>Amount</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
               <tr>
-                <th className={deskTh}>Payout</th>
-                <th className={deskTh}>Curator</th>
-                <th className={deskTh}>Basis</th>
-                <th className={deskTh}>Condition</th>
-                <th className={`${deskTh} text-right`}>Amount</th>
-                <th className={deskTh}>Status</th>
-                <th className={deskTh} />
+                <td colSpan={8} className="s">
+                  No payouts here.
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.length === 0 && <EmptyRow cols={7} text="No payouts here." />}
-              {rows.map((p) => (
-                <tr key={p.id} className="align-top">
-                  <td className="px-4 py-3">
-                    <Oid id={p.id} />
-                    <div className="text-[12px] text-slate-500">
-                      <Link href={`/trips/${p.token}/accounting`} className="hover:underline">
-                        {p.trip}
-                      </Link>
-                      {p.client ? ` · ${p.client}` : ""}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-900">{p.curatorName || p.curatorEmail}</td>
-                  <td className="px-4 py-3 text-slate-700">
-                    <div className="font-mono text-[12px]">{p.agreement}</div>
-                    <div className="text-[12px] text-slate-500">Curator mark-up{p.ratePct ? ` · ${p.ratePct} %` : ""}</div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">
-                    <div>Last flight {p.lastFlight ? shortDate(p.lastFlight) : "—"}</div>
-                    <div className={`text-[12px] ${p.paidInFull ? "text-emerald-700" : "text-rose-700"}`}>{p.paidInFull ? "Client paid in full" : "Client has an open balance"}</div>
-                    {p.reason && p.status !== "blocked" && <div className="text-[12px] text-slate-500">{p.reason}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">{eur(p.amount, p.currency)}</td>
-                  <td className="px-4 py-3">
-                    <span className={`pill ${PILL[p.status] || "bg-slate-100 text-slate-600"}`}>{p.statusLabel}</span>
-                    {p.authorisedAt && <div className="text-[12px] text-slate-500 mt-1">by {p.authorisedBy} · {shortDate(p.authorisedAt)}</div>}
-                    {p.paidAt && <div className="text-[12px] text-slate-500">ref {p.bankRef}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    {p.status === "ready" && data.canAuthorise && (
-                      <button type="button" className={deskBtn} disabled={busy === p.token} onClick={() => authorise(p)}>
+            )}
+            {rows.map((p) => (
+              <tr key={p.id}>
+                <td className="m">{p.id}</td>
+                <td>{p.curatorName || p.curatorEmail}</td>
+                <td>
+                  <Link href={`/trips/${p.token}/accounting`} style={{ color: "inherit", textDecoration: "none" }}>
+                    <Ref value={p.trip} />
+                  </Link>
+                </td>
+                <td className="s">
+                  {p.agreement}
+                  {p.ratePct ? ` · mark-up ${p.ratePct} %` : ""}
+                </td>
+                <td className="s">
+                  Last flight {p.lastFlight ? shortDate(p.lastFlight) : "—"} · {p.paidInFull ? "client paid in full" : "client has an open balance"}
+                  {p.reason && p.status !== "blocked" ? ` · ${p.reason}` : ""}
+                </td>
+                <td style={{ textAlign: "right" }}>{eur(p.amount, p.currency)}</td>
+                <td>
+                  {pill(p)}
+                  {p.authorisedAt && p.status !== "paid" ? <div className="mu">by {p.authorisedBy} · {shortDate(p.authorisedAt)}</div> : null}
+                  {p.paidAt && p.bankRef ? <div className="mu">ref {p.bankRef}</div> : null}
+                </td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  {p.status === "ready" &&
+                    (data.canAuthorise ? (
+                      <button type="button" className="btn p sm" disabled={busy === p.token} onClick={() => authorise(p)}>
                         {busy === p.token ? "…" : "Authorise"}
                       </button>
-                    )}
-                    {p.status === "authorised" && canPay && (
-                      <button type="button" className={deskGhostBtn} onClick={() => setPaying(p)}>
-                        Record paid
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    ) : (
+                      <span className="mu">MD only</span>
+                    ))}
+                  {p.status === "authorised" && canPay && (
+                    <button type="button" className="btn sm" onClick={() => setPaying(p)}>
+                      Record paid
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       {paying && (
         <DeskModal title={`Record payout ${paying.id} as paid`} onClose={() => setPaying(null)}>
-          <div className="space-y-3">
-            <p className="text-[13px] text-slate-600 m-0">
-              {eur(paying.amount, paying.currency)} to {paying.curatorName || paying.curatorEmail}, authorised by {paying.authorisedBy}.
-            </p>
-            <label className="block">
-              <span className={deskLabel}>Bank transfer reference</span>
-              <input className={deskField} value={bankRef} onChange={(e) => setBankRef(e.target.value)} autoFocus />
-            </label>
-            <div className="flex justify-end gap-2">
-              <button type="button" className={deskGhostBtn} onClick={() => setPaying(null)}>
-                Cancel
-              </button>
-              <button type="button" className={deskBtn} disabled={!bankRef.trim() || busy === paying.token} onClick={markPaid}>
-                Save
-              </button>
-            </div>
+          <p className="s" style={{ marginTop: 0 }}>
+            {eur(paying.amount, paying.currency)} to {paying.curatorName || paying.curatorEmail}, authorised by {paying.authorisedBy}.
+          </p>
+          <label className="f">Bank transfer reference</label>
+          <input className="in" value={bankRef} onChange={(e) => setBankRef(e.target.value)} autoFocus />
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+            <button type="button" className="btn" onClick={() => setPaying(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn p" disabled={!bankRef.trim() || busy === paying.token} onClick={markPaid}>
+              Save
+            </button>
           </div>
         </DeskModal>
       )}
-    </div>
+    </>
   );
 }

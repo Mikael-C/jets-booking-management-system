@@ -63,79 +63,56 @@ export default function NotificationBell({ theme = "light" }: { theme?: "light" 
     await api.notifications.markAllRead().catch(() => undefined);
   };
 
-  const dark = theme === "dark";
   const when = (iso: string) => {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    const mins = Math.round((Date.now() - d.getTime()) / 60000);
-    if (mins < 1) return "now";
-    if (mins < 60) return `${mins} m`;
-    if (mins < 24 * 60) return `${Math.round(mins / 60)} h`;
-    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    return d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   };
 
+  // Prototype bell (.bell) and drawer (.drawer): rows with a gold dot when unread, "Mark all read"
   return (
-    <div className="relative" ref={ref}>
+    <div ref={ref} style={{ position: "relative" }}>
       <button
         type="button"
+        className="bell"
         onClick={() => {
           setOpen((o) => !o);
           if (!open) load();
         }}
         aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-        className={`relative p-2 rounded-lg transition-colors ${
-          dark ? "text-[#C7D0DC] hover:text-white hover:bg-white/5" : "bg-white border border-slate-200 text-slate-600 hover:text-slate-900"
-        }`}
       >
-        <Bell className="w-4 h-4" />
-        {unread > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E59700] text-[#0B1320] text-[12px] font-bold leading-[18px] text-center">
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
+        🔔{unread > 0 && <span className="b">{unread > 99 ? "99+" : unread}</span>}
       </button>
-
       {open && (
-        <div
-          className={`absolute right-0 mt-2 w-[360px] max-w-[90vw] rounded-xl shadow-2xl z-50 overflow-hidden border ${
-            dark ? "bg-[#111A27] border-[#1E2A3B] text-white" : "bg-white border-slate-200 text-slate-900"
-          }`}
-        >
-          <div className={`px-4 py-3 flex items-center justify-between border-b ${dark ? "border-white/10" : "border-slate-100"}`}>
-            <span className="text-[13px] font-bold">Notifications</span>
+        <div className="drawer">
+          <div className="row" style={{ border: 0 }}>
+            <h2 style={{ margin: 0 }}>Notifications</h2>
             {unread > 0 && (
-              <button type="button" onClick={markAll} className={`text-[12px] font-semibold hover:underline ${dark ? "text-[#C9A24A]" : "text-blue-600"}`}>
+              <span className="link" onClick={markAll}>
                 Mark all read
-              </button>
+              </span>
             )}
           </div>
-          <div className="max-h-[420px] overflow-y-auto">
-            {items.length === 0 && <div className={`p-6 text-center text-[13px] ${dark ? "text-[#93A1B5]" : "text-slate-400"}`}>Nothing new.</div>}
-            {items.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                onClick={() => openItem(n)}
-                className={`w-full text-left px-4 py-3 flex gap-3 border-b last:border-b-0 transition-colors ${
-                  dark ? "border-white/[0.06] hover:bg-white/[0.04]" : "border-slate-100 hover:bg-slate-50"
-                }`}
-              >
-                <span
-                  className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                    n.read ? "bg-transparent" : n.priority === "urgent" ? "bg-rose-500" : "bg-[#E59700]"
-                  }`}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-start justify-between gap-2">
-                    <span className={`text-[13px] leading-snug ${n.read ? (dark ? "text-[#A8B3C2]" : "text-slate-600") : "font-semibold"}`}>{n.title}</span>
-                    <span className={`text-[12px] shrink-0 ${dark ? "text-[#93A1B5]" : "text-slate-400"}`}>{when(n.createdAt)}</span>
-                  </span>
-                  {n.message && n.message !== n.title && (
-                    <span className={`block text-[12px] mt-0.5 line-clamp-2 ${dark ? "text-[#93A1B5]" : "text-slate-500"}`}>{n.message}</span>
-                  )}
-                </span>
-              </button>
-            ))}
+          {items.length === 0 && <div className="row s">Nothing new.</div>}
+          {items.map((n) => (
+            <div key={n.id} className="row" style={{ cursor: "pointer" }} onClick={() => openItem(n)}>
+              <div>
+                {!n.read && (
+                  <>
+                    <span className="dot" />{" "}
+                  </>
+                )}
+                {n.title}
+              </div>
+              <span className="mu" style={{ whiteSpace: "nowrap" }}>
+                {when(n.createdAt)}
+              </span>
+            </div>
+          ))}
+          <div className="mu" style={{ padding: "8px 0" }}>
+            Only events for you{theme === "dark" ? "" : " and your Curators"}. Email copies are set in Profile.
           </div>
         </div>
       )}

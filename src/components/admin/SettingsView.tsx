@@ -43,13 +43,55 @@ type SettingsTab =
   | "messages"
   | "activity";
 
+type Section = "quotes" | "margins" | "curators" | "users" | "taxes" | "company" | "messages" | "notifications" | "activity";
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: "quotes", label: "Quotes and validity" },
+  { id: "margins", label: "Margin tiers" },
+  { id: "curators", label: "Curators, tiers and tokens" },
+  { id: "users", label: "Users, roles and owners" },
+  { id: "taxes", label: "Taxes" },
+  { id: "company", label: "Company and documents" },
+  { id: "messages", label: "Messages and automations" },
+  { id: "notifications", label: "Notifications" },
+  { id: "activity", label: "Activity log" }
+];
+const SECTION_OF: Record<SettingsTab, Section> = {
+  overdue: "quotes",
+  margin_tiers: "margins",
+  pricing: "margins",
+  tokens: "curators",
+  users: "users",
+  taxes: "taxes",
+  company: "company",
+  bank_accounts: "company",
+  terms: "company",
+  cancellation: "company",
+  messages: "messages",
+  notifications: "notifications",
+  activity: "activity"
+};
+// Sections with nothing to save (they save themselves)
+const SELF_SAVING: Section[] = ["users", "taxes", "messages", "activity"];
+
 export default function SettingsView() {
   const { settings, updateSettings, users } = useAviation();
-  const [activeTab, setActiveTab] = useState<SettingsTab>("margin_tiers");
+  const [section, setSection] = useState<Section>("quotes");
   React.useEffect(() => {
     const h = window.location.hash.replace("#", "");
-    if (h === "users" || h === "activity" || h === "taxes" || h === "tokens" || h === "messages") setActiveTab(h);
+    const legacy: Record<string, Section> = { tokens: "curators", margin_tiers: "margins", overdue: "quotes", pricing: "company", bank_accounts: "company", terms: "company", cancellation: "company" };
+    if (SECTIONS.some((x) => x.id === h)) setSection(h as Section);
+    else if (legacy[h]) setSection(legacy[h]);
   }, []);
+  const go = (id: Section) => {
+    setSection(id);
+    try {
+      window.history.replaceState(null, "", `#${id}`);
+    } catch {
+      // address stays
+    }
+  };
+  // Each part of the old settings page now sits in one of the prototype's nine sections
+  const inSec = (tab: SettingsTab) => SECTION_OF[tab] === section;
   const [localSettings, setLocalSettings] = useState(settings);
   const [isSaved, setIsSaved] = useState(false);
 
@@ -58,84 +100,96 @@ export default function SettingsView() {
     setLocalSettings(settings);
   }, [settings]);
 
+  const quotes = { singleValidityHours: 48, optionsValidityHours: 24, maxOptions: 4, freeChangesBeforeSigning: 2, ...((localSettings as any).quotes || {}) };
+  const setQuotes = (patch: Partial<typeof quotes>) => setLocalSettings({ ...(localSettings as any), quotes: { ...quotes, ...patch } });
+
   const handleSave = () => {
     updateSettings(localSettings);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 2500);
   };
 
-  const navItems: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
-    { id: "margin_tiers", label: "Margin tiers", icon: <Percent className="w-4 h-4" /> },
-    { id: "pricing", label: "Pricing & Card Fees", icon: <CreditCard className="w-4 h-4" /> },
-    { id: "company", label: "Company & documents", icon: <Building2 className="w-4 h-4" /> },
-    { id: "bank_accounts", label: "Bank accounts (per currency)", icon: <Landmark className="w-4 h-4" /> },
-    { id: "terms", label: "Terms versions", icon: <FileText className="w-4 h-4" /> },
-    { id: "cancellation", label: "Cancellation policy", icon: <CalendarX2 className="w-4 h-4" /> },
-    { id: "taxes", label: "Taxes", icon: <Percent className="w-4 h-4" /> },
-    { id: "tokens", label: "Tokens & pricing rules", icon: <Coins className="w-4 h-4" /> },
-    { id: "overdue", label: "Request overdue SLA", icon: <Clock className="w-4 h-4" /> },
-    { id: "notifications", label: "Notifications", icon: <Bell className="w-4 h-4" /> },
-    { id: "users", label: "Users, roles and owners", icon: <Users className="w-4 h-4" /> },
-    { id: "messages", label: "Messages and automations", icon: <MessageSquare className="w-4 h-4" /> },
-    { id: "activity", label: "Activity log", icon: <History className="w-4 h-4" /> }
-  ];
-
   return (
-    <div className="space-y-5">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
-        <div>
-          <h1 className="text-2xl font-bold font-display text-[var(--ink)]">
-            System Settings & Commercial Rules
-          </h1>
-          <p className="text-xs text-[var(--muted)] font-mono mt-0.5">
-            Company profiles, margin formulas, legal terms, banking data, and tokenomics
-          </p>
+    <>
+      <div className="ph">
+        <h1>Settings</h1>
+        <div className="acts">
+          {!SELF_SAVING.includes(section) && (
+            <button type="button" className="btn p" onClick={handleSave}>
+              {isSaved ? "Saved" : "Save"}
+            </button>
+          )}
         </div>
-
-        <button
-          onClick={handleSave}
-          className="btn-primary self-start sm:self-auto"
-        >
-          {isSaved ? <Check className="w-4 h-4 text-emerald-300" /> : <Save className="w-4 h-4" />}
-          <span>{isSaved ? "Saved successfully" : "Save settings"}</span>
-        </button>
       </div>
 
-      {/* Main Settings Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {/* Left Navigation */}
-        <div className="space-y-1">
-          {navItems.map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all text-left ${
-                  isActive
-                    ? "bg-[var(--ink)] text-[var(--card)] font-bold shadow-sm"
-                    : "bg-[var(--card)] text-[var(--muted)] hover:text-[var(--ink)] border border-[var(--line)]"
-                }`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-
-          <div className="callout amber text-[12px] mt-4 font-mono">
-            <p className="font-bold">Good to know</p>
-            <p className="opacity-90">
-              Modifying company info or margin tiers updates future quotes and newly generated documents only. Historic versions remain locked.
-            </p>
-          </div>
+      <div style={{ display: "grid", gridTemplateColumns: "240px minmax(0,1fr)", gap: 16, alignItems: "start" }}>
+        <div className="card" style={{ padding: 8 }}>
+          {SECTIONS.map((x) => (
+            <div
+              key={x.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => go(x.id)}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && go(x.id)}
+              style={{ padding: "9px 10px", borderRadius: 8, cursor: "pointer", background: section === x.id ? "#eef1f4" : undefined, fontWeight: section === x.id ? 500 : 400 }}
+            >
+              {x.label}
+            </div>
+          ))}
         </div>
 
-        {/* Right Content Panel */}
-        <div className="md:col-span-3 bg-[var(--card)] border border-[var(--line)] rounded-xl p-6">
+        <div className="card settings-body">
+          {section === "quotes" && (
+            <>
+              <h2>Quotes and validity</h2>
+              <div className="grid3">
+                <div>
+                  <label className="f">Single quote valid for (hours)</label>
+                  <input className="in" type="number" min={1} value={quotes.singleValidityHours} onChange={(e) => setQuotes({ singleValidityHours: Math.max(1, Number(e.target.value) || 48) })} />
+                </div>
+                <div>
+                  <label className="f">Options quote valid for (hours)</label>
+                  <input className="in" type="number" min={1} value={quotes.optionsValidityHours} onChange={(e) => setQuotes({ optionsValidityHours: Math.max(1, Number(e.target.value) || 24) })} />
+                </div>
+                <div>
+                  <label className="f">Most options per quote</label>
+                  <input className="in" type="number" min={2} max={6} value={quotes.maxOptions} onChange={(e) => setQuotes({ maxOptions: Math.max(2, Math.min(6, Number(e.target.value) || 4)) })} />
+                </div>
+              </div>
+              <div className="row" style={{ marginTop: 12 }}>
+                <span>When a client chooses an option</span>
+                <span style={{ textAlign: "right" }}>Create next version with that option · task &ldquo;Recheck availability&rdquo; · agreement only after recheck</span>
+              </div>
+              <div className="row">
+                <span>Free changes before signing</span>
+                <input className="in" type="number" min={0} style={{ width: 90 }} value={quotes.freeChangesBeforeSigning} onChange={(e) => setQuotes({ freeChangesBeforeSigning: Math.max(0, Number(e.target.value) || 0) })} />
+              </div>
+              <div className="row">
+                <span>A new request is overdue after (minutes)</span>
+                <input
+                  className="in"
+                  type="number"
+                  min={5}
+                  style={{ width: 90 }}
+                  value={localSettings.requestOverdueMinutes}
+                  onChange={(e) => setLocalSettings({ ...localSettings, requestOverdueMinutes: parseInt(e.target.value, 10) || 30 })}
+                />
+              </div>
+            </>
+          )}
+
+          {section === "curators" && (
+            <div style={{ marginBottom: 18 }}>
+              <h2>Curators, tiers and tokens</h2>
+              <p className="s" style={{ marginTop: 0 }}>
+                Tier rules (who requests go to, mark-up range, monthly tokens) are kept on <a className="link" href="/curators/tiers">Tier rules</a>. Before signing, a
+                Curator can get a practice account: sample data only, no real requests.
+              </p>
+            </div>
+          )}
+
           {/* 1. Margin Tiers */}
-          {activeTab === "margin_tiers" && (
+          {inSec("margin_tiers") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -185,7 +239,7 @@ export default function SettingsView() {
           )}
 
           {/* Pricing & Card Fees */}
-          {activeTab === "pricing" && (
+          {inSec("pricing") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -259,7 +313,7 @@ export default function SettingsView() {
           )}
 
           {/* 2. Company & Documents */}
-          {activeTab === "company" && (
+          {inSec("company") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -557,7 +611,7 @@ export default function SettingsView() {
           )}
 
           {/* 3. Bank Accounts */}
-          {activeTab === "bank_accounts" && (
+          {inSec("bank_accounts") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -680,7 +734,7 @@ export default function SettingsView() {
           )}
 
           {/* 4. Terms Versions */}
-          {activeTab === "terms" && (
+          {inSec("terms") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -741,10 +795,10 @@ export default function SettingsView() {
           )}
 
           {/* Taxes (R-091): saved straight to the server, row by row */}
-          {activeTab === "taxes" && <TaxRulesPanel />}
+          {inSec("taxes") && <TaxRulesPanel />}
 
           {/* 5. Cancellation Policy */}
-          {activeTab === "cancellation" && (
+          {inSec("cancellation") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -832,7 +886,7 @@ export default function SettingsView() {
           )}
 
           {/* 6. Tokens & Pricing Rules */}
-          {activeTab === "tokens" && (
+          {inSec("tokens") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -911,47 +965,8 @@ export default function SettingsView() {
           )}
 
           {/* 7. Request Overdue SLA */}
-          {activeTab === "overdue" && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
-                  Request Overdue SLA Threshold
-                </h3>
-                <p className="text-xs text-[var(--muted)]">
-                  Elapsed minutes after which unaddressed agent inquiries highlight with an overdue red flag.
-                </p>
-              </div>
-
-              <div className="bg-[var(--paper)] border border-[var(--line)] rounded-lg p-5 flex items-center justify-between">
-                <div>
-                  <span className="font-display font-bold text-sm text-[var(--ink)]">
-                    Maximum Response Threshold
-                  </span>
-                  <p className="text-xs text-[var(--muted)]">
-                    Requests exceeding this age without quote generation or sourcing notes show red.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    value={localSettings.requestOverdueMinutes}
-                    onChange={(e) =>
-                      setLocalSettings({
-                        ...localSettings,
-                        requestOverdueMinutes: parseInt(e.target.value, 10) || 30
-                      })
-                    }
-                    className="w-20 text-center font-mono text-base font-bold bg-[var(--card)] border border-[var(--line)] rounded p-1.5"
-                  />
-                  <span className="font-mono text-xs font-semibold text-[var(--muted)]">Minutes</span>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* 8. Notifications */}
-          {activeTab === "notifications" && (
+          {inSec("notifications") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -995,15 +1010,15 @@ export default function SettingsView() {
           )}
 
           {/* 9. Users, roles and owners */}
-          {activeTab === "users" && <UsersOwnersPanel />}
+          {inSec("users") && <UsersOwnersPanel />}
 
           {/* Messages and automations: templates and queues (moved here from the menu, build pack §12) */}
-          {activeTab === "messages" && <MessagesAutomationsView mode="automations" />}
+          {inSec("messages") && <MessagesAutomationsView mode="automations" />}
 
           {/* 10. Activity log (moved here from the menu) */}
-          {activeTab === "activity" && <AuditLogView />}
+          {inSec("activity") && <AuditLogView />}
         </div>
       </div>
-    </div>
+    </>
   );
 }

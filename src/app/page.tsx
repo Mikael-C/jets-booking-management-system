@@ -8,7 +8,7 @@ import AgentShell from "@/components/agent/AgentShell";
 import AgentRequestsListView from "@/components/agent/AgentRequestsListView";
 
 // Admin Views
-import OperationsOverview from "@/components/admin/OperationsOverview";
+import DeskOverviewView from "@/components/admin/desk/DeskOverviewView";
 import BookingsView from "@/components/admin/BookingsView";
 import QuotesView from "@/components/admin/QuotesView";
 import GenerateQuoteView from "@/components/admin/GenerateQuoteView";
@@ -55,7 +55,7 @@ export default function Home() {
 
   useEffect(() => {
     if (role === "agent") {
-      router.replace("/agent/requests");
+      router.replace("/agent/overview");
     }
   }, [role, router]);
 
@@ -71,7 +71,7 @@ export default function Home() {
   const renderContent = () => {
     switch (activeNav) {
       case "overview":
-        return <OperationsOverview />;
+        return <DeskOverviewView />;
       case "bookings":
         return <BookingsView />;
       case "quotes":
@@ -136,7 +136,7 @@ export default function Home() {
       case "profile":
         return <ProfileView />;
       default:
-        return role === "finance" ? <PaymentsView /> : <OperationsOverview />;
+        return role === "finance" ? <PaymentsView /> : <DeskOverviewView />;
     }
   };
 

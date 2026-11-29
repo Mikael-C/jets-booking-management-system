@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import PaymentsView from "@/components/admin/PaymentsView";
 import CuratorPayoutsView from "@/components/admin/desk/CuratorPayoutsView";
-import { DeskTabs } from "@/components/admin/desk/deskUi";
+import { Seg } from "@/components/ui/proto";
 import { useAviation } from "@/lib/aviationContext";
 
 type Tab = "client" | "payouts";
@@ -19,27 +19,24 @@ function PaymentsTabs() {
     if (params?.get("tab") === "payouts" && canPayouts) setTab("payouts");
   }, [params, canPayouts]);
   return (
-    <div className="space-y-4">
-      {canPayouts && (
-        <div className="max-w-6xl mx-auto">
-          <DeskTabs
-            tabs={[
-              { key: "client", label: "Client payments" },
-              { key: "payouts", label: "Curator payouts" }
-            ]}
-            active={tab}
-            onChange={setTab}
-          />
-        </div>
-      )}
-      {tab === "payouts" && canPayouts ? (
-        <div className="max-w-6xl mx-auto">
-          <CuratorPayoutsView />
-        </div>
-      ) : (
-        <PaymentsView />
-      )}
-    </div>
+    <>
+      <div className="ph">
+        <h1>{tab === "payouts" && canPayouts ? "Curator payouts" : "Payments"}</h1>
+        {canPayouts && (
+          <div className="acts">
+            <Seg
+              value={tab}
+              onChange={setTab}
+              options={[
+                { key: "client", label: "Client payments" },
+                { key: "payouts", label: "Curator payouts" }
+              ]}
+            />
+          </div>
+        )}
+      </div>
+      {tab === "payouts" && canPayouts ? <CuratorPayoutsView /> : <PaymentsView />}
+    </>
   );
 }
 

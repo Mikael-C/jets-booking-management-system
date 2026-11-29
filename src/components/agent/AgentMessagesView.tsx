@@ -25,14 +25,12 @@ const dayLabel = (iso: string) => {
 };
 
 function Tag({ tag, href }: { tag: string; href?: string }) {
-  const inner = tag === "General" ? <span>General</span> : <Oid id={tag} />;
-  const cls = "inline-flex items-center text-[12px] font-semibold text-[#C9A24A]";
   return href ? (
-    <Link href={href} className={`${cls} hover:underline`}>
-      {inner}
+    <Link href={href} className="tag" style={{ textDecoration: "none" }}>
+      {tag}
     </Link>
   ) : (
-    <span className={cls}>{inner}</span>
+    <span className="tag">{tag}</span>
   );
 }
 
@@ -117,106 +115,63 @@ export default function AgentMessagesView() {
     }
   };
 
-  let lastDay = "";
   const topicLabel = (t: CuratorThreadTopic) => (t.key === "GEN" ? "General" : [t.tag, t.label].filter(Boolean).join(" · "));
 
   return (
     <div>
-      <PageTitle title="Inbox" sub="Your conversation with the desk. Each message shows the request, quote or trip it is about." />
+      <div className="ph">
+        <h1>Inbox</h1>
+        {data && topics.length > 1 && (
+          <div className="acts">
+            <select className="in" style={{ width: "auto" }} value={show} onChange={(e) => setShow(e.target.value)}>
+              <option value="all">Everything</option>
+              {topics.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {topicLabel(t)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
       {!data ? (
         <LoadState loading={loading} error={error} onRetry={reload} />
       ) : (
-        <div className={`${cardCls} overflow-hidden flex flex-col min-h-[560px]`}>
-          <div className="px-5 py-3 border-b border-white/[0.07] flex flex-wrap items-center gap-3 justify-between">
-            <div className="text-[14px] text-[#93A1B5]">{data.messages.length ? `${data.messages.length} message${data.messages.length === 1 ? "" : "s"}` : "No messages yet"}</div>
-            <label className="flex items-center gap-2 text-[13px] text-[#93A1B5]">
-              Show
-              <select value={show} onChange={(e) => setShow(e.target.value)} className={`${fieldCls} !w-auto !py-1.5 !text-[13px]`}>
-                <option value="all">Everything</option>
-                {topics.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {topicLabel(t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="flex-1 overflow-y-auto max-h-[560px] px-5 py-4 space-y-3">
-            {shown.length === 0 && <div className="py-16 text-center text-[14px] text-[#93A1B5]">Write to the desk below. Choose what it is about, or General.</div>}
-            {shown.map((m) => {
-              const d = dayLabel(m.at);
-              const showDay = d !== lastDay;
-              lastDay = d;
-              return (
-                <React.Fragment key={`${m.key}-${m.id}`}>
-                  {showDay && <div className="text-center text-[12px] font-semibold text-[#5F6E82] uppercase tracking-wider py-1">{d}</div>}
-                  {m.system ? (
-                    <div className="flex justify-center">
-                      <div className="max-w-[86%] text-center text-[13px] text-[#A8B3C2] bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-2">
-                        <div className="flex items-center justify-center gap-2 mb-0.5 text-[12px] text-[#93A1B5]">
-                          <Tag tag={m.tag} href={m.href} />
-                          <span>·</span>
-                          <span>{stamp(m.at)}</span>
-                        </div>
-                        {m.text}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className={`flex ${m.fromDesk ? "justify-start" : "justify-end"}`}>
-                      <div
-                        className={`max-w-[78%] rounded-2xl px-4 py-2.5 ${
-                          m.fromDesk ? "bg-[#162131] border border-[#1E2A3B] rounded-bl-md" : "bg-[#C9A24A]/15 border border-[#C9A24A]/30 rounded-br-md"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 text-[12px] text-[#93A1B5] mb-1">
-                          <span className="font-semibold text-[#C7D0DC]">{m.fromDesk ? "Desk" : "You"}</span>
-                          <span>·</span>
-                          <Tag tag={m.tag} href={m.href} />
-                          <span>·</span>
-                          <span>{stamp(m.at)}</span>
-                        </div>
-                        <div className="text-[15px] text-[#E8EDF3] whitespace-pre-wrap leading-relaxed">{m.text}</div>
-                      </div>
-                    </div>
-                  )}
-                </React.Fragment>
-              );
-            })}
+        <div className="card">
+          <p className="s" style={{ marginTop: 0 }}>
+            One conversation with the desk. Each message is tagged with its request, quote or trip.
+          </p>
+          <div style={{ maxHeight: 560, overflowY: "auto" }}>
+            {shown.length === 0 && <p className="s">No messages yet. Write to the desk below; choose what it is about, or General.</p>}
+            {shown.map((m) => (
+              <div key={`${m.key}-${m.id}`} className={`bub ${m.system || m.fromDesk ? "them" : "mine"}`}>
+                <Tag tag={m.tag} href={m.href} />
+                <span style={{ whiteSpace: "pre-wrap" }}>{m.text}</span>
+                <div className="mu" style={{ marginTop: 3 }}>
+                  {m.system ? "Update" : m.fromDesk ? "Desk" : "You"} · {dayLabel(m.at)} {stamp(m.at)}
+                </div>
+              </div>
+            ))}
             <div ref={endRef} />
           </div>
-
-          <div className="border-t border-white/[0.07] p-4 space-y-2">
-            <label className="flex items-center gap-2 text-[13px] text-[#93A1B5]">
-              About
-              <select value={about} onChange={(e) => setAbout(e.target.value)} className={`${fieldCls} !py-1.5 !text-[13px] flex-1 min-w-0`}>
-                {topics.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {topicLabel(t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="flex items-end gap-2">
-              <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send();
-                }}
-                rows={2}
-                placeholder="Write to the desk… (Ctrl+Enter sends)"
-                className={`${fieldCls} flex-1 resize-none`}
-              />
-              <button
-                type="button"
-                onClick={send}
-                disabled={sending || !text.trim()}
-                className="bg-[#C9A24A] text-[#0B121C] text-[14px] font-bold px-5 py-2.5 rounded-lg disabled:opacity-40"
-              >
-                {sending ? "Sending…" : "Send"}
-              </button>
-            </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <select className="in" style={{ width: 170, flex: "none" }} value={about} onChange={(e) => setAbout(e.target.value)} title="What the message is about">
+              {topics.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {topicLabel(t)}
+                </option>
+              ))}
+            </select>
+            <input
+              className="in"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
+              placeholder={`Write a message${about && about !== "GEN" ? ` · tagged ${topics.find((t) => t.key === about)?.tag || ""}` : ""}`}
+            />
+            <button type="button" className="btn p" onClick={send} disabled={sending || !text.trim()}>
+              {sending ? "Sending…" : "Send"}
+            </button>
           </div>
         </div>
       )}

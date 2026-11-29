@@ -91,6 +91,15 @@ async function curatorData(curator, preloaded = null) {
         state,
         total: Number(q.pricing && q.pricing.totalFlightPrice) || 0,
         currency: (q.pricing && q.pricing.currency) || 'EUR',
+        // Options quote not chosen yet: "3 options" and the lowest client total (prototype quotes tab)
+        kind: q.quoteKind === 'options' && Array.isArray(q.options) && q.options.length > 1 && !q.chosenOption ? `${q.options.length} options` : 'Single',
+        from:
+          q.quoteKind === 'options' && Array.isArray(q.options) && q.options.length > 1 && !q.chosenOption
+            ? (() => {
+                const totals = q.options.map((o) => Number(o && o.clientTotal)).filter((n) => isFinite(n) && n > 0);
+                return totals.length ? Math.min(...totals) : Number(q.pricing && q.pricing.totalFlightPrice) || 0;
+              })()
+            : Number(q.pricing && q.pricing.totalFlightPrice) || 0,
         createdAt: q.createdAt,
         href: `/quotes/${encodeURIComponent(q.id || q._id)}`
       };
@@ -168,15 +177,16 @@ async function curatorData(curator, preloaded = null) {
 
   // Documents produced for this Curator's trips
   const documents = [];
+  const whoOf = (v) => ({ curator: v.agentName || '', agentEmail: String(v.agentEmail || '').toLowerCase(), client: (v.client && (v.client.companyName || v.client.fullName)) || '' });
   groups.forEach((g) => {
     g.versions.forEach((v) => {
       const ver = P.versionOf(v);
-      if (!P.isBooked(v)) documents.push({ ref: `QUO-${g.token}-${ver}`, type: 'Quote', date: v.createdAt, href: `/quotes/${encodeURIComponent(v.id || v._id)}` });
+      if (!P.isBooked(v)) documents.push({ ...whoOf(v), ref: `QUO-${g.token}-${ver}`, type: 'Quote', date: v.createdAt, href: `/quotes/${encodeURIComponent(v.id || v._id)}` });
       else {
-        documents.push({ ref: `CA-${g.token}-${ver}`, type: 'Charter agreement', date: v.createdAt, href: `/trips/${g.token}/documents` });
-        (Array.isArray(v.invoices) ? v.invoices : []).forEach((i) => i && i.number && documents.push({ ref: i.number, type: 'Invoice', date: i.issuedAt || v.createdAt, href: `/trips/${g.token}/accounting` }));
-        (Array.isArray(v.creditNotes) ? v.creditNotes : []).forEach((n) => n && (n.number || n.creditNoteNumber) && documents.push({ ref: n.number || n.creditNoteNumber, type: 'Credit note', date: n.issuedAt || v.createdAt, href: `/trips/${g.token}/accounting` }));
-        if (v.lastBriefIssuedAt) documents.push({ ref: `FB-${g.token}-${ver}`, type: 'Flight brief', date: v.lastBriefIssuedAt, href: `/trips/${g.token}/itinerary` });
+        documents.push({ ...whoOf(v), ref: `CA-${g.token}-${ver}`, type: 'Charter agreement', date: v.createdAt, href: `/trips/${g.token}/documents` });
+        (Array.isArray(v.invoices) ? v.invoices : []).forEach((i) => i && i.number && documents.push({ ...whoOf(v), ref: i.number, type: 'Invoice', date: i.issuedAt || v.createdAt, href: `/trips/${g.token}/accounting` }));
+        (Array.isArray(v.creditNotes) ? v.creditNotes : []).forEach((n) => n && (n.number || n.creditNoteNumber) && documents.push({ ...whoOf(v), ref: n.number || n.creditNoteNumber, type: 'Credit note', date: n.issuedAt || v.createdAt, href: `/trips/${g.token}/accounting` }));
+        if (v.lastBriefIssuedAt) documents.push({ ...whoOf(v), ref: `FB-${g.token}-${ver}`, type: 'Flight brief', date: v.lastBriefIssuedAt, href: `/trips/${g.token}/itinerary` });
       }
     });
   });
@@ -292,11 +302,162 @@ router.get('/direct', async (req, res) => {
   ]);
   const d = await curatorData({ email: '' }, { requests, bookings });
   const byRequest = new Map(requests.map((r) => [String(r.id || r.requestNumber || r._id), r]));
+  const { staff } = await loadPeople();
   d.requests.forEach((row) => {
     const r = byRequest.get(String(row.id));
-    if (r) Object.assign(row, { client: r.clientName || r.companyName || '', email: r.clientEmail || '', source: r.source || 'manual', deposit: Number(r.depositAmount || (r.deposit && r.deposit.amount) || 0) || 0 });
+    if (!r) return;
+    const owner = r.directOwnerStaffId ? staff.find((s) => idOf(s) === String(r.directOwnerStaffId)) : null;
+    Object.assign(row, {
+      client: r.clientName || r.companyName || '',
+      email: r.clientEmail || '',
+      source: r.source || 'manual',
+      deposit: Number(r.depositAmount || (r.deposit && r.deposit.amount) || 0) || 0,
+      depositCurrency: (r.deposit && r.deposit.currency) || 'USD',
+      owner: owner ? owner.name : '',
+      href: `/direct/${encodeURIComponent(String(r.requestNumber || r.id || r._id))}`
+    });
   });
   res.json({ success: true, data: { onRota: true, requests: d.requests, quotes: d.quotes, trips: d.trips, waiting: d.waiting } });
+});
+
+// Every document the user can see (prototype Documents · All): quotes, agreements, invoices, credit notes, briefs
+router.get('/documents', async (req, res) => {
+  if (req.user.role === 'agent') return res.status(403).json({ success: false, message: 'Not available' });
+  const { scopeFilter } = require('../services/scopeService');
+  const scope = await scopeFilter(req.user);
+  const base = { isDeleted: { $ne: true }, isDraft: { $ne: true } };
+  const bookings = await Booking.find(scope ? { $and: [base, scope] } : base)
+    .select(HEAVY)
+    .sort({ createdAt: -1 })
+    .limit(1500)
+    .lean();
+  const d = await curatorData({ email: '' }, { requests: [], bookings });
+  res.json({ success: true, data: d.documents.slice(0, 1000) });
+});
+
+// One direct request (prototype directPage): client, deposit, owner, account. Deposit and owner are set by the desk.
+const findDirect = async (id) => {
+  const key = String(id || '');
+  const bare = key.replace(/^REQ-/i, '');
+  return AgentRequest.findOne({
+    isDeleted: { $ne: true },
+    $or: [{ id: key }, { requestNumber: key }, { requestNumber: `REQ-${bare}` }, { id: bare }, ...(/^[a-f0-9]{24}$/i.test(key) ? [{ _id: key }] : [])]
+  });
+};
+const directView = async (r) => {
+  const { staff } = await loadPeople();
+  const owner = r.directOwnerStaffId ? staff.find((s) => idOf(s) === String(r.directOwnerStaffId)) : null;
+  const dep = r.deposit && typeof r.deposit === 'object' ? r.deposit : {};
+  return {
+    id: r.id || r.requestNumber || String(r._id),
+    ref: r.requestNumber || r.id,
+    client: r.clientName || r.companyName || '',
+    company: r.companyName || '',
+    email: r.clientEmail || '',
+    phone: r.clientPhone || '',
+    route: r.route || `${r.originIcao || ''} → ${r.destIcao || ''}`,
+    flightDate: r.flightDate || '',
+    returnDate: r.returnFlightDate || '',
+    tripType: r.tripType || '',
+    pax: r.paxCount || 0,
+    category: r.categoryLabel || r.aircraftPreference || 'Any',
+    note: r.notes || r.specialRequests || '',
+    source: r.channel === 'website' || r.source === 'direct' ? 'Website form' : r.source === 'avinode' ? 'Avinode' : 'Desk',
+    status: r.status,
+    createdAt: r.createdAt,
+    deposit: {
+      amount: Number(r.depositAmount || dep.amount || 0) || 0,
+      currency: dep.currency || r.depositCurrency || 'USD',
+      method: dep.method || '',
+      paidAt: dep.paidAt || null
+    },
+    owner: owner ? { id: idOf(owner), name: owner.name } : null,
+    accountId: r.accountId || '',
+    accountNumber: r.accountNumber || '',
+    kyc: r.kycNote || '',
+    tripId: r.tripId || r.createdTripId || '',
+    quoteGroupId: r.quoteGroupId || '',
+    messages: (r.messages || []).map((m) => ({
+      id: m.id || String(m._id || ''),
+      text: m.message || m.content || m.text || '',
+      who: m.senderName || '',
+      fromDesk:
+        !(m.senderEmail && r.clientEmail && String(m.senderEmail).toLowerCase() === String(r.clientEmail).toLowerCase()) &&
+        ['super_admin', 'admin', 'finance', 'operations'].includes(m.senderRole),
+      at: m.timestamp || m.createdAt || null
+    }))
+  };
+};
+
+router.get('/direct/:id', async (req, res) => {
+  if (req.user.role === 'agent') return res.status(403).json({ success: false, message: 'Not available' });
+  if (!(await seesDirect(req.user))) return res.status(403).json({ success: false, code: 'NOT_ON_ROTA', message: 'You are not on the duty rota for direct clients.' });
+  const r = await findDirect(req.params.id);
+  if (!r) return res.status(404).json({ success: false, message: 'Request not found' });
+  const every = await allCuratorEmails();
+  if (r.agentEmail && every.includes(String(r.agentEmail).toLowerCase())) return res.status(409).json({ success: false, code: 'HAS_CURATOR', message: 'This request belongs to a Curator.' });
+  res.json({ success: true, data: await directView(r.toObject()) });
+});
+
+router.put('/direct/:id', async (req, res) => {
+  if (!['super_admin', 'admin', 'finance', 'operations'].includes(req.user.role)) return res.status(403).json({ success: false, message: 'Not allowed' });
+  if (!(await seesDirect(req.user))) return res.status(403).json({ success: false, message: 'You are not on the duty rota for direct clients.' });
+  const r = await findDirect(req.params.id);
+  if (!r) return res.status(404).json({ success: false, message: 'Request not found' });
+  const body = req.body || {};
+  const changes = [];
+  if (body.deposit) {
+    const amount = Math.max(0, Math.round(Number(body.deposit.amount) * 100) / 100);
+    if (!isFinite(amount)) return res.status(400).json({ success: false, message: 'Enter the deposit amount.' });
+    const currency = ['USD', 'EUR', 'GBP', 'CHF'].includes(String(body.deposit.currency || '').toUpperCase()) ? String(body.deposit.currency).toUpperCase() : 'USD';
+    const method = String(body.deposit.method || 'card').slice(0, 40);
+    const paidAt = body.deposit.paidAt && !isNaN(new Date(body.deposit.paidAt)) ? new Date(body.deposit.paidAt) : new Date();
+    r.set('deposit', { amount, currency, method, paidAt, recordedBy: req.user.name || req.user.email });
+    r.set('depositAmount', amount);
+    changes.push(amount ? `Deposit ${currency} ${amount} by ${method}` : 'Deposit cleared');
+  }
+  if (body.ownerStaffId !== undefined) {
+    const { staff } = await loadPeople();
+    const owner = body.ownerStaffId ? staff.find((s) => idOf(s) === String(body.ownerStaffId)) : null;
+    if (body.ownerStaffId && !owner) return res.status(400).json({ success: false, message: 'Choose a desk user.' });
+    r.set('directOwnerStaffId', owner ? idOf(owner) : null);
+    changes.push(`Owner: ${owner ? owner.name : 'none'}`);
+  }
+  if (!changes.length) return res.json({ success: true, data: await directView(r.toObject()) });
+  r.markModified('deposit');
+  await r.save();
+  createAuditEntry({ user: req.user, action: 'DIRECT_REQUEST_UPDATED', entityType: 'AgentRequest', entityId: String(r.requestNumber || r.id), details: changes.join(' · '), req }).catch(() => {});
+  res.json({ success: true, data: await directView(r.toObject()) });
+});
+
+// Reply to a direct client: kept on the request thread and emailed to the client (prototype "Reply by email")
+router.post('/direct/:id/message', async (req, res) => {
+  if (req.user.role === 'agent') return res.status(403).json({ success: false, message: 'Not available' });
+  if (!(await seesDirect(req.user))) return res.status(403).json({ success: false, message: 'You are not on the duty rota for direct clients.' });
+  const text = String((req.body && req.body.message) || '').trim().slice(0, 4000);
+  if (!text) return res.status(400).json({ success: false, message: 'Write a message first.' });
+  const r = await findDirect(req.params.id);
+  if (!r) return res.status(404).json({ success: false, message: 'Request not found' });
+  r.messages.push({ id: crypto.randomUUID(), sender: req.user.name || 'Desk', senderRole: req.user.role, senderEmail: req.user.email, message: text, timestamp: new Date() });
+  await r.save();
+  let emailed = false;
+  if (r.clientEmail) {
+    try {
+      const { sendEmail } = require('../services/emailService');
+      const ref = r.requestNumber || r.id;
+      const esc = (v) => String(v).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+      const sent = await sendEmail({
+        to: r.clientEmail,
+        subject: `Your request ${ref}`,
+        text: `${text}\n\n${req.user.name || 'The OrbAero desk'}\nReference ${ref}`,
+        html: `<p>${esc(text).replace(/\n/g, '<br>')}</p><p>${esc(req.user.name || 'The OrbAero desk')}<br><span style="color:#7a838d">Reference ${esc(ref)}</span></p>`
+      });
+      emailed = Boolean(sent && sent.success);
+    } catch {
+      emailed = false;
+    }
+  }
+  res.json({ success: true, data: { ...(await directView(r.toObject())), emailed } });
 });
 
 router.get('/:id', async (req, res) => {
@@ -311,7 +472,39 @@ router.get('/:id', async (req, res) => {
   const { staff } = await loadPeople();
   const staffById = new Map(staff.map((s) => [idOf(s), s]));
   const d = await curatorData(c);
-  res.json({ success: true, data: { curator: headerOf(c, staffById), ...d } });
+  // Founding: card code and introductions (prototype introTab); new ones also wait on the desk
+  let introductions = null;
+  if (String(c.curatorTier || '').toLowerCase() === 'founding') {
+    const I = require('../services/introService');
+    const Introduction = require('../models/Introduction');
+    const list = await Introduction.find({ curatorId: c._id }).sort({ createdAt: -1 }).limit(200).lean();
+    introductions = { code: c.introCode || '', scans: await I.viewAll(list) };
+    introductions.scans
+      .filter((x) => x.status === 'new')
+      .forEach((x) =>
+        d.waiting.unshift({ kind: x.source === 'scan' ? 'Card scan · call the client' : 'Introduction · call the client', tone: 'warn', detail: `${x.client}${x.phone ? ` · ${x.phone}` : ''}${x.need ? ` · “${x.need.slice(0, 60)}”` : ''}`, href: 'introductions', action: 'Open', at: x.at })
+      );
+  }
+  res.json({ success: true, data: { curator: headerOf(c, staffById), ...d, introductions } });
+});
+
+// The desk marks an introduction contacted, turned into a request, or closed
+router.put('/introductions/:id', async (req, res) => {
+  if (!['super_admin', 'admin', 'operations'].includes(req.user.role)) return res.status(403).json({ success: false, message: 'Not allowed' });
+  const Introduction = require('../models/Introduction');
+  const intro = /^[a-f0-9]{24}$/i.test(req.params.id) ? await Introduction.findById(req.params.id) : null;
+  if (!intro) return res.status(404).json({ success: false, message: 'Introduction not found' });
+  const c = await User.findById(intro.curatorId).lean();
+  if (c && !(await mayManage(req, c))) return res.status(403).json({ success: false, message: 'This Curator is not assigned to you.' });
+  const status = ['new', 'contacted', 'request', 'closed'].includes(req.body && req.body.status) ? req.body.status : null;
+  if (!status) return res.status(400).json({ success: false, message: 'Choose a status.' });
+  intro.status = status;
+  if (req.body.requestRef !== undefined) intro.requestRef = String(req.body.requestRef || '').slice(0, 40);
+  intro.handledBy = req.user.name || req.user.email;
+  intro.handledAt = new Date();
+  await intro.save();
+  createAuditEntry({ user: req.user, action: 'INTRODUCTION_UPDATED', entityType: 'Introduction', entityId: String(intro._id), details: `${intro.clientName}: ${status}`, req }).catch(() => {});
+  res.json({ success: true, data: { id: String(intro._id), status } });
 });
 
 router.put('/:id', async (req, res) => {

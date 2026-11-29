@@ -318,7 +318,19 @@ function actionsForRequest(r, ctx) {
       agentEmail: String(r.agentEmail || '').toLowerCase(),
       requestCreatedAt: r.createdAt,
       dueAt: due.toISOString(),
-      shortBadge: waiting >= 60 ? `waiting ${Math.round(waiting / 60)} h` : `waiting ${waiting} m`
+      shortBadge: waiting >= 60 ? `waiting ${Math.round(waiting / 60)} h` : `waiting ${waiting} m`,
+      // One line for the overview: route · date · pax · options wanted (prototype "Waiting on you")
+      kind: 'New request',
+      ago: waiting >= 60 ? `${Math.round(waiting / 60)} h` : `${waiting} min`,
+      detail: [
+        `${r.originIcao || ''}${r.tripType === 'round_trip' ? ' ⇄ ' : ' → '}${r.destIcao || ''}`,
+        r.flightDate ? shortDate(new Date(`${String(r.flightDate).slice(0, 10)}T00:00:00Z`)) || String(r.flightDate) : 'dates open',
+        r.paxCount ? `${r.paxCount} pax` : '',
+        Number(r.optionsWanted) > 1 ? `wants ${Number(r.optionsWanted)} options` : ''
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      linkTextShort: 'Start quote'
     }
   ];
 }
@@ -513,6 +525,9 @@ async function buildOverview({ userEmail, scope = null, withAll = false } = {}) 
         badgeText,
         badgeVariant,
         tripId: token,
+        version: pad3(b.quoteVersion),
+        curator: b.agentName || '',
+        agentEmail: String(b.agentEmail || '').toLowerCase(),
         dateGroup: isToday ? 'today' : 'next_24h',
         dateLabel: isToday ? dayLabel(dep) : `${dayLabel(dep)} · next 24 h`,
         sortAt: dep.getTime()

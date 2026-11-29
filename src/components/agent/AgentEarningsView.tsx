@@ -2,8 +2,8 @@
 import React from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import Oid from "@/components/ui/Oid";
-import { Badge, Card, LoadState, PageTitle, cardCls, money, tdCls, thCls, useLoad, type Tone } from "./curatorUi";
+import { Ref as Oref } from "@/components/ui/proto";
+import { LoadState, money, useLoad, type Tone } from "./curatorUi";
 
 type Data = {
   rows: { id: string; trip: string; token: string; client: string; amount: number; currency: string; lastFlight: string | null; status: string; statusLabel: string; reason: string; paidAt: string | null }[];
@@ -19,62 +19,73 @@ export default function AgentEarningsView() {
   const { data, error, loading, reload } = useLoad<Data>(() => api.curator.earnings(), []);
   if (!data) return <LoadState loading={loading} error={error} onRetry={reload} />;
   const cur = data.currency;
+  const pill = (r: Data["rows"][number]) =>
+    r.status === "paid" || r.status === "authorised" ? (
+      <span className="pill ok">{r.status === "paid" ? `Paid${r.paidAt ? ` ${day(r.paidAt)}` : ""}` : "Authorised by MD"}</span>
+    ) : r.status === "ready" ? (
+      <span className="pill warn">With the MD</span>
+    ) : r.status === "blocked" ? (
+      <span className="pill bad">{r.statusLabel}</span>
+    ) : (
+      <span className="pill gr">{r.statusLabel || "Not due"}</span>
+    );
   return (
     <div>
-      <PageTitle title="Earnings" sub="Your mark-up on each booked trip. A payout is ready 7 days after the last flight once the client has paid in full; the MD authorises it." />
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        {[
-          ["Earned this year", data.totals.earnedThisYear],
-          ["With the MD", data.totals.withTheMd],
-          ["Paid out", data.totals.paidOut]
-        ].map(([label, v]) => (
-          <Card key={String(label)}>
-            <div className="text-[12px] font-bold tracking-[0.08em] text-[#93A1B5] uppercase">{label}</div>
-            <div className="text-[28px] font-bold text-white mt-1">{money(Number(v) || 0, cur, 2)}</div>
-          </Card>
-        ))}
+      <div className="ph">
+        <h1>Earnings</h1>
       </div>
-      <div className={`${cardCls} overflow-hidden`}>
-        <table className="w-full">
-          <thead className="border-b border-white/[0.07]">
+      <div className="grid3">
+        <div className="stat">
+          <span className="s">Earned this year</span>
+          <b>{money(data.totals.earnedThisYear, cur, 2)}</b>
+        </div>
+        <div className="stat">
+          <span className="s">Waiting for MD authorisation</span>
+          <b>{money(data.totals.withTheMd, cur, 2)}</b>
+        </div>
+        <div className="stat">
+          <span className="s">Paid out</span>
+          <b>{money(data.totals.paidOut, cur, 2)}</b>
+        </div>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <table>
+          <thead>
             <tr>
-              <th className={thCls}>Payout</th>
-              <th className={thCls}>Trip</th>
-              <th className={thCls}>Last flight</th>
-              <th className={`${thCls} text-right`}>Your mark-up</th>
-              <th className={thCls}>Status</th>
+              <th>Payout</th>
+              <th>Trip</th>
+              <th>Condition</th>
+              <th style={{ textAlign: "right" }}>Amount</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
             {data.rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                  No booked trips yet.
+                <td colSpan={5} className="s">
+                  No payouts yet.
                 </td>
               </tr>
             )}
             {data.rows.map((r) => (
-              <tr key={r.id} className="border-b border-white/[0.05]">
-                <td className={tdCls}>
-                  <Oid id={r.id} />
-                </td>
-                <td className={tdCls}>
-                  <Link href={`/agent/trips/${r.token}`} className="hover:underline">
-                    <Oid id={r.trip} />
+              <tr key={r.id}>
+                <td className="m">{r.id}</td>
+                <td>
+                  <Link href={`/agent/trips/${r.token}`} style={{ color: "inherit", textDecoration: "none" }}>
+                    <Oref value={r.trip} />
                   </Link>
-                  {r.client && <div className="text-[13px] text-[#93A1B5]">{r.client}</div>}
+                  {r.client ? <div className="mu">{r.client}</div> : null}
                 </td>
-                <td className={tdCls}>{day(r.lastFlight)}</td>
-                <td className={`${tdCls} text-right font-semibold`}>{money(r.amount, r.currency, 2)}</td>
-                <td className={tdCls}>
-                  <Badge tone={TONE[r.status] || "slate"}>{r.statusLabel}</Badge>
-                  {r.reason && (r.status === "blocked" || r.status === "not_due") && <div className="text-[13px] text-[#93A1B5] mt-1">{r.reason}</div>}
-                  {r.paidAt && <div className="text-[13px] text-[#93A1B5] mt-1">Paid {day(r.paidAt)}</div>}
-                </td>
+                <td className="s">{r.reason || `Last flight ${day(r.lastFlight)}`}</td>
+                <td style={{ textAlign: "right" }}>{money(r.amount, r.currency, 2)}</td>
+                <td>{pill(r)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        <div className="mu" style={{ marginTop: 8 }}>
+          Paid by bank transfer after the MD authorises, under your signed Curator agreement. A payout is ready 7 days after the last flight once your client has paid in full.
+        </div>
       </div>
     </div>
   );

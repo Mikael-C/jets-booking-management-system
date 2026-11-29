@@ -233,198 +233,112 @@ export default function CuratorInboxPanel({
 
   if (error && !threads) {
     return (
-      <div className="bg-white border border-gray-200/80 rounded-xl p-6 text-xs text-rose-600 flex items-center justify-between">
-        <span>{error}</span>
-        <button type="button" onClick={load} className="underline">
+      <div className="card">
+        {error}{" "}
+        <span className="link" onClick={load}>
           Try again
-        </button>
+        </span>
       </div>
     );
   }
-  if (!threads) return <div className="bg-white border border-gray-200/80 rounded-xl p-6 text-xs text-gray-400">Loading Curator messages…</div>;
+  if (!threads) return <p className="mu">Loading Curator messages…</p>;
 
-  let lastDay = "";
+  const thread = current ? (
+    <>
+      {!onlyEmail && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+          <h2>{current.name}</h2>
+          {channelHref && current.email && channelHref(current.email) && (
+            <Link className="link" href={channelHref(current.email) as string}>
+              Open channel →
+            </Link>
+          )}
+        </div>
+      )}
+      <div style={{ maxHeight: onlyEmail ? 460 : 520, overflowY: "auto" }}>
+        {chat.length === 0 && <p className="s">No messages yet.</p>}
+        {chat.map((m) => {
+          const href = threadHref(m.thread);
+          return (
+            <div key={`${m.thread.requestId}-${m.id}`} className={`bub ${m.fromCurator ? "them" : "mine"}`}>
+              {href ? (
+                <Link className="tag" href={href} title={threadLabel(m.thread)} style={{ textDecoration: "none" }}>
+                  {tagOf(m.thread)}
+                </Link>
+              ) : (
+                <span className="tag">General</span>
+              )}
+              <span style={{ whiteSpace: "pre-wrap" }}>{m.text}</span>
+              <div className="mu" style={{ marginTop: 3 }}>
+                {m.fromCurator ? m.from || current.name : m.from || "Desk"} · {stamp(m.at)}
+              </div>
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <select className="in" style={{ width: 170, flex: "none" }} value={about} onChange={(e) => setAbout(e.target.value)} title="Which request or trip the message is about">
+          <option value={`GEN:${(current.email || current.key).toLowerCase()}`}>General</option>
+          {[...current.threads]
+            .filter((t) => !isGeneral(t.requestId))
+            .sort((a, b) => new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime())
+            .map((t) => (
+              <option key={t.requestId} value={t.requestId}>
+                {threadLabel(t)}
+              </option>
+            ))}
+        </select>
+        <input
+          className="in"
+          value={reply}
+          onChange={(e) => setReply(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
+          placeholder={`Write a message${about && !isGeneral(about) ? ` · tagged ${about}` : ""}`}
+        />
+        <button type="button" className="btn p" onClick={send} disabled={sending || !reply.trim() || !about}>
+          Send
+        </button>
+      </div>
+    </>
+  ) : (
+    <p className="s">Choose a Curator to see your conversation.</p>
+  );
+
+  if (onlyEmail) return <div>{thread}</div>;
 
   return (
-    <div className={`bg-white border border-gray-200/80 rounded-xl shadow-sm overflow-hidden grid grid-cols-1 ${onlyEmail ? "" : "md:grid-cols-[320px_1fr]"} h-[640px]`}>
-      {/* Curators */}
-      <div className={`border-r border-gray-100 flex-col min-h-0 ${onlyEmail ? "hidden" : "flex"}`}>
-        <div className="p-3 border-b border-gray-100 space-y-2">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Curator, request, client…"
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-gray-400"
-          />
-          <div className="flex items-center gap-1.5">
-            {(["all", "unread"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`px-3 py-1 rounded-full text-[12px] font-semibold border transition-colors ${
-                  filter === f ? "bg-[#0f172a] text-white border-[#0f172a]" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
-                }`}
-              >
-                {f === "all" ? `All Curators ${curators.length}` : `Unread ${totalUnread}`}
-              </button>
-            ))}
-          </div>
+    <div style={{ display: "grid", gridTemplateColumns: "280px minmax(0,1fr)", gap: 16 }}>
+      <div className="card" style={{ padding: 6 }}>
+        <div style={{ display: "flex", gap: 6, padding: "6px 6px 8px" }}>
+          <input className="in" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" style={{ padding: "6px 10px" }} />
+          <select className="in" style={{ width: "auto", padding: "6px 8px" }} value={filter} onChange={(e) => setFilter(e.target.value as "all" | "unread")}>
+            <option value="all">All</option>
+            <option value="unread">Unread {totalUnread || ""}</option>
+          </select>
         </div>
-        <div className="flex-1 overflow-y-auto">
-          {shown.length === 0 && <div className="p-6 text-xs text-gray-400 text-center">{q ? "No Curator matches your search." : "No Curators yet."}</div>}
-          {shown.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              onClick={() => setSelected(c.key)}
-              className={`w-full text-left px-4 py-3 border-b border-gray-50 flex gap-3 transition-colors ${selected === c.key ? "bg-slate-50" : "hover:bg-gray-50"}`}
-            >
-              <span className="w-9 h-9 shrink-0 rounded-full bg-[#0f172a] text-white text-xs font-bold flex items-center justify-center">{initials(c.name)}</span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-2">
-                  <span className={`text-[13px] truncate ${c.unread ? "font-bold text-gray-900" : "font-semibold text-gray-800"}`}>{c.name}</span>
-                  <span className="text-[12px] text-gray-400 shrink-0">{c.lastAt ? when(c.lastAt) : ""}</span>
-                </span>
-                <span className="flex items-center justify-between gap-2 mt-0.5">
-                  <span className="text-[12px] text-gray-500 truncate">
-                    {c.lastText ? `${c.lastFromCurator ? "" : "You: "}${c.lastText}` : c.email || "No messages yet"}
-                  </span>
-                  {c.unread > 0 && (
-                    <span className="shrink-0 bg-amber-500 text-white text-[12px] font-bold rounded-full px-1.5 py-0.5 leading-none">{c.unread}</span>
-                  )}
-                </span>
-                {c.threads.length > 0 && (
-                  <span className="block text-[12px] text-gray-400 mt-0.5">
-                    {c.threads.length} conversation{c.threads.length === 1 ? "" : "s"}
-                  </span>
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Chat with the chosen Curator */}
-      <div className="flex flex-col min-h-0">
-        {!current ? (
-          <div className="flex-1 flex items-center justify-center text-xs text-gray-400">Choose a Curator to see your conversation.</div>
-        ) : (
-          <>
-            <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-gray-900 truncate">{current.name}</div>
-                <div className="text-[12px] text-gray-500 truncate">
-                  {current.email}
-                  {current.threads.length ? ` · ${current.threads.length} conversation${current.threads.length === 1 ? "" : "s"}` : ""}
-                </div>
+        {shown.length === 0 && <p className="s" style={{ padding: 10 }}>{q ? "No Curator matches." : "No Curators yet."}</p>}
+        {shown.map((c) => (
+          <div
+            key={c.key}
+            className="row"
+            style={{ padding: 10, cursor: "pointer", borderRadius: 8, background: selected === c.key ? "#eef1f4" : undefined, borderTop: 0 }}
+            onClick={() => setSelected(c.key)}
+          >
+            <div className="av" style={{ width: 30, height: 30 }}>
+              {initials(c.name)}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: c.unread ? 600 : 400 }}>{c.name}</div>
+              <div className="mu" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {c.lastText ? `${c.lastFromCurator ? "" : "You: "}${c.lastText}` : "No messages"}
               </div>
-              {!onlyEmail && channelHref && current.email && channelHref(current.email) && (
-                <Link href={channelHref(current.email) as string} className="text-[12px] font-semibold text-blue-600 hover:underline whitespace-nowrap">
-                  Open channel →
-                </Link>
-              )}
             </div>
-
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-slate-50/50">
-              {chat.length === 0 && (
-                <div className="text-xs text-gray-400 text-center py-10">
-                  No messages with {current.name} yet. Conversations start from their requests and trips.
-                </div>
-              )}
-              {chat.map((m) => {
-                const d = dayLabel(m.at);
-                const showDay = d !== lastDay;
-                lastDay = d;
-                return (
-                  <React.Fragment key={`${m.thread.requestId}-${m.id}`}>
-                    {showDay && <div className="text-center text-[12px] font-semibold text-gray-400 uppercase tracking-wider py-1">{d}</div>}
-                    <div className={`flex ${m.fromCurator ? "justify-start" : "justify-end"}`}>
-                      <div
-                        className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 shadow-sm ${
-                          m.fromCurator ? "bg-white border border-gray-200 text-gray-900 rounded-bl-md" : "bg-[#0f172a] text-white rounded-br-md"
-                        }`}
-                      >
-                        <div className={`flex items-center gap-2 text-[12px] mb-1 ${m.fromCurator ? "text-gray-500" : "text-slate-300"}`}>
-                          <span className="font-semibold">{m.fromCurator ? m.from || current.name : m.from || "Desk"}</span>
-                          <span>·</span>
-                          {threadHref(m.thread) ? (
-                            <Link
-                              href={threadHref(m.thread) as string}
-                              className={`font-mono font-semibold hover:underline ${m.fromCurator ? "text-blue-600" : "text-amber-300"}`}
-                              title={threadLabel(m.thread)}
-                            >
-                              {m.thread.requestId}
-                            </Link>
-                          ) : (
-                            <span className={`font-semibold ${m.fromCurator ? "text-blue-600" : "text-amber-300"}`}>General</span>
-                          )}
-                          <span>·</span>
-                          <span>{stamp(m.at)}</span>
-                        </div>
-                        <div className="text-[13px] whitespace-pre-wrap leading-relaxed">{m.text}</div>
-                      </div>
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-              <div ref={endRef} />
-            </div>
-
-            <div className="border-t border-gray-100 p-3 space-y-2">
-              <>
-                  <div className="flex items-center gap-2 text-[12px]">
-                    <span className="text-gray-500 shrink-0">About</span>
-                    <select
-                      value={about}
-                      onChange={(e) => setAbout(e.target.value)}
-                      className="flex-1 min-w-0 border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-800"
-                    >
-                      <option value={`GEN:${(current.email || current.key).toLowerCase()}`}>General</option>
-                      {[...current.threads]
-                        .filter((t) => !isGeneral(t.requestId))
-                        .sort((a, b) => new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime())
-                        .map((t) => (
-                          <option key={t.requestId} value={t.requestId}>
-                            {threadLabel(t)}
-                          </option>
-                        ))}
-                    </select>
-                    {about && !isGeneral(about) && current.threads.find((t) => t.requestId === about) && (
-                      <Link
-                        href={threadHref(current.threads.find((t) => t.requestId === about) as Thread) || "#"}
-                        className="text-blue-600 font-semibold hover:underline whitespace-nowrap"
-                      >
-                        Open
-                      </Link>
-                    )}
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <textarea
-                      value={reply}
-                      onChange={(e) => setReply(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send();
-                      }}
-                      rows={2}
-                      placeholder={`Write to ${current.name}… (Ctrl+Enter sends)`}
-                      className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-[13px] resize-none focus:outline-none focus:border-gray-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={send}
-                      disabled={sending || !reply.trim() || !about}
-                      className="bg-[#0f172a] text-white text-xs font-semibold px-4 py-2.5 rounded-lg disabled:opacity-40"
-                    >
-                      {sending ? "Sending…" : "Send"}
-                    </button>
-                  </div>
-              </>
-            </div>
-          </>
-        )}
+            {c.unread > 0 && <span className="b">{c.unread}</span>}
+          </div>
+        ))}
       </div>
+      <div className="card">{thread}</div>
     </div>
   );
 }

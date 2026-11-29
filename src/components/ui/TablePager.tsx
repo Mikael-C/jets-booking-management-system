@@ -60,36 +60,27 @@ export default function TablePager({
     if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
     else if (nums[nums.length - 1] !== "gap") nums.push("gap");
   }
-  const btn =
-    "min-w-[32px] h-8 px-2.5 rounded-md border text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
-
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white text-xs text-slate-500">
+    <div className="s" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 6px", borderTop: "1px solid var(--line)" }}>
       <span>
         {from}–{to} of {total} {label}
       </span>
-      <div className="flex items-center gap-1">
-        <button type="button" className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`} disabled={page <= 1} onClick={() => go(page - 1)}>
+      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <button type="button" className="btn sm" disabled={page <= 1} onClick={() => go(page - 1)}>
           Prev
         </button>
         {nums.map((n, i) =>
           n === "gap" ? (
-            <span key={`gap-${i}`} className="px-1 text-slate-400">
+            <span key={`gap-${i}`} className="mu" style={{ padding: "0 4px" }}>
               …
             </span>
           ) : (
-            <button
-              key={n}
-              type="button"
-              aria-current={n === page ? "page" : undefined}
-              onClick={() => go(n)}
-              className={`${btn} ${n === page ? "bg-[#0f172a] border-[#0f172a] text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
-            >
+            <button key={n} type="button" aria-current={n === page ? "page" : undefined} onClick={() => go(n)} className={n === page ? "btn sm p" : "btn sm"}>
               {n}
             </button>
           )
         )}
-        <button type="button" className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`} disabled={page >= pages} onClick={() => go(page + 1)}>
+        <button type="button" className="btn sm" disabled={page >= pages} onClick={() => go(page + 1)}>
           Next
         </button>
       </div>

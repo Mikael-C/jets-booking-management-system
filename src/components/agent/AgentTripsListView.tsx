@@ -3,7 +3,8 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { Badge, DocRef, LoadState, PageTitle, Ref, cardCls, goldLinkCls, money, tdCls, thCls, useLoad } from "./curatorUi";
+import { LoadState, money, refText, useLoad, type Ref } from "./curatorUi";
+import { Ref as Oref } from "@/components/ui/proto";
 import { DeskThreadModal, MessageDeskButton } from "./DeskThread";
 
 interface TripRow {
@@ -38,69 +39,53 @@ export default function AgentTripsListView() {
 
   return (
     <div>
-      <PageTitle title="My trips" sub="Booked trips for your clients. Open a trip for payments, passengers and documents." />
+      <div className="ph">
+        <h1>Trips</h1>
+      </div>
       {!data ? (
         <LoadState loading={loading} error={error} onRetry={reload} />
       ) : (
-        <div className={`${cardCls} overflow-hidden px-3 py-1`}>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-white/[0.07]">
-                  <th className={thCls}>Trip</th>
-                  <th className={thCls}>Client</th>
-                  <th className={thCls}>Route</th>
-                  <th className={thCls}>Flight</th>
-                  <th className={thCls}>Status</th>
-                  <th className={`${thCls} text-right`}>Client price</th>
-                  <th className={thCls}>Open</th>
-                  <th className={thCls}>Passports</th>
-                  <th className={thCls} />
+        <div className="card" style={{ padding: "4px 8px" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Trip</th>
+                <th>Client</th>
+                <th>Route</th>
+                <th>First flight</th>
+                <th>Status</th>
+                <th style={{ textAlign: "right" }}>Open</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="s">
+                    No trips yet.
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="px-4 py-10 text-center text-[15px] text-[#93A1B5]">
-                      No booked trips yet. Trips show here once the client signs the contract.
-                    </td>
-                  </tr>
-                )}
-                {data.map((t) => (
-                  <tr
-                    key={t.token}
-                    onClick={() => router.push(`/agent/trips/${t.token}`)}
-                    className="border-b border-white/[0.05] last:border-0 cursor-pointer hover:bg-white/[0.02]"
-                  >
-                    <td className={`${tdCls} text-[16px]`}>
-                      <DocRef value={t.ref} />
-                    </td>
-                    <td className={tdCls}>{t.client}</td>
-                    <td className={`${tdCls} font-mono whitespace-nowrap`}>{t.route}</td>
-                    <td className={`${tdCls} whitespace-nowrap`}>{t.flight || "—"}</td>
-                    <td className={tdCls}>
-                      <Badge tone={tone(t.status)}>{t.status}</Badge>
-                    </td>
-                    <td className={`${tdCls} text-right whitespace-nowrap`}>{money(t.price, t.currency)}</td>
-                    <td className={`${tdCls} whitespace-nowrap`}>
-                      {t.open ? <Badge tone="amber">{money(t.open, t.currency)} open</Badge> : t.open === 0 ? <Badge tone="green">Paid</Badge> : "—"}
-                    </td>
-                    <td className={tdCls}>
-                      {t.missingPassports ? <Badge tone="amber">▲ {t.missingPassports}</Badge> : <Badge tone="green">Complete</Badge>}
-                    </td>
-                    <td className={`${tdCls} whitespace-nowrap`}>
-                      <div className="flex items-center justify-end gap-4">
-                        <Link href={`/agent/trips/${t.token}`} onClick={(e) => e.stopPropagation()} className={goldLinkCls}>
-                          Open trip
-                        </Link>
-                        <MessageDeskButton unread={t.unread} onClick={() => setMessaging(t)} />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              )}
+              {data.map((t) => (
+                <tr key={t.token} className="cl" onClick={() => router.push(`/agent/trips/${t.token}`)}>
+                  <td>
+                    <Oref value={refText(t.ref)} />
+                  </td>
+                  <td>{t.client}</td>
+                  <td>{t.route}</td>
+                  <td>{t.flight || "—"}</td>
+                  <td>
+                    <span className={`pill ${t.status === "Paid" ? "ok" : t.status === "Booked" ? "warn" : t.status === "Cancelled" ? "bad" : "gr"}`}>{t.status}</span>
+                    {t.missingPassports ? <div className="mu">{t.missingPassports} passport{t.missingPassports === 1 ? "" : "s"} missing</div> : null}
+                  </td>
+                  <td style={{ textAlign: "right" }}>{t.open === null ? "—" : money(t.open, t.currency, 2)}</td>
+                  <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                    <MessageDeskButton unread={t.unread} onClick={() => setMessaging(t)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
       {messaging && (

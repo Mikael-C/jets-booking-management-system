@@ -1,20 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import AgentShell from "@/components/agent/AgentShell";
-import AgentRequestsListView from "@/components/agent/AgentRequestsListView";
+import CuratorHomeView from "@/components/agent/CuratorHomeView";
 
+/** Curator portal · Home (prototype): next steps and upcoming trips. */
 export default function AgentOverviewPage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    router.replace("/agent/requests");
-  }, [router]);
-
   return (
     <AgentShell>
-      <AgentRequestsListView />
+      <CuratorHomeView />
     </AgentShell>
   );
 }

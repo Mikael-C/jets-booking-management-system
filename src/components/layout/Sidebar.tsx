@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
-import { LogOut } from "lucide-react";
 import { api } from "@/lib/api";
 
 type NavItem = { key: string; label: string; route: string; also?: string[]; keys?: string[]; badge?: number; red?: boolean };
@@ -93,7 +92,10 @@ export default function Sidebar() {
     }
   ];
 
+  // A request, quote or trip opened inside a Curator channel keeps Curators highlighted (prototype)
+  const inChannel = activeNav === "curators" && /^\/(requests|quotes|trips|bookings)\//.test(pathname);
   const isActive = (it: NavItem) => {
+    if (inChannel) return it.key === "curators";
     const routes = [it.route, ...(it.also || [])];
     const byPath =
       it.route === "/" ? pathname === "/" || pathname === "/overview" : routes.some((r) => pathname === r || pathname.startsWith(`${r}/`));
@@ -108,76 +110,51 @@ export default function Sidebar() {
     router.push(route);
   };
 
+  const ROLE: Record<string, string> = { super_admin: "Super admin", admin: "Account manager", operations: "Operations", finance: "Finance" };
+
+  // Prototype side menu (nav.side): logo, groups WORK / RECORDS / ADMIN, gold badges (red when overdue), name block
   return (
-    <aside className="w-56 bg-[#0B1320] text-white flex flex-col flex-shrink-0 h-screen sticky top-0 border-r border-[#151D2A] select-none z-30">
-      {/* Brand Header */}
-      <div className="px-5 py-6 flex items-center gap-2.5 flex-shrink-0">
-        <div className="w-4 h-4 rounded-[4px] bg-[#E59700] flex-shrink-0" />
-        <span className="font-bold text-white text-base tracking-tight font-sans">Orbelo</span>
+    <nav className="side">
+      <div className="logo">
+        <i />
+        <span>Orbelo</span>
       </div>
-
-      {/* Nav List - Scrollable with invisible scrollbar */}
-      <nav className="flex-1 overflow-y-auto px-3 space-y-5 text-[13px] font-sans no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pb-4">
-        {sections.map((sec, i) => (
-          <div key={sec.title || i} className="space-y-0.5">
-            {sec.title && <div className="px-3 pb-1 text-[12px] font-bold uppercase tracking-wider text-gray-500">{sec.title}</div>}
-            {sec.items.map((it) => {
-              const active = isActive(it);
-              return (
-                <button
-                  key={it.key}
-                  type="button"
-                  onClick={() => navigateTo(it.key, it.route)}
-                  aria-current={active ? "page" : undefined}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg transition-all ${
-                    active ? "bg-[#1E293B] text-white font-medium" : "text-gray-400 hover:text-white hover:bg-[#141C2B]"
-                  }`}
-                >
-                  <span>{it.label}</span>
-                  {it.badge ? (
-                    <span
-                      className={`min-w-[20px] h-5 px-1.5 rounded-full text-[12px] font-bold leading-5 text-center ${
-                        it.red ? "bg-rose-600 text-white" : "bg-[#E59700] text-[#0B1320]"
-                      }`}
-                    >
-                      {it.badge > 99 ? "99+" : it.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-
-      {/* User Footer Card */}
+      {sections.map((sec, i) => (
+        <React.Fragment key={sec.title || i}>
+          {sec.title && <div className="grp">{sec.title}</div>}
+          {sec.items.map((it) => {
+            const active = isActive(it);
+            return (
+              <a
+                key={it.key}
+                href={it.route}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo(it.key, it.route);
+                }}
+                className={active ? "on" : ""}
+                aria-current={active ? "page" : undefined}
+              >
+                {it.label}
+                {it.badge ? <span className={`b ${it.red || it.key === "quotes" ? "red" : ""}`}>{it.badge > 99 ? "99+" : it.badge}</span> : null}
+              </a>
+            );
+          })}
+        </React.Fragment>
+      ))}
       {currentUser && (
-        <div className="p-3 border-t border-[#151D2A] flex items-center justify-between bg-[#0B1320] flex-shrink-0">
-          <button
-            onClick={() => navigateTo("profile", "/profile")}
-            className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition-opacity"
-          >
-            <div className="w-7 h-7 rounded-full bg-[#E59700]/20 border border-[#E59700]/40 text-[#E59700] flex items-center justify-center font-bold text-xs flex-shrink-0">
-              {(currentUser.name || currentUser.email || "?").charAt(0).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-medium text-white truncate">
-                {currentUser.name || currentUser.email}
-              </div>
-              <div className="text-[12px] text-gray-500 truncate">
-                {currentUser.email}
-              </div>
-            </div>
-          </button>
-          <button
-            onClick={logout}
-            title="Sign out"
-            className="text-gray-500 hover:text-white p-1 rounded transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
+        <div className="me">
+          <b>{currentUser.name || currentUser.email}</b>
+          {ROLE[currentUser.role as string] || currentUser.role} ·{" "}
+          <span className="link" style={{ color: "#9aa4ae" }} onClick={() => navigateTo("profile", "/profile")}>
+            Profile
+          </span>{" "}
+          ·{" "}
+          <span style={{ cursor: "pointer" }} onClick={logout}>
+            Sign out
+          </span>
         </div>
       )}
-    </aside>
+    </nav>
   );
 }
