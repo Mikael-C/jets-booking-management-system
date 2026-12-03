@@ -10,6 +10,7 @@
  *    Curator payouts due.
  */
 const Booking = require('../models/Booking');
+const { computeLedger, toIsoFromGerman } = require('./ledgerService');
 const AgentRequest = require('../models/AgentRequest');
 const Contact = require('../models/Contact');
 const FlightWatch = require('../models/FlightWatch');
@@ -543,13 +544,28 @@ async function buildOverview({ userEmail, scope = null, withAll = false } = {}) 
   const monthLong = monthStart.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }).toUpperCase();
   const bookedTrips = trips.filter((b) => ['booked', 'confirmed', 'flown_close'].includes(derivedBookingStage(b, now)));
 
-  const unpaidTrips = bookedTrips.filter((b) => openBalance(b) > 0);
-  const overdueTrips = unpaidTrips.filter((b) => {
-    if (String(b.paymentStatus).toLowerCase() === 'overdue') return true;
-    const dep = firstDeparture(b);
-    return dep && dep.getTime() - 2 * DAY < now.getTime();
-  });
   const sum = (list, fn) => Math.round(list.reduce((s, x) => s + (Number(fn(x)) || 0), 0) * 100) / 100;
+  // Unpaid and overdue come from each trip's ledger (invoices, credit notes, payments), so the Overview shows the
+  // same figures as Payments. A booked trip without invoices yet falls back to its total less what was received.
+  const ledgerOf = (b) => {
+    try {
+      return Array.isArray(b.invoices) && b.invoices.length ? computeLedger(b) : null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const openOf = (b) => {
+    const l = ledgerOf(b);
+    if (!l) return { open: openBalance(b), overdue: openBalance(b) > 0 && (String(b.paymentStatus).toLowerCase() === 'overdue' || ((d) => d && d.getTime() - 2 * DAY < now.getTime())(firstDeparture(b))) ? openBalance(b) : 0 };
+    const live = l.invoices.filter((i) => ['unpaid', 'overdue', 'part_paid', 'proof_uploaded'].includes(i.status) && i.open > 0);
+    return {
+      open: Math.round(live.reduce((s, i) => s + i.open, 0) * 100) / 100,
+      overdue: Math.round(live.filter((i) => i.status === 'overdue').reduce((s, i) => s + i.open, 0) * 100) / 100
+    };
+  };
+  const balances = new Map(bookedTrips.map((b) => [b, openOf(b)]));
+  const unpaidTrips = bookedTrips.filter((b) => balances.get(b).open > 0);
+  const overdueTrips = bookedTrips.filter((b) => balances.get(b).overdue > 0);
 
   const paidIn = (b, from, to) => {
     if (!isPaid(b)) return false;
@@ -561,8 +577,21 @@ async function buildOverview({ userEmail, scope = null, withAll = false } = {}) 
   const comparePct = receivedPrev > 0 ? Math.round(((receivedNow - receivedPrev) / receivedPrev) * 100) : null;
   const prevShort = prevMonthStart.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 
-  const bookedThisMonth = bookedTrips.filter((b) => new Date(b.createdAt || 0) >= monthStart);
-  const marginNow = sum(bookedThisMonth, (b) => b.pricing?.companyMargin);
+  // Margin: trips booked this month (contract date, else the first invoice, else when the version was made);
+  // the company's whole share from the price engine (charter, fee and service margins and the services extra)
+  const bookedOn = (b) => {
+    const iso = toIsoFromGerman(b.contractDate);
+    const d = iso ? new Date(iso) : null;
+    if (d && !isNaN(d.getTime())) return d;
+    const firstInv = (b.invoices || []).map((i) => new Date(i.issuedAt || 0)).filter((x) => x.getTime() > 0).sort((x, y) => x - y)[0];
+    return firstInv || new Date(b.createdAt || 0);
+  };
+  const bookedThisMonth = bookedTrips.filter((b) => bookedOn(b) >= monthStart);
+  const marginNow = sum(bookedThisMonth, (b) => {
+    const p = b.pricing || {};
+    const total = Number(p.companyTotal);
+    return Number.isFinite(total) && total > 0 ? total : Number(p.companyMargin) || 0;
+  });
   const costNow = sum(bookedThisMonth, (b) => b.pricing?.operatorCost || b.pricing?.flightPrice);
   const avgMarginPct = costNow > 0 ? Math.round((marginNow / costNow) * 1000) / 10 : 0;
 
@@ -579,13 +608,13 @@ async function buildOverview({ userEmail, scope = null, withAll = false } = {}) 
   const financialHealth = {
     monthLabel: monthLong,
     unpaid: {
-      amount: sum(unpaidTrips, openBalance),
+      amount: sum(unpaidTrips, (b) => balances.get(b).open),
       count: unpaidTrips.length,
       label: `${unpaidTrips.length} invoice${unpaidTrips.length === 1 ? '' : 's'}`,
       link: '/payments?filter=unpaid'
     },
     overdue: {
-      amount: sum(overdueTrips, openBalance),
+      amount: sum(overdueTrips, (b) => balances.get(b).overdue),
       count: overdueTrips.length,
       label: `${overdueTrips.length} · due 48 h before flight`,
       link: '/payments?filter=overdue'

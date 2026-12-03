@@ -239,19 +239,21 @@ export default function DeskOverviewView() {
           {seesMoney && money && (
             <div className="card">
               <h2>Money · {month}</h2>
-              <div className="grid3">
-                <Link className="stat" href={money.unpaid?.link || "/payments"} style={{ color: "inherit", textDecoration: "none" }}>
-                  <span className="s">Unpaid</span>
-                  <b>{eur(money.unpaid?.amount || 0)}</b>
-                </Link>
-                <Link className="stat" href={money.overdue?.link || "/payments"} style={{ color: "inherit", textDecoration: "none" }}>
-                  <span className="s">Overdue</span>
-                  <b style={{ color: (money.overdue?.amount || 0) > 0 ? "var(--red)" : undefined }}>{eur(money.overdue?.amount || 0)}</b>
-                </Link>
-                <Link className="stat" href={money.companyMargin?.link || "/payments"} style={{ color: "inherit", textDecoration: "none" }}>
-                  <span className="s">Margin</span>
-                  <b>{eur(money.companyMargin?.amount || 0)}</b>
-                </Link>
+              <div className="money-stats">
+                {[
+                  { key: "unpaid", label: "Unpaid", v: money.unpaid, sub: money.unpaid?.label, red: false },
+                  { key: "overdue", label: "Overdue", v: money.overdue, sub: money.overdue?.count ? money.overdue?.label : "nothing overdue", red: true },
+                  { key: "margin", label: "Margin", v: money.companyMargin, sub: money.companyMargin?.compareText, red: false }
+                ].map((x) => {
+                  const amount = Number(x.v?.amount) || 0;
+                  return (
+                    <Link key={x.key} className="stat" href={x.v?.link || "/payments"} style={{ color: "inherit", textDecoration: "none" }} title={`${x.label} · ${eur(amount)}`}>
+                      <span className="s">{x.label}</span>
+                      <b style={{ color: x.red && amount > 0 ? "var(--red)" : undefined }}>{eur(amount)}</b>
+                      {x.sub ? <span className="mu">{x.sub}</span> : null}
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           )}

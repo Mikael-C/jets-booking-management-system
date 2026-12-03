@@ -156,7 +156,27 @@
 /* Quote builder (prototype builder.html): steps left, the step card in the middle, the quote and checks right */
 .ds .qbp-ph h1{font-size:28px;font-weight:600;margin:2px 0 0;letter-spacing:0}
 .ds .qbp-lay{display:grid;grid-template-columns:200px minmax(0,1fr) 250px;gap:18px;align-items:start}
-@media (max-width:1100px){.ds .qbp-lay{grid-template-columns:180px minmax(0,1fr)}.ds .qbp-lay>aside{grid-column:1/-1}}
+/* Narrower screens: the quote and checks move under the steps, so the step card keeps its width */
+@media (max-width:1599px){
+.ds .qbp-lay{grid-template-columns:210px minmax(0,1fr)}
+.ds .qbp-lay>.qbp-rail{grid-column:1;grid-row:1;position:static}
+.ds .qbp-lay>.qbp-main{grid-column:2;grid-row:1/span 2}
+.ds .qbp-lay>aside{grid-column:1;grid-row:2;position:static;align-self:start}
+}
+@media (max-width:900px){
+.ds .qbp-lay{grid-template-columns:minmax(0,1fr)}
+.ds .qbp-lay>.qbp-rail,.ds .qbp-lay>.qbp-main,.ds .qbp-lay>aside{grid-column:1;grid-row:auto}
+}
+.ds .qbp-lay>*{min-width:0}
+.ds .qbp-lay>aside .row{flex-wrap:wrap;gap:2px 10px}
+.ds .qbp-lay>aside .row b{margin-left:auto}
+.ds .qbp-lay>aside .row .s{flex:1 1 140px;min-width:0}
+.ds .qbp-main .card{min-width:0;max-width:100%}
+.ds .qbp-main .row{flex-wrap:wrap}
+.ds .qbp-tw{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ds .qbp-tw>table{min-width:520px}
+.ds .qbp-main td,.ds .qbp-main th{overflow-wrap:anywhere}
+.ds .qbp-main td .in,.ds .qbp-main td select{min-width:0;max-width:100%}
 .ds .qbp-rail{padding:8px;position:sticky;top:76px}
 .ds .qbp-rail a{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--ink);text-decoration:none;line-height:1.35}
 .ds .qbp-rail a:hover{background:#f6f7f9}
@@ -184,9 +204,10 @@
 .ds .qbp-main .qbp-tight td,.ds .qbp-main .qbp-tight th{padding:7px 5px}
 .ds .qbp-main input.in.qbp-num{width:70px;text-align:right;padding:6px}
 .ds .qbp-main td.qbp-sub{background:#fafbfc;font-size:12px;color:var(--sub);padding:6px 10px}
-.ds .qbp-g2,.ds .qbp-g2r{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
-.ds .qbp-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.ds .qbp-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ds .qbp-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:start}
+.ds .qbp-g2r{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:start}
+.ds .qbp-g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.ds .qbp-g4{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
 .ds .qbp-tg{display:flex;gap:12px;align-items:center;padding:12px 14px;background:#f8f9fb;border:1px solid var(--line);border-radius:10px;cursor:pointer;user-select:none}
 .ds .qbp-sw{width:38px;height:22px;border-radius:999px;background:#cfd5dc;position:relative;flex:none;transition:background .15s}
 .ds .qbp-sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
@@ -206,3 +227,9 @@
 .ds .qbp-toggle:hover{text-decoration:underline;text-underline-offset:2px}
 .ds .qbp-pdf{border:1px solid var(--line);border-radius:10px;padding:14px;font-size:12px;cursor:pointer}
 .ds .qbp-pdf:hover{border-color:#c9ced4}
+/* Overview · Money: tiles wrap instead of spilling out of the card; long amounts shrink */
+.ds .money-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.ds .money-stats .stat{min-width:0;display:flex;flex-direction:column;gap:2px}
+.ds .money-stats .stat b{font-size:clamp(15px,1.25vw,18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds .money-stats .stat .mu{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds .money-stats .stat:hover{background:#eceef1}

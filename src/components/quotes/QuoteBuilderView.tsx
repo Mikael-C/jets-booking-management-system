@@ -5499,20 +5499,20 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             "New quote without a request: start typing; arrival fills itself from the flight time."
           )}
         </div>
-        <table className="qbp-legs" style={{ marginTop: 10 }}>
+        <table className="qbp-legs" style={{ marginTop: 10, tableLayout: "fixed" }}>
           <thead>
             <tr>
               <th style={{ width: 34 }}>Leg</th>
               <th>From</th>
               <th>To</th>
-              <th style={{ width: 112 }}>Date</th>
-              <th style={{ width: 92 }}>Departs</th>
-              <th style={{ width: 92 }}>Arrives</th>
-              <th style={{ width: 72 }}>Pax</th>
-              <th className="c" style={{ width: 48 }}>
+              <th style={{ width: "13%" }}>Date</th>
+              <th style={{ width: "10.5%" }}>Departs</th>
+              <th style={{ width: "10.5%" }}>Arrives</th>
+              <th style={{ width: "8.5%" }}>Pax</th>
+              <th className="c" style={{ width: 44 }}>
                 Pets
               </th>
-              <th className="c" style={{ width: 64 }}>
+              <th className="c" style={{ width: 66 }}>
                 Weapons
               </th>
               {displayLegs.length > 1 && tripType === "multi_leg" ? <th style={{ width: 28 }} /> : null}
@@ -5642,7 +5642,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
         {hasPets && (
           <>
-            <table style={{ marginTop: 6 }}>
+            <div className="qbp-tw"><table style={{ marginTop: 6 }}>
               <thead>
                 <tr>
                   <th>Name</th>
@@ -5711,7 +5711,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             <span className="link" onClick={() => setPets([...pets, { ...newPetRow(), weightKg: 0 }])}>
               + Add pet
             </span>
@@ -5735,7 +5735,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
         {hasWeapons && (
           <>
-            <table style={{ marginTop: 6 }}>
+            <div className="qbp-tw"><table style={{ marginTop: 6 }}>
               <thead>
                 <tr>
                   <th>Type</th>
@@ -5792,7 +5792,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                   );
                 })}
               </tbody>
-            </table>
+            </table></div>
             <span className="link" onClick={() => setWeapons([...weapons, { id: uid("wpn"), type: "", count: 1, clearance: "Not yet declared", permit: "" }])}>
               + Add weapon
             </span>
@@ -6227,7 +6227,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             No services yet. Use + Add service for ground transfers, a helicopter, catering or anything else.
           </div>
         ) : (
-          <table className="qbp-tight" style={{ marginTop: 10 }}>
+          <div className="qbp-tw" style={{ marginTop: 10 }}><table className="qbp-tight" style={{ minWidth: showMargins ? 820 : canSeeMargins ? 600 : 520 }}>
             <thead>
               <tr>
                 <th>Leg</th>
@@ -6340,7 +6340,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
         <div className="mu" style={{ marginTop: 8 }}>
           Selling starts at the buying price; type a higher selling price to add company profit. The difference is always the company’s; the Curator earns on services only when the switch is on.
@@ -6364,16 +6364,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         <p className="s" style={{ margin: "6px 0 10px" }}>
           Each fee belongs to one leg and one side of it. “Both” makes two lines with their own values. Fees print at cost; their company margin and Curator mark-up are added into that leg’s charter price.
         </p>
-        <table style={{ tableLayout: "fixed" }}>
+        <div className="qbp-tw"><table style={{ tableLayout: "fixed", minWidth: 640 }}>
           <thead>
             <tr>
-              <th style={{ width: 96 }}>Leg</th>
-              <th style={{ width: 128 }}>Applies at</th>
+              <th style={{ width: "14%" }}>Leg</th>
+              <th style={{ width: "18%" }}>Applies at</th>
               <th>Description</th>
-              <th style={{ width: 86 }}>Amount {curSym}</th>
-              <th style={{ width: 104 }}>Charged</th>
-              <th style={{ width: 96, textAlign: "right" }}>At cost</th>
-              <th style={{ width: 70 }} />
+              <th style={{ width: "12%" }}>Amount {curSym}</th>
+              <th style={{ width: "14%" }}>Charged</th>
+              <th style={{ width: "13%", textAlign: "right" }}>At cost</th>
+              <th style={{ width: "10%" }} />
             </tr>
           </thead>
           <tbody>
@@ -6497,7 +6497,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               <td />
             </tr>
           </tbody>
-        </table>
+        </table></div>
       </div>
     );
   };
@@ -6521,7 +6521,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               </a>
             ))}
           </div>
-          <table>
+          <div className="qbp-tw"><table>
             <thead>
               <tr>
                 <th />
@@ -6644,7 +6644,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 </td>
               </tr>
             </tbody>
-          </table>
+          </table></div>
           <div className="mu" style={{ marginTop: 8 }}>
             Overrides accept {curSym} or %. The app stores the {curSym} amount and shows it first; the % is a hint. Every override is logged with name and time.
             {canSeeMargins ? "" : " Margins are hidden for your role."}
@@ -6702,7 +6702,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         {hasCuratorOnQuote && canSeeMargins && (
           <div className="card">
             <h3>What the Curator sees{optLetters.length > 1 ? ` for option ${letter}` : ""}</h3>
-            <table className="qbp-tight">
+            <div className="qbp-tw"><table className="qbp-tight">
               <thead>
                 <tr>
                   <th>Item</th>
@@ -6730,7 +6730,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                   </td>
                 </tr>
               </tbody>
-            </table>
+            </table></div>
             <div className="row">
               <span>Client price</span>
               <b>{money(total)}</b>
