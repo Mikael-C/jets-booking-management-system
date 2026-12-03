@@ -1283,7 +1283,9 @@ router.get('/earnings/:token/statement', async (req, res) => {
     .map((v) => {
       const c = P.commissionOf(v);
       const pricing = v.pricing || {};
-      const desk = pricing.companyTotal !== undefined && pricing.companyTotal !== null ? P.round2(pricing.companyTotal) : P.round2(c.net);
+      // Desk price = client price before the Curator's mark-up, taxes outside (sum of the breakdown when saved)
+      const bd = Array.isArray(c.breakdown) ? c.breakdown : [];
+      const desk = bd.length ? P.round2(bd.reduce((a, r) => a + (Number(r.desk) || 0), 0)) : P.round2(c.net - (Number(pricing.vatAmount) || 0));
       const row = {
         version: P.versionOf(v),
         label: `-${P.pad3(P.versionNumber(v))}`,
@@ -1308,6 +1310,19 @@ router.get('/earnings/:token/statement', async (req, res) => {
       token,
       client: P.clientName ? P.clientName(g.booked) : '',
       curator: req.user.name || req.user.email,
+      tier: await (async () => {
+        try {
+          const user = await User.findById(req.userId).lean();
+          return P.tierOf(user || {}, await getConfig()).tier || '';
+        } catch (_) {
+          return '';
+        }
+      })(),
+      lastFlight: payout ? payout.lastFlight : null,
+      readyAt: payout ? payout.readyAt : null,
+      authorisedAt: payout ? payout.authorisedAt : null,
+      authorisedBy: payout ? payout.authorisedBy : '',
+      bankRef: payout ? payout.bankRef : '',
       currency: (last && last.currency) || 'EUR',
       amount: payout ? payout.amount : last ? last.markup : 0,
       status: payout ? payout.status : 'not_due',

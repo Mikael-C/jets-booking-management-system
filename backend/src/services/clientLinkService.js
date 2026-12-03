@@ -64,12 +64,15 @@ function share(doc, { by, role, showPrices, origin }) {
     origin: baseUrl(origin) || cur.origin || '',
     expiresAt: last ? new Date(last.getTime() + 7 * DAY) : null
   };
+  // The shared address is kept on the trip so the flight brief can print it (Live status)
+  const st = linkState(doc, origin);
+  doc.clientLink.url = st.url || '';
   doc.markModified('clientLink');
-  return linkState(doc, origin);
+  return st;
 }
 
 function revoke(doc, by) {
-  doc.clientLink = { ...(doc.clientLink || {}), revokedAt: new Date(), revokedBy: by };
+  doc.clientLink = { ...(doc.clientLink || {}), revokedAt: new Date(), revokedBy: by, url: '' };
   doc.markModified('clientLink');
   return linkState(doc);
 }

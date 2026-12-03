@@ -2,20 +2,16 @@
 
 import React from "react";
 import { Booking } from "@/types/aviation";
-import { useAviation } from "@/lib/aviationContext";
-import { clientParty, docMoney, fmtDate, representative, round2, tripNo } from "@/lib/documentData";
-import { AmountRow, DocPage, Letterhead, PartyBlock, RepBlock, Section, TitleBlock, thCls, useDocSettings, useLedger } from "./docKit";
+import { agreementNo, clientParty, docMoney, fmtDate, round2, tripToken, versionOf } from "@/lib/documentData";
+import { DocPage, GoldBox, Ph, Section, TitleBlock, numCls, tdCls, thCls, totCls, useLedger } from "./docKit";
 
 interface CreditNoteDocProps {
   booking: Booking;
 }
 
 export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
-  const settings = useDocSettings();
-  const { users } = useAviation() as any;
   const { ledger, state } = useLedger(booking.id);
   const party = clientParty(booking);
-  const rep = representative(booking, users || [], settings.company);
 
   // The credit note asked for (first on the booking passed in), as saved in the trip ledger
   const asked: any = (booking.creditNotes || [])[0] || {};
@@ -66,83 +62,99 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
     else closing = `${against && againstOpen !== null && againstOpen <= 0.005 ? `${against} is now settled. ` : ""}No payment is due and no refund is owed.`;
   }
 
+  const ver = versionOf(booking);
+  const legs = (booking.legs || []).filter((l: any) => l && !l.isCancelled);
+  const dates = legs.length ? `${fmtDate(legs[0].flightDate)}${legs.length > 1 ? ` – ${fmtDate(legs[legs.length - 1].flightDate)}` : ""}` : "";
+  const reason = String(note?.reasonText || note?.reason || note?.internalNote || asked.reason || note?.reasonCategory || "").trim();
+  const legNo = note?.legNumber || asked.legNumber || "";
+  const refundBy = note?.refundBy || "";
+  const sign = isCharge ? 1 : -1;
+
   return (
     <div className="credit-note-document bg-transparent select-none print:max-w-none">
       <DocPage footerLeft={`${number} · ${party.name}`} page={1} pages={1}>
-        <Letterhead />
         <TitleBlock
-          title="Credit note"
+          title={isCharge ? "Credit note · charge" : "Credit note"}
+          id={number || "CN"}
           meta={[
-            { label: "Credit note", value: number, mono: true },
-            ...(against ? [{ label: "Against invoice", value: against, mono: true }] : []),
-            { label: "Trip", value: tripNo(booking), mono: true },
-            { label: "Issue date", value: fmtDate(issued) }
+            {
+              label: isCharge ? "Charge to" : "Credit to",
+              value: (
+                <>
+                  {party.name || <Ph label="client" />}
+                  {party.lines.length ? (
+                    <>
+                      <br />
+                      {party.lines.join(", ")}
+                    </>
+                  ) : null}
+                </>
+              )
+            },
+            { label: "Account", value: party.account || booking.accountNumber || "—" },
+            { label: "Trip", value: `TRI-${tripToken(booking)}-${ver}${dates ? ` · ${dates}` : ""}` },
+            { label: "Issued", value: fmtDate(issued) || "—" },
+            { label: isCharge ? "Relates to" : "Credits invoice", value: against || "—" },
+            { label: "Agreement", value: agreementNo(booking) }
           ]}
         />
 
-        <div className="grid grid-cols-2 gap-10 mb-6">
-          <PartyBlock label="Issued to" party={party} />
-          <RepBlock label="Representative" rep={rep} />
-        </div>
+        <GoldBox>
+          <b>Revision -{ver}:</b> {reason || (isCharge ? "additional charge on this trip" : "credit on this trip")}.
+        </GoldBox>
 
-        <table className="w-full border-collapse">
+        <table className="w-full border-collapse mt-1 mb-2">
           <thead>
-            <tr className="border-b-2 border-[#111827]">
+            <tr>
               <th className={thCls}>Description</th>
-              <th className={`${thCls} text-right w-[180px]`}>Amount</th>
+              <th className={thCls}>Leg</th>
+              <th className={thCls}>Tax</th>
+              <th className={`${thCls} text-right`}>Amount</th>
             </tr>
           </thead>
           <tbody>
-            <tr className="border-b border-[#E5E7EB] align-top">
-              <td className="py-[8px] px-[6px]">
-                {isCharge ? (
-                  <>
-                    <strong>Charge</strong> · {note?.internalNote || note?.reasonCategory || "Additional service"}
-                  </>
-                ) : (
-                  <>
-                    <strong>Credit</strong> {against ? `against invoice ${against}` : "on this trip"}
-                    {againstLine && <div>{againstLine}</div>}
-                  </>
-                )}
+            <tr>
+              <td className={tdCls}>{isCharge ? note?.reasonCategory || "Additional charge" : againstLine || (against ? `Credit against ${against}` : "Credit on this trip")}</td>
+              <td className={tdCls}>{legNo || "—"}</td>
+              <td className={`${tdCls} text-[#7a838d]`}>as on the original invoice</td>
+              <td className={`${tdCls} ${numCls}`}>{docMoney(sign * amount, currency)}</td>
+            </tr>
+            <tr>
+              <td colSpan={3} className={totCls}>
+                {isCharge ? "Total charged" : "Total credit"}
               </td>
-              <td className="py-[8px] px-[6px] text-right whitespace-nowrap">{docMoney(isCharge ? amount : -amount, currency)}</td>
-            </tr>
-            <tr className="border-b border-[#E5E7EB]">
-              <td className="py-[8px] px-[6px]">VAT · as on the original invoice</td>
-              <td className="py-[8px] px-[6px] text-right">{docMoney(0, currency)}</td>
-            </tr>
-            <tr className="border-b-2 border-[#111827] border-t-2">
-              <td className="py-[9px] px-[6px] font-bold">{isCharge ? "Total charged" : "Total credited"}</td>
-              <td className="py-[9px] px-[6px] text-right font-bold text-[16px] whitespace-nowrap">{docMoney(isCharge ? amount : -amount, currency)}</td>
+              <td className={`${totCls} ${numCls}`}>{docMoney(sign * amount, currency)}</td>
             </tr>
           </tbody>
         </table>
 
-        <Section className="mt-8 mb-2">Trip balance after this credit note</Section>
-        {!ledger ? (
-          <p className="text-[#6B7280]">{state === "loading" ? "Loading the trip balance…" : "The trip balance could not be loaded."}</p>
-        ) : (
+        {!isCharge && (
           <>
-            <AmountRow label={`Invoiced${invoices.length ? ` · ${invoices.map((i) => i.number).join(", ")}` : ""}`} amount={docMoney(invoiced, currency)} />
-            <AmountRow label={`Credited${creditsSoFar.length ? ` · ${creditsSoFar.map((n) => n.number).join(", ")}` : ""}`} amount={docMoney(-credited, currency)} />
-            <AmountRow label="Received" amount={docMoney(-received, currency)} />
-            <AmountRow label="Balance" amount={docMoney(balance, currency)} bold />
-            <p className="mt-5">{closing}</p>
+            <Section>How the credit is used</Section>
+            {!ledger ? (
+              <p className="text-[#7a838d]">{state === "loading" ? "Loading the trip balance…" : "The trip balance could not be loaded."}</p>
+            ) : (
+              <table className="w-full border-collapse mt-1 mb-2">
+                <tbody>
+                  <tr>
+                    <td className={tdCls}>{usedOnOpen > 0 ? `Applied first to the open amount of ${openNames.join(", ") || "the trip's invoices"}` : "No open invoice on this trip to apply it to"}</td>
+                    <td className={`${tdCls} ${numCls}`}>{docMoney(-usedOnOpen, currency)}</td>
+                  </tr>
+                  <tr>
+                    <td className={tdCls}>
+                      Remaining credit · {refundPart > 0 ? `refunded by ${lastMethod === "card" ? "card refund" : "bank transfer to the account the client paid from"}${refundBy ? `, by ${fmtDate(refundBy)}` : ""}` : "nothing left to refund"}
+                    </td>
+                    <td className={`${tdCls} ${numCls}`}>{docMoney(-refundPart, currency)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
           </>
         )}
-
-        {!isCharge && ledger && (
-          <>
-            <Section className="mt-8 mb-2">How the credit is used</Section>
-            <p className="text-[12.5px] text-[#4B5563] mb-2">The credit first settles open invoices on this trip. Anything left over is refunded to you.</p>
-            <AmountRow label={`1 · Against open invoices${usedOnOpen > 0 && openNames.length ? ` · ${openNames.join(", ")}` : ""}`} amount={docMoney(usedOnOpen, currency)} />
-            <AmountRow
-              label={`2 · Refunded to you${refundPart > 0 ? ` · by ${lastMethod === "card" ? "card refund" : "bank transfer to the account you paid from"}` : ""}`}
-              amount={docMoney(refundPart, currency)}
-            />
-            <AmountRow label="Credit note total" amount={docMoney(amount, currency)} bold border="dark" />
-          </>
+        {ledger && (
+          <div className="text-[10.5px] text-[#7a838d]">
+            {closing} See balance statement BS-{tripToken(booking)}-{ver}.
+          </div>
         )}
       </DocPage>
     </div>

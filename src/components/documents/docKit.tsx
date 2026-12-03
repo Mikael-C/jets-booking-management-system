@@ -27,84 +27,138 @@ export function useDocSettings(): AppSettings {
   return { ...initialSettings, ...s, company: { ...initialSettings.company, ...(s.company || {}) } } as AppSettings;
 }
 
-/** One A4 page. */
+/** The company's legal line printed in every footer (Settings → Company). */
+function legalLine(company: AppSettings["company"]) {
+  const c: any = company || {};
+  return [
+    c.legalEntity || c.name,
+    c.address,
+    c.registrationNumber ? `FN ${c.registrationNumber}` : c.commercialRegistry,
+    c.vatNumber ? `VAT ${c.vatNumber}` : "",
+    c.email,
+    c.phone24_7 || c.phone
+  ]
+    .map((x) => String(x || "").trim())
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** One A4 page (design: 794 × 1123 px, legal line and "REF · page n of N" in the footer). */
 export function DocPage({ children, footerLeft, page, pages }: { children: React.ReactNode; footerLeft: string; page: number; pages: number }) {
+  const { company } = useDocSettings();
+  const ref = String(footerLeft || "").split(" · ")[0];
   return (
-    <div className="doc-page w-full max-w-[794px] mx-auto min-h-[1123px] bg-white text-[#111827] px-[56px] pt-[50px] pb-[34px] shadow-xl border border-slate-200 mb-8 print:mb-0 print:border-none print:shadow-none flex flex-col box-border font-sans text-[13px] leading-[1.45] break-after-page">
+    <div className="doc-page w-full max-w-[794px] mx-auto min-h-[1123px] bg-white text-[#16202b] px-[60px] pt-[56px] pb-[28px] shadow-xl border border-slate-200 mb-8 print:mb-0 print:border-none print:shadow-none flex flex-col box-border font-sans text-[12.5px] leading-[1.5] break-after-page">
       <div className="flex-1" data-doc-body>
         {children}
       </div>
-      <div data-doc-footer className="mt-8 pt-3 border-t border-[#D1D5DB] flex items-center justify-between text-[11px] text-[#6B7280] select-none">
-        <span className={mono}>{footerLeft}</span>
-        <span data-doc-pageno>
-          Page {page} / {pages}
+      <div data-doc-footer className="mt-8 pt-2 border-t border-[#e3e6ea] flex items-start justify-between gap-3 text-[9.5px] text-[#7a838d] select-none">
+        <span>{legalLine(company) || <Ph label="company legal details (Settings → Company)" />}</span>
+        <span data-doc-pageno className="whitespace-nowrap">
+          {ref} · page {page} of {pages}
         </span>
       </div>
     </div>
   );
 }
 
-/** ORBELO letterhead with the company's legal details from Settings, and the gold rule. */
+/** Kept for the templates that still call it: the brand now sits in the document header (TitleBlock). */
 export function Letterhead() {
-  const { company } = useDocSettings();
-  const regLine = [company.registrationNumber, company.vatNumber ? `VAT ${company.vatNumber}` : ""].filter(Boolean).join(" · ");
+  return null;
+}
+
+/** Brand on the left ("ORBELO · by OrbAero GmbH · Linz, Austria"), the document type and number on the right. */
+export function DocHeader({ title, id, extra }: { title: string; id?: React.ReactNode; extra?: React.ReactNode }) {
+  const settings = useDocSettings();
+  const c: any = settings.company || {};
+  const brand = String(c.clientName || c.name || "ORBELO").toUpperCase();
+  const legal = String(c.legalEntity || "").trim();
+  const place = String(c.address || "").split(",").slice(-2).join(",").trim();
+  const by = legal && legal.toUpperCase().split(" ")[0] !== brand ? `by ${legal}` : legal;
   return (
-    <div>
-      <div className="flex items-start justify-between gap-6">
-        <div className="flex items-center gap-3">
-          <div className="w-[30px] h-[30px] rounded-[8px] bg-[#111827] flex items-center justify-center shrink-0">
-            <div className="w-[12px] h-[12px] rounded-[3px] bg-[#C9A24A]" />
-          </div>
-          <div className="leading-tight">
-            <div className="text-[19px] font-bold tracking-[0.02em] text-[#111827]">{(company.name || "Orbelo").split(" ")[0].toUpperCase()}</div>
-            <div className="text-[11px] text-[#4B5563]">Private jet charter</div>
-          </div>
-        </div>
-        <div className="text-right text-[11.5px] leading-[1.35] text-[#4B5563] space-y-[2px]">
-          <div>
-            <Ph value={company.legalEntity} label="Company legal name" />
-          </div>
-          <div>
-            <Ph value={company.address} label="Registered address" />
-          </div>
-          <div>
-            <Ph value={regLine} label="Company no. · VAT no." />
-          </div>
-          <div>
-            {company.email || "charter@orbelo.com"} · <Ph value={company.phone} label="phone" />
-          </div>
-        </div>
+    <div className="flex justify-between items-start border-b-2 border-[#16202b] pb-[14px] mb-[18px]">
+      <div>
+        <div className="font-semibold tracking-[0.22em] text-[18px] leading-tight">{brand}</div>
+        <div className="text-[11px] text-[#7a838d] mt-[2px]">{[by, place].filter(Boolean).join(" · ")}</div>
       </div>
-      <div className="h-[2px] bg-[#C9A24A] mt-5 mb-6" />
+      <div className="text-right">
+        <div className="text-[11px] tracking-[0.12em] text-[#7a838d] uppercase">{title}</div>
+        {id ? <div className="text-[18px] mt-[2px]">{typeof id === "string" && parseId(id) ? <Oid id={id} className="oid-print" /> : id}</div> : null}
+        {extra}
+      </div>
     </div>
   );
 }
 
-/** Big title on the left, label/value pairs on the right. */
-export function TitleBlock({ title, meta }: { title: string; meta: { label: string; value: React.ReactNode; mono?: boolean }[] }) {
+/** Three-column details block under the header. */
+export function MetaGrid({ items }: { items: { label: string; value: React.ReactNode; mono?: boolean }[] }) {
   return (
-    <div className="flex items-end justify-between gap-6 mb-6">
-      <h1 className="text-[31px] leading-none font-bold tracking-tight text-[#111827] m-0 pb-[2px]">{title}</h1>
-      <div className="grid grid-cols-[auto_auto] gap-x-10 gap-y-[5px] text-[13px]">
-        {meta.map((m) => (
-          <React.Fragment key={m.label}>
-            <span className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[#4B5563] self-center">{m.label}</span>
-            <span className={`text-right ${m.mono ? mono : ""}`}>
-              {/* Document numbers: the shared ID component, print proportions (core full size, affixes 67 %) */}
-              {m.mono && typeof m.value === "string" && parseId(m.value) ? <Oid id={m.value} className="oid-print" /> : m.value}
-            </span>
-          </React.Fragment>
-        ))}
-      </div>
+    <div className="grid grid-cols-3 gap-x-[18px] gap-y-[10px] mb-[18px]">
+      {items.map((m) => (
+        <div key={m.label} className="min-w-0">
+          <div className="text-[10.5px] text-[#7a838d] uppercase tracking-[0.06em]">{m.label}</div>
+          <div className={m.mono ? mono : ""}>{m.mono && typeof m.value === "string" && parseId(m.value) ? <Oid id={m.value} className="oid-print" /> : m.value}</div>
+        </div>
+      ))}
     </div>
   );
 }
+
+/**
+ * Header plus details. The document number is `id`, or else the first mono item of `meta`;
+ * every other item prints in the three-column grid.
+ */
+export function TitleBlock({
+  title,
+  meta,
+  id,
+  extra
+}: {
+  title: string;
+  meta: { label: string; value: React.ReactNode; mono?: boolean }[];
+  id?: React.ReactNode;
+  extra?: React.ReactNode;
+}) {
+  const idItem = id === undefined ? meta.find((m) => m.mono) : undefined;
+  const rest = meta.filter((m) => m !== idItem);
+  return (
+    <>
+      <DocHeader title={title} id={id !== undefined ? id : (idItem?.value as any)} extra={extra} />
+      {rest.length ? <MetaGrid items={rest} /> : null}
+    </>
+  );
+}
+
+/** Gold-edged note ("How to book", reasons for a revision). */
+export const GoldBox = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
+  <div className={`border border-[#e3e6ea] border-l-[3px] border-l-[#b8913f] bg-[#fcfaf5] rounded-[6px] px-3 py-[10px] my-2 ${className}`}>{children}</div>
+);
+/** Plain bordered box. */
+export const Box = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
+  <div className={`border border-[#e3e6ea] rounded-[6px] px-3 py-[10px] my-2 ${className}`}>{children}</div>
+);
+/** Outlined stamp (SIGNED ONLINE, AUTHORISED BY THE MD). */
+export const Stamp = ({ children, tone = "green" }: { children: React.ReactNode; tone?: "green" | "red" | "blue" }) => (
+  <span
+    className="inline-block rounded-[4px] px-2 py-[2px] text-[10.5px] font-semibold tracking-[0.05em]"
+    style={{ border: `1.5px solid ${tone === "red" ? "#9b2c25" : tone === "blue" ? "#1f4f80" : "#2e6b3f"}`, color: tone === "red" ? "#9b2c25" : tone === "blue" ? "#1f4f80" : "#2e6b3f" }}
+  >
+    {children}
+  </span>
+);
+/** Small gold "Recommended" badge. */
+export const RecBadge = () => <span className="inline-block bg-[#f6eedb] text-[#7a5c1c] text-[10px] px-[7px] py-[1px] rounded-full ml-[6px] font-medium">Recommended</span>;
+/** Table cell classes of the design (table.d). */
+export const tdCls = "px-[6px] py-[6px] border-b border-[#e3e6ea] align-top";
+export const numCls = "text-right whitespace-nowrap";
+export const totCls = "px-[6px] pt-[7px] pb-[6px] border-t-2 border-[#16202b] font-semibold text-[13.5px]";
+export const subCls = "px-[6px] py-[6px] border-b border-[#e3e6ea] text-[#4d5763]";
 
 export const Label = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
   <div className={`text-[11px] font-semibold tracking-[0.12em] uppercase text-[#4B5563] ${className}`}>{children}</div>
 );
 export const Section = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
-  <h3 className={`text-[13px] font-bold tracking-[0.08em] uppercase text-[#111827] m-0 ${className}`}>{children}</h3>
+  <h3 className={`text-[13px] font-semibold text-[#16202b] m-0 pb-1 border-b border-[#e3e6ea] ${/\bmt-/.test(className) ? "" : "mt-[18px]"} ${/\bmb-/.test(className) ? "" : "mb-[6px]"} ${className}`}>{children}</h3>
 );
 
 export function PartyBlock({ label, party }: { label: string; party: { name: string; attn: string; lines: string[]; account: string } }) {
@@ -158,7 +212,7 @@ export function AmountRow({ label, amount, bold = false, border = "light" }: { l
   );
 }
 
-export const thCls = "text-left text-[11px] font-semibold tracking-[0.12em] uppercase text-[#4B5563] py-[7px] px-[6px]";
+export const thCls = "text-left text-[10.5px] font-medium tracking-[0.04em] uppercase text-[#7a838d] py-[5px] px-[6px] border-b border-[#16202b]";
 
 /** The trip's money ledger (invoices, credit notes, payments) from the backend; null while loading or offline. */
 export function useLedger(bookingId?: string) {

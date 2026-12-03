@@ -4,9 +4,9 @@ import React from "react";
 import { Booking, FlightLeg } from "@/types/aviation";
 import { useAviation } from "@/lib/aviationContext";
 import { fbosFor } from "@/components/trip/tripTabUtils";
-import { briefNo, cityOf, clientParty, fmtDay, fmtDuration, fmtStamp, legAircraft, legTiming, representative, aircraftPhotos, isFloatingFleet, FLOATING_FLEET_TEXT } from "@/lib/documentData";
+import { briefNo, tripToken, cityOf, clientParty, fmtDay, fmtStamp, legAircraft, legTiming, representative, aircraftPhotos, isFloatingFleet, FLOATING_FLEET_TEXT } from "@/lib/documentData";
 import { realFbo } from "./QuotationDoc";
-import { DocPage, DocPhotos, Label, Letterhead, Ph, Section, TitleBlock, mono, useDocSettings } from "./docKit";
+import { DocPage, DocPhotos, GoldBox, MetaGrid, Ph, TitleBlock, useDocSettings } from "./docKit";
 
 interface FlightBriefDocProps {
   booking: Booking;
@@ -28,7 +28,7 @@ function fboDetails(leg: FlightLeg, side: "departure" | "arrival") {
 
 export default function FlightBriefDoc({ booking }: FlightBriefDocProps) {
   const settings = useDocSettings();
-  const { users } = useAviation() as any;
+  const { users, bookings } = useAviation() as any;
   const company = settings.company;
   const party = clientParty(booking);
   const rep = representative(booking, users || [], company);
@@ -57,165 +57,117 @@ export default function FlightBriefDoc({ booking }: FlightBriefDocProps) {
   const pax = names.length || Math.max(0, ...legs.map((l) => l.paxCount || 0));
   const number = briefNo(booking);
 
+  const curator = String(anyB.agentName || "").trim();
+  // Live status: the client trip page address once it is shared (this version, else another version of the trip)
+  const linkOf = (x: any): string => {
+    const l = x && x.clientLink;
+    if (!l || !l.token || l.revokedAt || !l.sharedAt) return "";
+    if (l.expiresAt && new Date(l.expiresAt).getTime() < Date.now()) return "";
+    const origin = l.origin || (typeof window !== "undefined" ? window.location.origin : "");
+    return String(l.url || (origin ? `${origin}/t/${l.token}` : ""));
+  };
+  const siblings = ((bookings || []) as any[]).filter((x) => x && x !== booking && tripToken(x) === tripToken(booking)).sort((x, y) => (Number(y.quoteVersion) || 1) - (Number(x.quoteVersion) || 1));
+  const liveUrl = [booking, ...siblings].map(linkOf).find(Boolean) || "";
+  const live = liveUrl.replace(/^https?:\/\//, "");
+  const svcByLeg = (n: number) =>
+    (booking.tripServices || []).filter((sv: any) => sv && sv.status !== "cancelled" && Number(sv.legNumber) === n).map((sv: any) => {
+      const base = sv.title || ({ limousine: "Ground transfer", helicopter: "Helicopter transfer", catering: "Catering" } as any)[sv.type] || "Service";
+      return sv.location ? `${base} · ${sv.location}` : base;
+    });
+
   return (
     <div className="flight-brief-document bg-transparent select-none print:max-w-none">
       <DocPage footerLeft={`${number} · ${footerLegs}`} page={1} pages={1}>
-        <Letterhead />
-        <TitleBlock
-          title="Flight brief"
-          meta={[
-            { label: "Brief", value: number, mono: true },
-            { label: "Legs", value: legsText },
-            { label: "Issued", value: fmtStamp(booking.lastBriefIssuedAt || new Date()) },
-            { label: "Client", value: `${party.name}${pax ? ` · ${pax} pax` : ""}` }
-          ]}
-        />
-
+        <TitleBlock title="Flight brief" id={number} extra={<div className="text-[11px] text-[#7a838d]">For the client and the Curator</div>} meta={[]} />
         <div className="mb-3">
           <DocPhotos photos={aircraftPhotos(booking)} height={92} />
-          {isFloatingFleet(booking) && <div className="text-[11px] text-[#6B7280] mt-1">{FLOATING_FLEET_TEXT}</div>}
+          {isFloatingFleet(booking) && <div className="text-[10.5px] text-[#7a838d] mt-[6px]">{FLOATING_FLEET_TEXT}</div>}
         </div>
-        <div className="border border-[#C9A24A] bg-[#FBF6EA] rounded-[8px] px-4 py-2.5 mb-4 text-[13px]">
-          <strong>Please be at the terminal 30 minutes before departure.</strong> Bring the passport used for the booking.
-        </div>
-        <div className="space-y-4">
-          {legs.map((leg, i) => {
-            const idx = all.indexOf(leg);
-            const ac = legAircraft(booking, leg, idx >= 0 ? idx : i);
-            const prevAc = i > 0 ? legAircraft(booking, legs[i - 1], all.indexOf(legs[i - 1])) : null;
-            const t = legTiming(leg, booking.aircraft);
-            const dep = fboDetails(leg, "departure");
-            const arr = fboDetails(leg, "arrival");
-            const crew = leg.crew || [];
-            const byRole = (r: string) => crew.find((c) => c.role === r && c.name)?.name || "";
-            const captain = crew.find((c) => c.role === "CMDR");
-            const contact = leg.briefContact || "desk_24_7";
-            const notes: string[] = [];
-            if (prevAc && prevAc.name && ac.name && prevAc.name !== ac.name) notes.push(`Different aircraft from leg ${legs[i - 1].legNumber || i}.`);
-            if (t.dayOffset > 0 && t.arrivalDate) notes.push(`Arrival ${fmtDay(t.arrivalDate).replace(/(\w+) 0?(\d+)/, "$1 $2")}, local time.`);
-            return (
-              <div key={`${leg.legNumber}-${i}`} className="border border-[#D1D5DB] rounded-[10px] px-3.5 py-3">
-                <div className="flex items-baseline justify-between gap-4">
-                  <div className="font-bold text-[15px]">
-                    Leg {leg.legNumber || i + 1} · {fmtDay(leg.flightDate)}
-                  </div>
-                  <div className={`${mono} text-[13px]`}>
-                    Reg{" "}
-                    <strong>
-                      <Ph value={ac.registration} label="registration" />
-                    </strong>{" "}
-                    · Flight no.{" "}
-                    <strong>
-                      <Ph value={leg.flightNumber} label="flight no." />
-                    </strong>
+        <MetaGrid
+          items={[
+            { label: "Trip", value: `TRI-${number.split("-")[1] || ""}-${number.split("-")[2] || ""} · legs ${legsText}` },
+            { label: "Client", value: `${party.name}${pax ? ` · ${pax} pax` : ""}` },
+            { label: "Issued", value: fmtStamp(booking.lastBriefIssuedAt || new Date()).replace(", ", " · ") },
+            { label: "24/7 desk", value: [company.phone24_7, company.email].filter(Boolean).join(" · ") || <Ph label="24/7 number" /> },
+            { label: curator ? "Your Curator" : "Your contact", value: curator || (rep.name ? initialName(rep.name) : "—") },
+            {
+              label: "Live status",
+              value: live ? (
+                <a href={liveUrl} className="text-[#1f4f80] underline break-all">
+                  {live}
+                </a>
+              ) : (
+                "shared by the desk or your Curator"
+              )
+            }
+          ]}
+        />
+        <GoldBox>
+          <b>Please be at the terminal 30 minutes before departure.</b> Bring the passport used for the booking.
+        </GoldBox>
+
+        {legs.map((leg, i) => {
+          const idx = all.indexOf(leg);
+          const ac = legAircraft(booking, leg, idx >= 0 ? idx : i);
+          const t = legTiming(leg, ac as any);
+          const dep = fboDetails(leg, "departure");
+          const crew = leg.crew || [];
+          const byRole = (r: string) => crew.find((c) => c.role === r && c.name)?.name || "";
+          const n = leg.legNumber || idx + 1;
+          const legNames = (leg.passengers || []).map((p) => String(p.fullName || "").replace(/\s*\(lead\)\s*$/i, "").trim()).filter(Boolean);
+          const booked = Math.max(Number(leg.paxCount) || 0, legNames.length);
+          const tbc = Math.max(0, booked - legNames.length);
+          const lp: any = (leg as any).pets;
+          const pets = lp && (lp.hasPets || Number(lp.petCount) > 0) ? Math.max(1, Number(lp.petCount) || 0) : 0;
+          const onArrival = svcByLeg(n);
+          return (
+            <div key={`${n}-${i}`} className="border border-[#e3e6ea] rounded-[6px] px-3 py-[10px] my-[10px] break-inside-avoid">
+              <div className="flex justify-between">
+                <b>
+                  Leg {n} · {cityOf(leg.origin) || leg.origin?.icao} → {cityOf(leg.destination) || leg.destination?.icao}
+                </b>
+                <span>{fmtDay(leg.flightDate, true)}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-4 mt-[6px]">
+                <div>
+                  <div className="text-[10.5px] text-[#7a838d]">DEPARTURE · LOCAL TIME</div>
+                  <div className="text-[24px] font-semibold leading-tight">{t.dep || "—"}</div>
+                  <div className="text-[10.5px] text-[#7a838d]">
+                    Arrival {t.arr || "—"}
+                    {t.dayOffset > 0 ? ` (+${t.dayOffset} day)` : ""} local time (estimated)
                   </div>
                 </div>
-
-                <div className="grid grid-cols-3 gap-4 mt-2">
-                  <div>
-                    <Label>Departure · local time</Label>
-                    <div className={`${mono} text-[26px] font-bold leading-none my-1`}>{t.dep || "—"}</div>
-                    <div className={mono}>{leg.origin?.icao}</div>
-                    <div>
-                      {cityOf(leg.origin)}
-                      {dep.name ? ` · ${dep.name}` : ""}
-                    </div>
-                    <div className="text-[12px]">
-                      <Ph value={dep.contact} label="FBO address, phone" />
-                    </div>
-                  </div>
-                  <div>
-                    <Label>Arrival</Label>
-                    <div className={`${mono} text-[13px] text-[#4B5563] my-1`}>
-                      {leg.destination?.icao} {t.arr || "—"}
-                      {t.dayOffset > 0 && <span className="text-[11px] ml-1 align-middle">+{t.dayOffset}</span>} (estimated)
-                    </div>
-                    <div>
-                      {cityOf(leg.destination)}
-                      {arr.name ? ` · ${arr.name}` : ""}
-                    </div>
-                    <div className="text-[12px]">
-                      <Ph value={arr.contact} label="FBO address, phone" />
-                    </div>
-                  </div>
-                  <div>
-                    <Label>Crew</Label>
-                    <div>
-                      Capt. <Ph value={byRole("CMDR")} label="name" /> · FO <Ph value={byRole("F/O")} label="name" /> · Cabin{" "}
-                      <Ph value={byRole("Cabin Attendant")} label="name" />
-                    </div>
-                    {contact === "crew_mobile" && (
-                      <div>
-                        Crew mobile <Ph value={captain?.phone} label="number" />
-                      </div>
-                    )}
-                    {contact === "desk_24_7" && (
-                      <div>
-                        Contact: {(company.name || "Orbelo").split(" ")[0]} 24/7 <Ph value={company.phone24_7} label="24/7 number" />
-                      </div>
-                    )}
-                    {t.minutes ? <div className="text-[#6B7280]">Flight time ≈ {fmtDuration(t.minutes)}</div> : null}
-                  </div>
+                <div className="text-[10.5px] leading-[1.45]">
+                  <div className="text-[#7a838d]">TERMINAL</div>
+                  {dep.name || "General aviation terminal"}, {cityOf(leg.origin)} ({leg.origin?.icao})
+                  <br />
+                  <Ph value={dep.contact} label="address and phone from the airport file" />
+                  <br />
+                  <span className="text-[#7a838d]">Aircraft</span> {ac.name || <Ph label="aircraft" />} · <Ph value={ac.registration} label="registration" />
+                  <br />
+                  <span className="text-[#7a838d]">Crew</span> Captain <Ph value={byRole("CMDR")} label="name" /> · First officer <Ph value={byRole("F/O")} label="name" /> · Cabin host{" "}
+                  <Ph value={byRole("Cabin Attendant")} label="name" />
                 </div>
-
-                <div className="mt-3 text-[12.5px]">
-                  <span className="text-[#6B7280]">Aircraft</span> <strong>{ac.name || <Ph label="Aircraft" />}</strong>
-                  {ac.category ? ` · ${ac.category}` : ""}
-                </div>
-                {(() => {
-                  const legNames = (leg.passengers || []).map((p) => String(p.fullName || "").replace(/\s*\(lead\)\s*$/i, "").trim()).filter(Boolean);
-                  const booked = Math.max(Number(leg.paxCount) || 0, legNames.length);
-                  const tbc = Math.max(0, booked - legNames.length);
-                  const pets = (leg as any).pets && ((leg as any).pets.hasPets || Number((leg as any).pets.petCount) > 0) ? Math.max(1, Number((leg as any).pets.petCount) || 0) : 0;
-                  return (
-                    <div className="text-[12.5px] mt-1">
-                      <span className="text-[#6B7280]">Passengers ({booked})</span> {[...legNames, ...Array.from({ length: tbc }, () => "name to follow")].join(" · ") || "—"}
-                      {pets ? (
-                        <>
-                          {" "}
-                          · <span className="text-[#6B7280]">Pets</span> {pets}
-                        </>
-                      ) : null}
-                    </div>
-                  );
-                })()}
-                {notes.length > 0 && <div className="text-[12px] text-[#4B5563] mt-2">{notes.join(" ")}</div>}
               </div>
-            );
-          })}
-        </div>
-
-        <div className="grid grid-cols-[1fr_290px] gap-8 mt-6 items-start">
-          <div>
-            <Section className="mb-2">
-              Passengers · {nums.length === 1 ? `leg ${nums[0]}` : `legs ${nums.slice(0, -1).join(", ")} and ${nums[nums.length - 1]}`}
-            </Section>
-            {names.length ? (
-              <div className="grid grid-cols-2 gap-x-6 gap-y-[3px] text-[13.5px]">
-                {names.map((p) => (
-                  <div key={p.name}>
-                    {p.name}
-                    {p.lead ? " (lead)" : ""}
-                  </div>
-                ))}
+              <div className="text-[10.5px] mt-[6px]">
+                <span className="text-[#7a838d]">Passengers ({booked})</span> {[...legNames, ...Array.from({ length: tbc }, () => "name to follow")].join(" · ") || "—"}
+                {pets ? (
+                  <>
+                    {" "}
+                    · <span className="text-[#7a838d]">Pet{pets > 1 ? "s" : ""}</span> {lp.details || lp.petType || pets}
+                  </>
+                ) : null}
+                {onArrival.length ? (
+                  <>
+                    <br />
+                    <span className="text-[#7a838d]">On arrival</span> {onArrival.join(" · ")}
+                  </>
+                ) : null}
               </div>
-            ) : (
-              <div>
-                <Ph label="Passenger names" />
-              </div>
-            )}
-            <p className="text-[12px] text-[#4B5563] mt-2 mb-0">
-              Document numbers are not printed on the client&apos;s brief. The operator receives the full manifest separately.
-            </p>
-          </div>
-          <div className="border-2 border-[#111827] rounded-[10px] px-4 py-3">
-            <Section className="mb-2">24/7 contact</Section>
-            <div>
-              {(company.name || "Orbelo").split(" ")[0]} operations: <Ph value={company.phone24_7} label="24/7 number" />
             </div>
-            <div>Your representative: {rep.name ? initialName(rep.name) : <Ph label="representative" />}</div>
-          </div>
-        </div>
+          );
+        })}
+        <div className="text-[10.5px] text-[#7a838d]">No passport data is printed on the brief. The operating carrier receives the full manifest separately.</div>
       </DocPage>
     </div>
   );

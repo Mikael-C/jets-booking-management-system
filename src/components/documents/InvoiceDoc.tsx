@@ -11,7 +11,7 @@ import {
   documentPricing,
   fmtDate,
   legAircraft,
-  representative,
+  docTaxes,
   round2,
   serviceRows,
   servicesSummary,
@@ -19,8 +19,7 @@ import {
   tripToken,
   versionOf
 } from "@/lib/documentData";
-import TaxRows from "./TaxRows";
-import { DocPage, Label, Letterhead, PartyBlock, Ph, RepBlock, TitleBlock, mono, thCls, useDocSettings, useLedger } from "./docKit";
+import { Box, DocPage, GoldBox, Ph, TitleBlock, numCls, subCls, tdCls, thCls, totCls, useDocSettings, useLedger } from "./docKit";
 
 interface InvoiceDocProps {
   booking: Booking;
@@ -30,12 +29,11 @@ const METHOD: Record<string, string> = { bank_transfer: "bank transfer", card: "
 
 export default function InvoiceDoc({ booking }: InvoiceDocProps) {
   const settings = useDocSettings();
-  const { users } = useAviation() as any;
+  const { bookings } = useAviation() as any;
   const company = settings.company;
   const cardFee = settings.pricing?.cardFeePercent ?? 3.5;
   const { ledger, state } = useLedger(booking.id);
   const party = clientParty(booking);
-  const rep = representative(booking, users || [], company);
 
   // The invoice: the one asked for (or the trip's charter invoice), with its payments
   const invoices: any[] = ledger?.invoices || [];
@@ -94,203 +92,236 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
   const svcSum = round2(pricing.services.reduce((x, l) => x + l.amount, 0));
   const cell = "py-[7px] px-[6px]";
 
+  // ---- the lines, as in the design: Description · Leg · Qty · Unit · Tax · Amount ----
+  type Line = { desc: React.ReactNode; leg: string; qty: string; unit: number | null; tax: string; amount: number };
+  const taxLines: any[] = Array.isArray((booking as any).taxLines) ? (booking as any).taxLines : [];
+  const taxOf = (kinds: string[], leg: number | null, base: number) => {
+    const hit = taxLines.find((t) => kinds.includes(t.kind) && (leg === null || Number(t.legNumber) === leg) && Math.abs((Number(t.base) || 0) - base) < 0.01);
+    if (!hit || !(Number(hit.amount) > 0)) return taxLines.length || docTaxes(booking) ? "exempt" : "";
+    return `${Math.round(((Number(hit.amount) || 0) / (Number(hit.base) || 1)) * 1000) / 10} %`;
+  };
+  const legSpan = legs.length > 1 ? `1–${legs.length}` : "1";
+  const acName = legs[0] ? legAircraft(booking, legs[0] as any, 0).name : "";
+  const charterLines = (bk: Booking, pr: ReturnType<typeof documentPricing>): Line[] => {
+    const out: Line[] = [{ desc: `Charter · ${acName || "aircraft"} · all legs`, leg: legSpan, qty: "1", unit: pr.charterTotal, tax: taxOf(["charter"], null, pr.charterTotal) || "exempt", amount: pr.charterTotal }];
+    const items: any[] = ((bk as any).passengerFeeItems || []).filter((f: any) => f && Number(f.lineAtCost) > 0);
+    items.forEach((f) =>
+      (Array.isArray(f.legs) && f.legs.length ? f.legs : [1]).forEach((n: number) => {
+        const amt = f.legs?.length > 1 ? round2(f.charged === "pax" ? Number(f.amount) * (Number(f.pax) || 0) : Number(f.amount)) : round2(f.lineAtCost);
+        out.push({
+          desc: `${f.description || "Passenger charge"} · at cost`,
+          leg: String(n),
+          qty: f.charged === "pax" ? String(Number(f.pax) || 0) : "1",
+          unit: Number(f.amount) || 0,
+          tax: "exempt",
+          amount: amt
+        });
+      })
+    );
+    serviceRows(bk).forEach((r) =>
+      out.push({ desc: r.detail ? `${r.title} · ${r.detail}` : r.title, leg: r.leg, qty: "1", unit: r.amount, tax: taxOf(["ground", "helicopter", "service"], Number(r.leg) || null, r.amount), amount: r.amount })
+    );
+    return out;
+  };
+  const taxes = docTaxes(booking);
+  const exemptWording = (taxes?.wordings || []).join(" ") || company.vatWording || company.vatExemptionClause || "";
+
+  // Supplementary invoice: the previous booked version, to show what changed
+  const prev = supplementary
+    ? ((bookings || []) as Booking[])
+        .filter((x) => x && x.id !== booking.id && tripToken(x) === tripToken(booking) && (x.isBooked || (x as any).status === "confirmed") && (Number(x.quoteVersion) || 1) < (Number(booking.quoteVersion) || 1))
+        .sort((x, y) => (Number(y.quoteVersion) || 1) - (Number(x.quoteVersion) || 1))[0]
+    : undefined;
+  const prevPricing = prev ? documentPricing(prev, cardFee) : null;
+  const supLines: Line[] = [];
+  if (supplementary && prevPricing) {
+    const dCharter = round2(pricing.charterTotal - prevPricing.charterTotal);
+    const sumFees = (pr: any) => round2(pr.passengerFees.reduce((x: number, f: any) => x + f.amount, 0));
+    const sumSvc = (pr: any) => round2(pr.services.reduce((x: number, f: any) => x + f.amount, 0));
+    const dFees = round2(sumFees(pricing) - sumFees(prevPricing));
+    const dSvc = round2(sumSvc(pricing) - sumSvc(prevPricing));
+    const dTax = round2(pricing.vat - prevPricing.vat);
+    if (dCharter) supLines.push({ desc: `Charter price adjustment · ${docMoney(prevPricing.charterTotal, currency)} → ${docMoney(pricing.charterTotal, currency)}`, leg: legSpan, qty: "1", unit: dCharter, tax: "exempt", amount: dCharter });
+    if (dFees) supLines.push({ desc: "Passenger fees · at cost · difference", leg: "", qty: "1", unit: dFees, tax: "exempt", amount: dFees });
+    if (dSvc) supLines.push({ desc: "Additional services · difference", leg: "", qty: "1", unit: dSvc, tax: "", amount: dSvc });
+    if (dTax) supLines.push({ desc: "Taxes · difference", leg: "", qty: "", unit: null, tax: "", amount: dTax });
+  }
+  const supAddsUp = supLines.length > 0 && Math.abs(round2(supLines.reduce((x, l) => x + l.amount, 0)) - amount) < 0.01;
+
+  const lines: Line[] = itemised
+    ? charterLines(booking, pricing)
+    : supplementary && supAddsUp
+      ? supLines
+      : [
+          {
+            desc: supplementary ? (
+              <>
+                {override?.title || "Booking revision"} · difference
+              </>
+            ) : isCombined ? (
+              <>Combined invoice · replaces {inv.combinedFrom.join(", ")}</>
+            ) : isCharter ? (
+              override?.title || `Charter · ${acName || "aircraft"} · all legs`
+            ) : (
+              <>
+                {lineParts[0] || inv?.purpose || "Additional service"}
+                {lineParts.length > 1 ? <div className="text-[#7a838d]">{lineParts.slice(1).join(" · ")}</div> : null}
+              </>
+            ),
+            leg: isCharter ? legSpan : "",
+            qty: "1",
+            unit: amount,
+            tax: "",
+            amount
+          }
+        ];
+  const net = round2(lines.reduce((x, l) => x + l.amount, 0));
+  const route = legs.length ? [cityOf(legs[0].origin) || legs[0].origin?.icao, ...legs.map((l) => cityOf(l.destination) || l.destination?.icao)].join(" → ") : "";
+  const dates = legs.length ? `${fmtDate(legs[0].flightDate)}${legs.length > 1 ? ` – ${fmtDate(legs[legs.length - 1].flightDate)}` : ""}` : "";
+  const ver = versionOf(booking);
+  const revLabel = `-${ver}`;
+  const open = inv ? Number(inv.open ?? amount) : amount;
+
   return (
     <div className="invoice-document bg-transparent select-none print:max-w-none">
       <DocPage footerLeft={`${number} · ${party.name}`} page={1} pages={1}>
-        <Letterhead />
         <TitleBlock
           title="Invoice"
+          id={number}
+          extra={supplementary ? <div className="text-[11px] text-[#7a838d]">Supplementary · revision {revLabel}</div> : undefined}
           meta={[
-            { label: "Invoice", value: number, mono: true },
-            { label: "Trip", value: tripNo(booking), mono: true },
-            { label: "Issue date", value: fmtDate(inv?.issuedAt || booking.contractDate || booking.createdAt) || <Ph label="date" /> },
-            { label: "Due", value: due || <Ph label="due date" /> }
+            {
+              label: "Bill to",
+              value: (
+                <>
+                  {party.name || <Ph label="client" />}
+                  {party.lines.length ? (
+                    <>
+                      <br />
+                      {party.lines.join(", ")}
+                    </>
+                  ) : null}
+                </>
+              )
+            },
+            { label: "Account", value: party.account || booking.accountNumber || "—" },
+            { label: "Trip", value: <>{`TRI-${tripToken(booking)}-${ver}`}{route ? ` · ${route}` : ""}{dates ? ` · ${dates}` : ""}</> },
+            { label: "Issued", value: fmtDate(inv?.issuedAt || booking.contractDate || booking.createdAt) || <Ph label="date" /> },
+            { label: "Due", value: <b>{due || "—"}</b> },
+            { label: "Agreement", value: agreementNo(booking) }
           ]}
         />
 
-        <div className="grid grid-cols-2 gap-10 mb-6">
-          <PartyBlock label="Bill to" party={party} />
-          <RepBlock label="Representative" rep={rep} />
-        </div>
+        {supplementary && (
+          <GoldBox>
+            <b>Revision {revLabel}:</b> {override?.reason || override?.description || "change to the booking"}. Revised agreement {agreementNo(booking)}. This invoice covers the difference only.
+          </GoldBox>
+        )}
 
-        <table className="w-full border-collapse">
+        <table className="w-full border-collapse mt-1 mb-2">
           <thead>
-            <tr className="border-b-2 border-[#111827]">
+            <tr>
               <th className={thCls}>Description</th>
-              <th className={`${thCls} w-[150px]`}>Date</th>
-              <th className={`${thCls} text-right w-[140px]`}>Amount</th>
+              <th className={thCls}>Leg</th>
+              <th className={`${thCls} text-right`}>Qty</th>
+              <th className={`${thCls} text-right`}>Unit</th>
+              <th className={thCls}>Tax</th>
+              <th className={`${thCls} text-right`}>Amount</th>
             </tr>
           </thead>
           <tbody>
-            {itemised ? (
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td className={tdCls}>{l.desc}</td>
+                <td className={tdCls}>{l.leg}</td>
+                <td className={`${tdCls} ${numCls}`}>{l.qty}</td>
+                <td className={`${tdCls} ${numCls}`}>{l.unit === null ? "" : docMoney(l.unit, currency)}</td>
+                <td className={`${tdCls} text-[#7a838d]`}>{l.tax}</td>
+                <td className={`${tdCls} ${numCls}`}>{docMoney(l.amount, currency)}</td>
+              </tr>
+            ))}
+            {itemised && (
               <>
-                {pricing.legs.map(({ leg: l, index: i, price, legNumber }) => {
-                  const ac = legAircraft(booking, l, i);
-                  const pax = l.paxCount || l.passengers?.length || 0;
-                  return (
-                    <tr key={`leg-${i}`} className="border-b border-[#E5E7EB] align-top">
-                      <td className={cell}>
-                        <div className={i === 0 ? "font-bold" : ""}>
-                          Charter · leg {legNumber} · {l.origin?.icao} → {l.destination?.icao} {cityOf(l.origin)} – {cityOf(l.destination)}
-                        </div>
-                        <div className="text-[#4B5563] text-[12px]">
-                          {[ac.name || ac.category, pax ? `${pax} passenger${pax === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}
-                        </div>
-                      </td>
-                      <td className={`${cell} whitespace-nowrap`}>{fmtDate(l.flightDate)}</td>
-                      <td className={`${cell} text-right whitespace-nowrap`}>{docMoney(price, currency)}</td>
-                    </tr>
-                  );
-                })}
-                {pricing.passengerFees.map((f, i) => (
-                  <tr key={`fee-${i}`} className="border-b border-[#E5E7EB] align-top">
-                    <td className={cell} colSpan={2}>
-                      {f.label} · at cost
+                <tr>
+                  <td colSpan={5} className={`${subCls} text-right`}>
+                    Net
+                  </td>
+                  <td className={`${subCls} ${numCls}`}>{docMoney(round2(net), currency)}</td>
+                </tr>
+                {(taxes?.lines || []).map((t) => (
+                  <tr key={`${t.label}-${t.rateLabel}`}>
+                    <td colSpan={5} className={`${subCls} text-right`}>
+                      {t.label} · {t.rateLabel}
                     </td>
-                    <td className={`${cell} text-right whitespace-nowrap`}>{docMoney(f.amount, currency)}</td>
+                    <td className={`${subCls} ${numCls}`}>{docMoney(t.amount, currency)}</td>
                   </tr>
                 ))}
-                {pricing.services.length > 0 && (
-                  <tr className="border-b border-[#E5E7EB] align-top">
-                    <td className={cell} colSpan={2}>
-                      Services{svcRows.length ? ` · ${servicesSummary(svcRows)}` : ""}
+                {!taxes && pricing.vat > 0 && (
+                  <tr>
+                    <td colSpan={5} className={`${subCls} text-right`}>
+                      VAT
                     </td>
-                    <td className={`${cell} text-right whitespace-nowrap`}>{svcSum > 0 ? docMoney(svcSum, currency) : "included"}</td>
+                    <td className={`${subCls} ${numCls}`}>{docMoney(pricing.vat, currency)}</td>
                   </tr>
                 )}
-                <tr>
-                  <td colSpan={3} className="p-0">
-                    <TaxRows booking={booking} vat={pricing.vat} currency={currency} fallbackWording={company.vatExemptionClause} />
-                  </td>
-                </tr>
-                <tr>
-                  <td colSpan={3} className="px-[6px] pt-[4px] text-[11.5px] text-[#4B5563]">Per charter agreement {agreementNo(booking)}</td>
-                </tr>
-              </>
-            ) : (
-              <>
-                <tr className="border-b border-[#E5E7EB] align-top">
-                  <td className="py-[8px] px-[6px]">
-                    {supplementary ? (
-                      <>
-                        <div className="font-bold">{override?.title || "Booking revision"} · supplementary invoice</div>
-                        {override?.reason && <div>Reason: {override.reason}</div>}
-                        <div className="text-[#4B5563]">Difference to the previous agreement only · per revised charter agreement {agreementNo(booking)}</div>
-                      </>
-                    ) : isCombined ? (
-                      <>
-                        <div className="font-bold">Combined invoice</div>
-                        <div>Replaces {inv.combinedFrom.join(", ")}</div>
-                      </>
-                    ) : isCharter ? (
-                      <>
-                        <div className="font-bold">{override?.title || "Private charter flight"}</div>
-                        {override?.description && <div className="text-[#4B5563]">{override.description}</div>}
-                        {legs.map((l, i) => {
-                          const ac = legAircraft(booking, l, i);
-                          const pax = l.paxCount || l.passengers?.length || 0;
-                          return (
-                            <div key={i}>
-                              Leg {l.legNumber || i + 1} · {l.origin?.icao} → {l.destination?.icao} {cityOf(l.origin)} – {cityOf(l.destination)}
-                              {ac.category ? ` · ${ac.category}` : ""}
-                              {pax ? ` · ${pax} passenger${pax === 1 ? "" : "s"}` : ""}
-                            </div>
-                          );
-                        })}
-                        <div className="text-[#4B5563]">Per charter agreement {agreementNo(booking)}</div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="font-bold">{lineParts[0] || inv?.purpose || "Additional service"}</div>
-                        {lineParts.length > 1 && <div>{lineParts.slice(1).join(" · ")}</div>}
-                        <div className="text-[#4B5563]">Trip {tripNo(booking)}</div>
-                      </>
-                    )}
-                  </td>
-                  <td className="py-[8px] px-[6px] whitespace-nowrap">{fmtDate(isCharter && !supplementary ? firstLeg?.flightDate : inv?.issuedAt || new Date())}</td>
-                  <td className="py-[8px] px-[6px] text-right whitespace-nowrap">{docMoney(amount, currency)}</td>
-                </tr>
-                <tr className="border-b-2 border-[#111827]">
-                  <td className="py-[8px] px-[6px]" colSpan={2}>
-                    {supplementary ? (
-                      <>Taxes · as set out in the revised agreement {agreementNo(booking)}</>
-                    ) : (
-                      <>
-                        VAT <Ph value={company.vatExemptionClause} label="rate and exemption text per tax advice" className="text-[12px]" />
-                      </>
-                    )}
-                  </td>
-                  <td className="py-[8px] px-[6px] text-right">{supplementary ? "included" : docMoney(0, currency)}</td>
-                </tr>
+                {exemptWording && (
+                  <tr>
+                    <td colSpan={5} className={`${subCls} text-right`}>
+                      {(taxes?.lines || []).length ? "Other lines" : "Flights and passenger fees"} · {exemptWording}
+                    </td>
+                    <td className={`${subCls} ${numCls}`}>{docMoney(0, currency)}</td>
+                  </tr>
+                )}
               </>
             )}
-            <tr className="border-b-2 border-[#111827]">
-              <td className="py-[9px] px-[6px] font-bold" colSpan={2}>
-                {supplementary ? "Difference due" : "Total due"}
+            <tr>
+              <td colSpan={5} className={totCls}>
+                {supplementary ? "Total · difference" : "Total"}
               </td>
-              <td className="py-[9px] px-[6px] text-right font-bold text-[16px] whitespace-nowrap">{docMoney(amount, currency)}</td>
+              <td className={`${totCls} ${numCls}`}>{docMoney(amount, currency)}</td>
             </tr>
           </tbody>
         </table>
-
-        <div className="grid grid-cols-[1fr_0.77fr] gap-5 mt-5">
-          <div className="border border-[#D1D5DB] rounded-[10px] p-4">
-            <div className="text-[13px] font-bold tracking-[0.08em] uppercase mb-3">Bank transfer</div>
-            <div className="grid grid-cols-[110px_1fr] gap-y-[6px] items-center">
-              <Label>Beneficiary</Label>
-              <span>
-                <Ph value={bank?.accountHolder || company.legalEntity} label="Company legal name" />
-              </span>
-              <Label>Bank</Label>
-              <span>
-                <Ph value={bank?.bankName} label="Bank name" />
-              </span>
-              <Label>IBAN</Label>
-              <span className={mono}>
-                <Ph value={bank?.iban} label="IBAN" />
-              </span>
-              <Label>BIC</Label>
-              <span className={mono}>
-                <Ph value={bank?.bic} label="BIC" />
-              </span>
-              <Label>Reference</Label>
-              <span className={`${mono} font-bold`}>{number}</span>
-            </div>
+        {supplementary && prevPricing && (
+          <div className="text-[10.5px] text-[#7a838d]">
+            Trip total after revision {revLabel}: {docMoney(pricing.total, currency)} (was {docMoney(prevPricing.total, currency)}).
           </div>
-          <div className="border border-[#D1D5DB] rounded-[10px] p-4">
-            <div className="text-[13px] font-bold tracking-[0.08em] uppercase mb-3">Pay by card</div>
-            <div>
-              {docMoney(cardAmount, currency)} including {cardFee} % card fee.
-            </div>
-            {payLink ? (
-              <>
-                <div className="mt-1">Secure payment link:</div>
-                <div className={`${mono} text-[12px] break-all`}>{payLink}</div>
-              </>
-            ) : (
-              <div className="mt-1 text-[#4B5563]">Ask your representative for a secure payment link.</div>
-            )}
-          </div>
-        </div>
+        )}
 
-        <div className="border-t border-[#D1D5DB] mt-5 pt-3 flex gap-6 items-baseline">
-          <Label>Payment status</Label>
-          <div>
-            {state === "loading" && !ledger ? (
-              <span className="text-[#6B7280]">Checking…</span>
-            ) : (
-              <>
-                <span className={`font-bold ${status.tone}`}>{status.text}</span>
-                {status.rest}
-              </>
-            )}
+        <Box>
+          {st === "paid" ? (
+            <b>Paid in full{status.rest}</b>
+          ) : (
+            <>
+              <b>Please pay {docMoney(open, currency)}</b> by bank transfer to {company.legalEntity || company.name}
+              {bank ? (
+                <>
+                  {" "}
+                  · IBAN {bank.iban}
+                  {bank.bic ? ` · BIC ${bank.bic}` : ""}
+                </>
+              ) : (
+                <>
+                  {" "}
+                  · <Ph label="bank account in Settings" />
+                </>
+              )}{" "}
+              · reference <b>{number}</b>.
+              {payLink ? <div className="mt-1">Or pay by card ({docMoney(cardAmount, currency)} incl. {cardFee} % card fee): {payLink}</div> : null}
+              {st !== "unpaid" && status.text !== "Open" ? (
+                <div className="mt-1">
+                  <span className={`font-semibold ${status.tone}`}>{status.text}</span>
+                  {status.rest}
+                </div>
+              ) : null}
+            </>
+          )}
+          <div className="text-[10.5px] text-[#7a838d] mt-1">
+            {company.legalEntity || company.name} sells this trip as principal.
+            {exemptWording ? ` Flights and passenger fees: ${exemptWording}.` : ""} Service taxes as shown per line.
+            {state === "loading" && !ledger ? " Checking the payment status…" : ""}
           </div>
-        </div>
-
-        <p className="text-[12px] text-[#4B5563] mt-5">
-          Additional services ordered after booking are invoiced separately with the same trip reference. On request, all invoices for a trip can be
-          combined into one.
-        </p>
+        </Box>
       </DocPage>
     </div>
   );

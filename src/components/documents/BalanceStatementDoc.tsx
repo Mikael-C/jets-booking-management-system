@@ -4,7 +4,7 @@ import React from "react";
 import { Booking } from "@/types/aviation";
 import { useAviation } from "@/lib/aviationContext";
 import { clientParty, docMoney, fmtDate, representative, round2, tripNo, tripToken, versionOf } from "@/lib/documentData";
-import { DocPage, Letterhead, PartyBlock, RepBlock, Section, TitleBlock, mono, thCls, useDocSettings, useLedger } from "./docKit";
+import { Box, DocPage, Section, TitleBlock, mono, thCls, useDocSettings, useLedger } from "./docKit";
 
 /**
  * Balance statement BS-{trip}-{version}: every invoice, credit note and payment on the trip in date order,
@@ -58,20 +58,18 @@ export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
   return (
     <div className="balance-statement-document bg-transparent select-none print:max-w-none">
       <DocPage footerLeft={`${number} · ${party.name}`} page={1} pages={1}>
-        <Letterhead />
         <TitleBlock
           title="Balance statement"
+          id={number}
           meta={[
-            { label: "Statement", value: number, mono: true },
-            { label: "Trip", value: tripNo(booking), mono: true },
-            { label: "Date", value: fmtDate(new Date()) },
-            { label: "Currency", value: currency }
+            { label: "Client", value: party.name || "—" },
+            { label: "Account", value: party.account || booking.accountNumber || "—" },
+            { label: "Trip", value: `TRI-${tripToken(booking)}-${versionOf(booking)}` },
+            { label: "As of", value: fmtDate(new Date()) },
+            { label: "Trip total now", value: docMoney(Number(booking.pricing?.totalFlightPrice) || 0, currency) },
+            { label: "Curator", value: String((booking as any).agentName || "") || rep.name || "—" }
           ]}
         />
-        <div className="grid grid-cols-2 gap-10 mb-6">
-          <PartyBlock label="Client" party={party} />
-          <RepBlock label="Representative" rep={rep} />
-        </div>
 
         {!ledger ? (
           <p className="text-[#6B7280]">{state === "loading" ? "Loading the trip account…" : "The trip account could not be loaded."}</p>
@@ -115,7 +113,14 @@ export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
               </tbody>
             </table>
 
-            <Section className="mt-6 mb-2">Check</Section>
+            <Box>
+              {balance > 0.005
+                ? `Please pay ${docMoney(balance, currency)}.`
+                : balance < -0.005
+                  ? `The credit of ${docMoney(-balance, currency)} is refunded to you by bank transfer. Nothing is due.`
+                  : "Nothing is due."}
+            </Box>
+            <Section className="mt-4 mb-2">Check</Section>
             <div className={`text-[12.5px] ${checks ? "text-[#374151]" : "text-[#B91C1C]"}`}>
               Invoiced {docMoney(invoiced, currency)} − credited {docMoney(credited, currency)} − received {docMoney(received, currency)} = {docMoney(balance, currency)}
               {checks ? " · matches the running balance" : " · does not match the running balance, please contact us"}

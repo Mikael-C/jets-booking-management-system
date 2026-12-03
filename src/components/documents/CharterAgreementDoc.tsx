@@ -28,8 +28,9 @@ import {
   FLOATING_FLEET_TEXT,
   brandName
 } from "@/lib/documentData";
-import { AmountRow, DocPage, DocPhotos, Label, Letterhead, Ph, Section, TitleBlock, mono, thCls, useDocSettings } from "./docKit";
+import { AmountRow, DocPage, DocPhotos, Label, Ph, Section, Stamp, TitleBlock, mono, thCls, useDocSettings } from "./docKit";
 import ServiceDetailsPage from "./ServiceDetailsPage";
+import { FeeTable, ServiceTable } from "./docBlocks";
 import TaxRows from "./TaxRows";
 
 interface CharterAgreementDocProps {
@@ -70,6 +71,8 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
   const same = sameAircraftAllLegs(booking);
   const bank = bankFor(settings, cur);
   const vatText = company.vatWording || company.vatExemptionClause;
+  const dueRaw = parseDocDate(booking.paymentDueDate || "");
+  const dueText = dueRaw ? fmtDate(dueRaw) : "";
   const deposit = Math.max(0, Number((booking as any).depositPaid || (booking as any).bookingDepositPaid || 0));
 
   // Legal documents the agreement incorporates, and the online signing link (R-093). Every link is clickable in the PDF.
@@ -103,6 +106,11 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
     );
   };
   const clientSig: any = (booking as any).contractSignature || null;
+  const stamp = signed ? (
+    <div className="mt-1">
+      <Stamp>{clientSig || (booking as any).signedOnline ? "SIGNED ONLINE" : "SIGNED"}</Stamp>
+    </div>
+  ) : undefined;
   const counterSig: any = (booking as any).countersignature || null;
 
   // Who signs: the Authorised Owner, or the assistant when the assistant signs with authority
@@ -125,32 +133,42 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
     <div className="charter-agreement-document bg-transparent select-none print:max-w-none">
       {/* ───────── Page 1 · terms: flights, aircraft, price ───────── */}
       <DocPage footerLeft={footer} page={1} pages={pages}>
-        <Letterhead />
-        <TitleBlock
-          title="Charter agreement"
-          meta={[
-            { label: "Agreement", value: number, mono: true },
-            { label: "Based on quote", value: quoteNo(booking), mono: true },
-            { label: "Issued", value: issued || <Ph label="date" /> },
-            { label: "Form", value: formLine }
-          ]}
-        />
-        <div className={`border border-[#D1D5DB] rounded-[8px] px-4 py-3 mb-4 ${small}`}>
-          <Label className="mb-1">Incorporates</Label>
-          <div className="space-y-[2px]">
-            {docs.map((d) => (
-              <div key={d.code}>
-                <DocLink code={d.code} />
-              </div>
-            ))}
-          </div>
-          <div className="text-[#6B7280] mt-1">
-            Current form of this agreement: <A href={links.form.href}>{links.form.label}</A>. Each link opens the version in force on the issue date.
-          </div>
-        </div>
+        <TitleBlock title="Charter agreement" id={number} extra={stamp} meta={[]} />
+        <table className={`w-full border-collapse mb-2 ${small}`}>
+          <tbody>
+            <tr>
+              <td className="px-[6px] py-[4px] border-b border-[#e3e6ea] text-[#7a838d] w-[20%]">Form</td>
+              <td className="px-[6px] py-[4px] border-b border-[#e3e6ea]">
+                {formLine} · <A href={links.form.href}>{links.form.label}</A>
+              </td>
+            </tr>
+            <tr>
+              <td className="px-[6px] py-[4px] border-b border-[#e3e6ea] text-[#7a838d]">Based on</td>
+              <td className="px-[6px] py-[4px] border-b border-[#e3e6ea]">
+                {quoteNo(booking)}
+                {(booking as any).chosenOption ? ` · option ${(booking as any).chosenOption} chosen` : ""}
+                {issued ? ` · issued ${issued}` : ""}
+              </td>
+            </tr>
+            <tr>
+              <td className="px-[6px] py-[4px] border-b border-[#e3e6ea] text-[#7a838d]">Incorporates</td>
+              <td className="px-[6px] py-[4px] border-b border-[#e3e6ea]">
+                {docs.map((d, i) => (
+                  <React.Fragment key={d.code}>
+                    {i ? " · " : ""}
+                    <A href={d.link.href}>
+                      {d.code} {d.name}
+                      {versionOf(d.code) ? ` v${versionOf(d.code)}` : ""}
+                    </A>
+                  </React.Fragment>
+                ))}
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
-        <div className="border border-[#D1D5DB] rounded-[8px] px-4 py-3 mb-5 text-[12px]">
-          <Label className="mb-1">The client</Label>
+        <div className={`border border-[#e3e6ea] rounded-[6px] px-3 py-[10px] my-2 ${small}`}>
+          <div className="text-[10.5px] text-[#7a838d]">THE CLIENT</div>
           <span className="font-bold">{party.name || <Ph label="Client name" />}</span>
           {party.lines.length ? ` · ${party.lines.join(" · ")}` : ""}
           {party.account ? (
@@ -245,12 +263,17 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
 
       {/* ───────── Page 2 · terms continued ───────── */}
       <DocPage footerLeft={footer} page={2} pages={pages}>
-        <Letterhead />
+        <TitleBlock title="Charter agreement" id={number} meta={[]} />
         <Section className="mb-2">2 · Price and payment (continued)</Section>
         <div className="grid grid-cols-[150px_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
           <Label className="pt-[2px]">Payment due</Label>
           <span>
             <Ph value={paymentTerms} label="e.g. within 14 days of signature, and in all cases before the first departure" />
+            {dueText ? (
+              <>
+                . For this trip: <b>{dueText}</b>
+              </>
+            ) : null}
           </span>
           <Label className="pt-[2px]">Method</Label>
           <span>
@@ -342,7 +365,7 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
 
       {/* ───────── Page 3 · signatures ───────── */}
       <DocPage footerLeft={footer} page={3} pages={pages}>
-        <Letterhead />
+        <TitleBlock title="Charter agreement" id={number} meta={[]} />
         <Section className="mb-2">6 · Signatures</Section>
         <div className="grid grid-cols-2 gap-12 mt-4">
           <div>
@@ -387,7 +410,7 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
 
       {/* ───────── Page 4 · price details (smaller type) ───────── */}
       <DocPage footerLeft={footer} page={4} pages={pages}>
-        <Letterhead />
+        <TitleBlock title="Charter agreement" id={number} extra={<div className="text-[11px] text-[#7a838d]">Price details</div>} meta={[]} />
         <div className={small}>
           <Section className="mb-2">Price details · part of this agreement</Section>
           <AmountRow label={`Charter price · ${legAircraft(booking, (pricing.legs[0]?.leg || ({} as any)) as any, 0).name || "aircraft"} · ${tripWord(booking)}`} amount={docMoney(pricing.charterTotal, cur)} />
@@ -395,54 +418,14 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
           {(feeItems.length > 0 || pricing.passengerFees.length > 0) && (
             <>
               <Section className="mt-4 mb-2">Passenger fees · at cost, per leg</Section>
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr className="border-b-2 border-[#111827]">
-                    <th className={thCls}>Leg</th>
-                    <th className={thCls}>Charge</th>
-                    <th className={`${thCls} text-right`}>Passengers</th>
-                    <th className={`${thCls} text-right`}>Rate</th>
-                    <th className={`${thCls} text-right`}>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {feeItems.length
-                    ? feeItems.flatMap((f: any, fi: number) =>
-                        (f.legs || []).map((n: number) => {
-                          const leg: any = legsLive[n - 1] || {};
-                          const qty = f.charged === "pax" ? Number(leg.paxCount) || Number(f.pax) || 0 : 1;
-                          return (
-                            <tr key={`${fi}-${n}`} className="border-b border-[#E5E7EB]">
-                              <td className="py-[5px] px-[6px]">{n}</td>
-                              <td className="py-[5px] px-[6px]">{f.description || "Passenger charge"}</td>
-                              <td className="py-[5px] px-[6px] text-right">{f.charged === "pax" ? qty : "flat"}</td>
-                              <td className="py-[5px] px-[6px] text-right">{docMoney(f.amount, cur)}</td>
-                              <td className="py-[5px] px-[6px] text-right">{docMoney((Number(f.amount) || 0) * qty, cur)}</td>
-                            </tr>
-                          );
-                        })
-                      )
-                    : pricing.passengerFees.map((f, i) => (
-                        <tr key={i} className="border-b border-[#E5E7EB]">
-                          <td className="py-[5px] px-[6px]">—</td>
-                          <td className="py-[5px] px-[6px]" colSpan={3}>
-                            {f.label}
-                          </td>
-                          <td className="py-[5px] px-[6px] text-right">{docMoney(f.amount, cur)}</td>
-                        </tr>
-                      ))}
-                </tbody>
-              </table>
+              <FeeTable booking={booking} />
             </>
           )}
 
           {rows.length > 0 && (
             <>
               <Section className="mt-4 mb-2">Additional services</Section>
-              <ServiceDetailsInline booking={booking} showPrices={opts.showServicePrices} currency={cur} />
-              {!opts.showServicePrices && (
-                <div className="text-[#6B7280] mt-1">Individual service prices are hidden on this document (desk setting). The total on page 1 is binding.</div>
-              )}
+              <ServiceTable booking={booking} showPrices={opts.showServicePrices} />
             </>
           )}
 
@@ -454,7 +437,7 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
 
       {/* ───────── Page 5 · annex: pets and weapons per leg ───────── */}
       <DocPage footerLeft={footer} page={5} pages={pages}>
-        <Letterhead />
+        <TitleBlock title="Charter agreement" id={number} extra={<div className="text-[11px] text-[#7a838d]">Annex · pets and weapons</div>} meta={[]} />
         <Section className="mb-2">Annex · pets and weapons per leg</Section>
         {hasAnnex ? (
           <table className="w-full border-collapse text-[12px]">
@@ -512,7 +495,7 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
 
       {/* ───────── Page 6 · e-signature certificate ───────── */}
       <DocPage footerLeft={footer} page={6} pages={pages}>
-        <Letterhead />
+        <TitleBlock title="Charter agreement" id={number} extra={<div className="text-[11px] text-[#7a838d]">E-signature certificate</div>} meta={[]} />
         <Section className="mb-2">E-signature certificate</Section>
         <table className="w-full border-collapse text-[12px]">
           <tbody>

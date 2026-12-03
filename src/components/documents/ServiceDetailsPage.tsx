@@ -3,7 +3,7 @@
 import React from "react";
 import type { Booking } from "@/types/aviation";
 import { docMoney, passengerFeeRows, serviceRows } from "@/lib/documentData";
-import { DocPage, Letterhead, Section, thCls } from "./docKit";
+import { DocPage, TitleBlock, Section, thCls } from "./docKit";
 
 /** "Service details" page shared by the quotation (page 2) and the charter agreement (page 3). */
 export function hasServiceDetails(booking: Booking): boolean {
@@ -32,8 +32,7 @@ export default function ServiceDetailsPage({
 
   return (
     <DocPage footerLeft={footerLeft} page={page} pages={pages}>
-      <Letterhead />
-      <h2 className="text-[24px] leading-none font-bold tracking-tight text-[#111827] m-0 mb-6">Service details</h2>
+      <TitleBlock title="Service details" id={String(footerLeft || "").split(" · ")[0]} meta={[]} />
 
       {rows.length > 0 && (
         <>

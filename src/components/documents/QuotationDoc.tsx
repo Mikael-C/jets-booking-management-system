@@ -8,27 +8,22 @@ import {
   settingsFor,
   clientParty,
   docOptions,
-  legRange,
   sameAircraftAllLegs,
-  serviceRows,
-  servicesSummary,
-  tripWord,
   docMoney,
   documentPricing,
   fmtDate,
-  fmtDay,
-  fmtDuration,
+  fmtStamp,
   legAircraft,
-  legTiming,
   parseDocDate,
-  placeOf,
   quoteNo,
   representative,
+  aircraftPhotos,
+  agreementLinksFor,
+  cityOf,
   FLOATING_FLEET_TEXT
 } from "@/lib/documentData";
-import { AmountRow, DocPage, Label, Letterhead, PartyBlock, PhotoBox, Ph, RepBlock, Section, TitleBlock, mono, thCls, useDocSettings } from "./docKit";
-import ServiceDetailsPage from "./ServiceDetailsPage";
-import TaxRows from "./TaxRows";
+import { DocPage, DocPhotos, GoldBox, Ph, RecBadge, Section, TitleBlock, tdCls, thCls, totCls, useDocSettings } from "./docKit";
+import { CancellationTable, FeeTable, LegsTable, PriceBlock, ServiceTable } from "./docBlocks";
 import type { QuoteOption } from "@/lib/quoteOptions";
 
 interface QuotationDocProps {
@@ -61,442 +56,271 @@ function validUntil(raw?: string): string {
 }
 
 export default function QuotationDoc({ booking }: QuotationDocProps) {
-  const b: any = booking;
-  const isOptions = b.quoteKind === "options" && Array.isArray(b.options) && b.options.length > 1;
-  if (isOptions) return <OptionsQuotationDoc booking={booking} />;
-  return <SingleQuotationDoc booking={booking} />;
+  return <QuotationPages booking={booking} />;
 }
 
-function SingleQuotationDoc({ booking }: QuotationDocProps) {
-  const settings = settingsFor(booking, useDocSettings());
-  const { users } = useAviation() as any;
-  const company = settings.company;
-  const cardFee = settings.pricing?.cardFeePercent ?? 3.5;
-  const pricing = documentPricing(booking, cardFee);
-  const cur = pricing.currency;
-  const party = clientParty(booking);
-  const rep = representative(booking, users || [], company);
-  const number = quoteNo(booking);
-  const issued = fmtDate((booking as any).quoteSentAt || booking.createdAt || booking.updatedAt);
-  const opts = docOptions(booking);
-  const rows = serviceRows(booking);
-  const servicesSum = pricing.services.reduce((s, l) => s + l.amount, 0);
-  const servicePage = opts.servicesOneLine && rows.length > 0;
-  const pages = servicePage ? 2 : 1;
-  const footer = `${number} · ${party.name}`;
-  const same = sameAircraftAllLegs(booking);
-  const vatText = company.vatWording || company.vatExemptionClause;
-
-  // Aircraft cards: one card when every leg flies the same aircraft, else one per leg
-  const aircraftGroups = same
-    ? [{ nums: pricing.legs.map((l) => l.legNumber), leg: pricing.legs[0]?.leg, index: 0 }]
-    : pricing.legs.map((l) => ({ nums: [l.legNumber], leg: l.leg, index: l.index }));
-
-  return (
-    <div className="quotation-document bg-transparent select-none print:max-w-none">
-      <DocPage footerLeft={footer} page={1} pages={pages}>
-        <Letterhead />
-        <TitleBlock
-          title="Charter quotation"
-          meta={[
-            { label: "Quote", value: number, mono: true },
-            { label: "Date", value: issued || <Ph label="date" /> },
-            { label: "Valid until", value: validUntil(booking.quoteExpirationDate) || <Ph label="validity" /> },
-            { label: "Currency", value: cur }
-          ]}
-        />
-
-        <div className="grid grid-cols-2 gap-10 mb-6">
-          <PartyBlock label="Prepared for" party={party} />
-          <RepBlock label="Your representative" rep={rep} />
-        </div>
-
-        <Section className="mb-2">Itinerary</Section>
-        <table className="w-full border-collapse mb-1">
-          <thead>
-            <tr className="border-b-2 border-[#111827]">
-              <th className={`${thCls} w-[40px]`}>Leg</th>
-              <th className={thCls}>Date</th>
-              <th className={thCls}>From</th>
-              <th className={thCls}>To</th>
-              <th className={`${thCls} text-right`}>Departs (LT)</th>
-              <th className={`${thCls} text-right`}>Arrives (LT)</th>
-              <th className={`${thCls} text-right`}>Flight time</th>
-              <th className={`${thCls} text-right w-[44px]`}>Pax</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pricing.legs.map(({ leg, index, legNumber }) => {
-              const t = legTiming(leg, legAircraft(booking, leg, index) as any);
-              const pax = leg.paxCount || leg.passengers?.length || 0;
-              const depFbo = realFbo(leg, "departure");
-              const arrFbo = realFbo(leg, "arrival");
-              return (
-                <tr key={`it-${legNumber}-${index}`} className="border-b border-[#E5E7EB] align-top">
-                  <td className="py-[8px] px-[6px]">{legNumber}</td>
-                  <td className="py-[8px] px-[6px] whitespace-nowrap">{fmtDay(leg.flightDate)}</td>
-                  <td className="py-[8px] px-[6px]">
-                    <div className="font-bold">{leg.origin?.icao}</div>
-                    <div className="text-[11.5px] text-[#6B7280]">
-                      {placeOf(leg.origin)}
-                      {depFbo ? ` · ${depFbo}` : ""}
-                    </div>
-                  </td>
-                  <td className="py-[8px] px-[6px]">
-                    <div className="font-bold">{leg.destination?.icao}</div>
-                    <div className="text-[11.5px] text-[#6B7280]">
-                      {placeOf(leg.destination)}
-                      {arrFbo ? ` · ${arrFbo}` : ""}
-                    </div>
-                  </td>
-                  <td className={`py-[8px] px-[6px] text-right ${mono}`}>{t.dep || "—"}</td>
-                  <td className={`py-[8px] px-[6px] text-right ${mono}`}>
-                    {t.arr || "—"}
-                    {t.dayOffset > 0 ? <sup className="text-[9px] font-bold ml-0.5">+{t.dayOffset}</sup> : null}
-                  </td>
-                  <td className={`py-[8px] px-[6px] text-right ${mono}`}>{fmtDuration(t.minutes) || "—"}</td>
-                  <td className="py-[8px] px-[6px] text-right">{pax || ""}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <p className="text-[11.5px] text-[#6B7280] mt-1 mb-5">Times are local at each airport; flight times are estimates.</p>
-
-        <div className="space-y-3 mb-2">
-          {aircraftGroups.map((g) => {
-            if (!g.leg) return null;
-            const ac = legAircraft(booking, g.leg, g.index);
-            const label = pricing.legs.length > 1 ? `Aircraft · ${legRange(g.nums)}` : "Aircraft";
-            return (
-              <div key={`ac-${g.nums.join("-")}`} className="border border-[#D1D5DB] rounded-[10px] p-3 pl-3.5 grid grid-cols-[1fr_290px] gap-5">
-                <div>
-                  <Label className="mb-1.5">{label}</Label>
-                  <div className="font-bold text-[14px] mb-1.5">
-                    {ac.name || <Ph label="Aircraft" />}
-                    {ac.category ? ` · ${ac.category}` : ""}
-                  </div>
-                  <div className="grid grid-cols-[150px_1fr] gap-y-[3px]">
-                    <Label>Built · refurbished</Label>
-                    <span>
-                      {ac.built || "—"} · {ac.refurbished || "—"}
-                    </span>
-                    <Label>Seats</Label>
-                    <span>{ac.seats || "—"}</span>
-                    <Label>Lavatory</Label>
-                    <span>{ac.lavatory || "—"}</span>
-                    <Label>Cabin</Label>
-                    <span>{ac.smoking || "—"}</span>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 content-start">
-                  <PhotoBox src={ac.exterior} label="Exterior" />
-                  <PhotoBox src={ac.cabin} label="Cabin" />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        {(booking as any).floatingFleet && <p className="text-[11.5px] text-[#6B7280] mt-1 mb-1">{FLOATING_FLEET_TEXT}</p>}
-        <p className="text-[11.5px] text-[#6B7280] mt-1 mb-6">
-          Photos are representative until the aircraft is assigned. Each flight is operated by an approved AOC holder (the operating carrier); the
-          registration and flight number of each leg are confirmed on the flight brief.
-        </p>
-
-        <Section className="mb-2">Price</Section>
-        <div className="grid grid-cols-[1fr_230px] gap-6 items-start">
-          <div>
-            {opts.showPricePerLeg ? (
-              pricing.legs.map(({ leg, legNumber, price, index }) => (
-                <AmountRow
-                  key={`p-${index}`}
-                  label={`Charter price · leg ${legNumber} · ${leg.origin?.icao || ""} → ${leg.destination?.icao || ""}`}
-                  amount={docMoney(price, cur)}
-                />
-              ))
-            ) : (
-              <AmountRow label={`Charter price · ${tripWord(booking)}`} amount={docMoney(pricing.charterTotal, cur)} />
-            )}
-            {pricing.passengerFees.map((f, i) => (
-              <AmountRow key={`f-${i}`} label={f.label} amount={docMoney(f.amount, cur)} />
-            ))}
-            {servicePage ? (
-              <AmountRow
-                label={`Additional services · ${servicesSummary(rows)} (details on page 2)`}
-                amount={servicesSum > 0 ? docMoney(servicesSum, cur) : "Included"}
-              />
-            ) : (
-              pricing.services.map((s, i) => (
-                <AmountRow key={`s-${i}`} label={s.label} amount={s.included ? "Included" : docMoney(s.amount, cur)} />
-              ))
-            )}
-            <TaxRows booking={booking} vat={pricing.vat} currency={cur} fallbackWording={vatText} />
-            <div className="flex items-baseline justify-between px-[6px] py-[8px] border-b-2 border-[#111827]">
-              <span className="font-bold">Total</span>
-              <span className="font-bold text-[16px]">{docMoney(pricing.total, cur)}</span>
-            </div>
-          </div>
-          <div className="space-y-3 pt-1">
-            <div className="border border-[#D1D5DB] rounded-[8px] p-3">
-              <Label>Bank transfer</Label>
-              <div className="mt-1 font-bold">{docMoney(pricing.total, cur)}</div>
-              <div>no surcharge</div>
-            </div>
-            <div className="border border-[#D1D5DB] rounded-[8px] p-3">
-              <Label>Card</Label>
-              <div className="mt-1 font-bold">{docMoney(pricing.card, cur)}</div>
-              <div>includes {cardFee} % card fee</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-[#D1D5DB] mt-6 pt-3 text-[12px] text-[#374151]">
-          <strong className="text-[#111827]">Next step.</strong> To book, confirm with your representative. A charter agreement is issued for signature; the
-          booking is final once it is signed. This quotation is subject to aircraft availability at the time of booking, slots, permits and operator
-          confirmation. Prices are valid until the date above. Cancellation terms are set out in the charter agreement.
-        </div>
-      </DocPage>
-
-      {servicePage && (
-        <ServiceDetailsPage booking={booking} footerLeft={footer} page={2} pages={pages} showPrices={opts.showServicePrices} currency={cur} />
-      )}
-    </div>
-  );
-}
+type Spec = { letter: string; name: string; category: string; built: string; refurbished: string; seats: string; lavatory: string; smoking: string; photos: { src: string; label: string }[]; floating: boolean; charter: number; total: number; taxes?: number; perLeg: { leg: number; name: string; price?: number }[] };
 
 /**
- * Options quotation (build pack R-027 extension, §6 F6): page 1 compares the options, then one page per option
- * (aircraft and price), then the services page. Fees and services are the same for every option.
+ * Charter quotation (prototype documents.html · 1): page 1 with the flights and, for an options quote, the comparison;
+ * one page per option (photos, aircraft, price); the details page in smaller type (services, passenger fees per leg,
+ * cancellation, terms). A single quote prints its aircraft and price on page 1.
  */
-function OptionsQuotationDoc({ booking }: QuotationDocProps) {
+function QuotationPages({ booking }: QuotationDocProps) {
   const b: any = booking;
   const settings = settingsFor(booking, useDocSettings());
   const { users } = useAviation() as any;
   const company = settings.company;
-  const cardFee = settings.pricing?.cardFeePercent ?? 3.5;
-  const pricing = documentPricing(booking, cardFee);
+  const pricing = documentPricing(booking, settings.pricing?.cardFeePercent ?? 3.5);
   const cur = pricing.currency;
   const party = clientParty(booking);
   const rep = representative(booking, users || [], company);
   const number = quoteNo(booking);
-  const issued = fmtDate(b.quoteSentAt || booking.createdAt || booking.updatedAt);
   const opts = docOptions(booking);
-  const rows = serviceRows(booking);
-  const servicesSum = pricing.services.reduce((x, l) => x + l.amount, 0);
-  const options: QuoteOption[] = (b.options as QuoteOption[]).filter((o) => o && !o.closed);
-  const servicePage = rows.length > 0 && opts.servicesOneLine;
-  const pages = 1 + options.length + (servicePage ? 1 : 0);
-  const footer = `${number} · ${party.name}`;
+  const links = agreementLinksFor(booking, settings);
   const vatText = company.vatWording || company.vatExemptionClause;
-  const recommended = String(b.recommendedOption || "");
-  const legs = pricing.legs;
-  const legLabel = (i: number) => {
-    const l = legs[i]?.leg;
-    return l ? `${l.origin?.icao || ""} → ${l.destination?.icao || ""}` : `leg ${i + 1}`;
+  const legs = pricing.legs.map((x) => x.leg as any);
+  const anyPets = legs.some((l) => l?.pets && (l.pets.hasPets || Number(l.pets.petCount) > 0));
+  const largest = Math.max(0, ...legs.map((l) => Number(l.paxCount) || l.passengers?.length || 0));
+  const issuedAt = b.quoteSentAt || booking.createdAt || booking.updatedAt;
+  const trip = legs.length ? [cityOf(legs[0].origin) || legs[0].origin?.icao, ...legs.map((l) => cityOf(l.destination) || l.destination?.icao)].join(" → ") : "";
+  const curator = String(b.agentName || "").trim();
+
+  // Option A is the quote's own aircraft; B–D from the saved options
+  const l0 = legs[0];
+  const acA = l0 ? legAircraft(booking, l0, 0) : null;
+  const same = sameAircraftAllLegs(booking);
+  const specA: Spec = {
+    letter: "A",
+    name: acA?.name || "",
+    category: acA?.category || "",
+    built: acA?.built || "",
+    refurbished: acA?.refurbished || "",
+    seats: acA?.seats || "",
+    lavatory: acA?.lavatory || "",
+    smoking: acA?.smoking || "",
+    photos: aircraftPhotos(booking),
+    floating: Boolean(b.floatingFleet),
+    charter: pricing.charterTotal,
+    total: pricing.total,
+    perLeg: same ? [] : pricing.legs.map((x) => ({ leg: x.legNumber, name: legAircraft(booking, x.leg, x.index).name, price: opts.showPricePerLeg ? x.price : undefined }))
   };
+  const saved: QuoteOption[] = Array.isArray(b.options) ? (b.options as QuoteOption[]).filter((o) => o && !o.closed) : [];
+  const isOptions = b.quoteKind === "options" && saved.length > 1;
+  const specs: Spec[] = isOptions
+    ? saved.map((o) =>
+        o.letter === "A"
+          ? { ...specA, charter: Number(o.charterPrice) || specA.charter, total: Number(o.clientTotal) || specA.total }
+          : {
+              letter: o.letter,
+              name: o.sameAircraft === false ? (o.legs || []).map((l) => l.aircraftName).filter(Boolean).join(" / ") : o.aircraftName,
+              category: o.category || "",
+              built: o.year ? String(o.year) : "",
+              refurbished: "",
+              seats: o.seats ? String(o.seats) : "",
+              lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes" : "",
+              smoking: "",
+              photos: o.image ? [{ src: o.image, label: "Exterior" }] : [],
+              floating: Boolean(o.floatingFleet),
+              charter: Number(o.charterPrice) || 0,
+              total: Number(o.clientTotal) || 0,
+              taxes: Number(o.taxes) || 0,
+              perLeg:
+                o.sameAircraft === false
+                  ? (o.legs || []).map((l, i) => ({ leg: i + 1, name: l.aircraftName, price: Array.isArray(o.legCharter) && opts.showPricePerLeg ? Number(o.legCharter[i]) || 0 : undefined }))
+                  : []
+            }
+      )
+    : [specA];
+  const recommended = isOptions ? String(b.recommendedOption || "") : "";
+  const optionPages = isOptions ? specs.length : 0;
+  const pages = 1 + optionPages + 1;
+  const detailsPage = pages;
+  const footer = `${number} · ${party.name}`;
+
+  const meta = [
+    { label: "Prepared for", value: <>{party.name || <Ph label="client" />}{party.attn && party.attn !== party.name ? <><br />{party.attn}</> : null}</> },
+    { label: curator ? "Your Curator" : "Your contact", value: curator || rep.name || <Ph label="representative" /> },
+    { label: "Issued", value: fmtStamp(issuedAt).replace(", ", " · ") || <Ph label="date" /> },
+    { label: "Valid until", value: <b>{validUntil(booking.quoteExpirationDate) || "—"}</b> },
+    { label: "Trip", value: trip || "—" },
+    { label: "Account", value: party.account || booking.accountNumber || "—" }
+  ];
+  const specRows: [string, (s: Spec) => React.ReactNode][] = [
+    ["Aircraft", (s) => s.name || "—"],
+    ["Category", (s) => s.category || "—"],
+    ["Built · refurbished", (s) => `${s.built || "—"} · ${s.refurbished || "—"}`],
+    ["Seats", (s) => s.seats || "—"],
+    ["Lavatory", (s) => s.lavatory || "—"],
+    ["Smoking", (s) => s.smoking || "—"]
+  ];
+  const specTable = (s: Spec) => (
+    <table className="w-full border-collapse mt-3 mb-2">
+      <tbody>
+        {specRows.slice(1).map(([label, fn]) => (
+          <tr key={label}>
+            <td className={`${tdCls} text-[#7a838d] w-[38%]`}>{label}</td>
+            <td className={tdCls}>{fn(s)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  const perLegTable = (s: Spec) =>
+    s.perLeg.length ? (
+      <table className="w-full border-collapse mt-2 mb-2">
+        <thead>
+          <tr>
+            <th className={thCls}>Leg</th>
+            <th className={thCls}>Aircraft</th>
+            {s.perLeg.some((x) => x.price !== undefined) && <th className={`${thCls} text-right`}>Charter</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {s.perLeg.map((x) => (
+            <tr key={x.leg}>
+              <td className={tdCls}>{x.leg}</td>
+              <td className={tdCls}>{x.name || "—"}</td>
+              {x.price !== undefined && <td className={`${tdCls} text-right whitespace-nowrap`}>{docMoney(x.price, cur)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : null;
+
+  const howToBook = isOptions ? (
+    <GoldBox>
+      <b>How to book:</b> tell {curator ? "your Curator" : "us"} which option you choose. We recheck the aircraft, then send the charter agreement for online signature. The booking is made when you sign.
+    </GoldBox>
+  ) : (
+    <GoldBox>
+      <b>How to book:</b> confirm with {curator ? "your Curator" : "us"}. We recheck the aircraft, then send the charter agreement for online signature. The booking is made when you sign.
+    </GoldBox>
+  );
 
   return (
     <div className="quotation-document bg-transparent select-none print:max-w-none">
+      {/* ── Page 1 ── */}
       <DocPage footerLeft={footer} page={1} pages={pages}>
-        <Letterhead />
-        <TitleBlock
-          title="Charter quotation · options"
-          meta={[
-            { label: "Quote", value: number, mono: true },
-            { label: "Date", value: issued || <Ph label="date" /> },
-            { label: "Valid until", value: validUntil(booking.quoteExpirationDate) || <Ph label="validity" /> },
-            { label: "Currency", value: cur }
-          ]}
-        />
-        <div className="grid grid-cols-2 gap-10 mb-6">
-          <PartyBlock label="Prepared for" party={party} />
-          <RepBlock label="Your representative" rep={rep} />
-        </div>
+        <TitleBlock title="Charter quotation" id={number} extra={isOptions ? <div className="text-[11px] text-[#7a838d]">{specs.length} options</div> : undefined} meta={meta} />
+        <Section className="mt-0">Your flights</Section>
+        <LegsTable booking={booking} />
+        <div className="text-[10.5px] text-[#7a838d]">{anyPets ? "Pets travel in the cabin. " : ""}Times are local. Arrival times are estimates from the flight time.</div>
 
-        <Section className="mb-2">Itinerary</Section>
-        <table className="w-full border-collapse mb-5">
-          <thead>
-            <tr className="border-b-2 border-[#111827]">
-              <th className={`${thCls} w-[40px]`}>Leg</th>
-              <th className={thCls}>Date</th>
-              <th className={thCls}>From</th>
-              <th className={thCls}>To</th>
-              <th className={`${thCls} text-right`}>Departs (LT)</th>
-              <th className={`${thCls} text-right w-[44px]`}>Pax</th>
-            </tr>
-          </thead>
-          <tbody>
-            {legs.map(({ leg, index, legNumber }) => (
-              <tr key={`oit-${index}`} className="border-b border-[#E5E7EB] align-top">
-                <td className="py-[8px] px-[6px]">{legNumber}</td>
-                <td className="py-[8px] px-[6px] whitespace-nowrap">{fmtDay(leg.flightDate)}</td>
-                <td className="py-[8px] px-[6px]">
-                  <div className="font-bold">{leg.origin?.icao}</div>
-                  <div className="text-[11.5px] text-[#6B7280]">{placeOf(leg.origin)}</div>
-                </td>
-                <td className="py-[8px] px-[6px]">
-                  <div className="font-bold">{leg.destination?.icao}</div>
-                  <div className="text-[11.5px] text-[#6B7280]">{placeOf(leg.destination)}</div>
-                </td>
-                <td className={`py-[8px] px-[6px] text-right ${mono}`}>{(leg as any).departureTimeLocal || (leg as any).departureTime || "—"}</td>
-                <td className="py-[8px] px-[6px] text-right">{leg.paxCount || leg.passengers?.length || ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <Section className="mb-2">Your options</Section>
-        <table className="w-full border-collapse mb-2">
-          <thead>
-            <tr className="border-b-2 border-[#111827]">
-              <th className={`${thCls} w-[56px]`}>Option</th>
-              <th className={thCls}>Aircraft</th>
-              <th className={thCls}>Category</th>
-              <th className={`${thCls} text-right`}>Seats</th>
-              <th className={`${thCls} text-right`}>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {options.map((o) => (
-              <tr key={`cmp-${o.letter}`} className="border-b border-[#E5E7EB]">
-                <td className="py-[8px] px-[6px] font-bold">
-                  {o.letter}
-                  {recommended === o.letter ? <span className="ml-1 text-[11px] font-semibold text-[#8a5a00]">recommended</span> : null}
-                </td>
-                <td className="py-[8px] px-[6px]">
-                  {o.sameAircraft ? o.aircraftName : (o.legs || []).map((l) => l.aircraftName).filter(Boolean).join(" / ")}
-                  {o.year ? ` · ${o.year}` : ""}
-                </td>
-                <td className="py-[8px] px-[6px]">{o.category || "—"}</td>
-                <td className="py-[8px] px-[6px] text-right">{o.seats || "—"}</td>
-                <td className="py-[8px] px-[6px] text-right font-bold">{docMoney(Number(o.clientTotal) || 0, cur)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="text-[11.5px] text-[#6B7280] mt-1 mb-6">
-          Totals include the services, passenger fees and taxes shown on each option page. One page per option follows.
-        </p>
-
-        <div className="border-t border-[#D1D5DB] mt-6 pt-3 text-[12px] text-[#374151]">
-          <strong className="text-[#111827]">Next step.</strong> Choose one option with your representative. The desk rechecks that aircraft's
-          availability and issues the charter agreement for signature; the booking is final once it is signed. Options are subject to aircraft
-          availability, slots, permits and operator confirmation, and are valid until the date above.
-        </div>
+        {isOptions ? (
+          <>
+            <Section>Compare the options</Section>
+            <table className="w-full border-collapse mt-1 mb-2">
+              <thead>
+                <tr>
+                  <th className={thCls} />
+                  {specs.map((s) => (
+                    <th key={s.letter} className={thCls}>
+                      Option {s.letter}
+                      {recommended === s.letter ? <RecBadge /> : null}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {specRows.map(([label, fn]) => (
+                  <tr key={label}>
+                    <td className={`${tdCls} text-[#7a838d]`}>{label}</td>
+                    {specs.map((s) => (
+                      <td key={s.letter} className={tdCls}>
+                        {fn(s)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {largest > 0 && (
+                  <tr>
+                    <td className={`${tdCls} text-[#7a838d]`}>Seats for the largest leg ({largest})</td>
+                    {specs.map((s) => (
+                      <td key={s.letter} className={tdCls}>
+                        {Number(s.seats) ? (Number(s.seats) >= largest ? "✓ fits" : "✗") : "—"}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+                <tr>
+                  <td className={totCls}>Total price</td>
+                  {specs.map((s) => (
+                    <td key={s.letter} className={totCls}>
+                      {docMoney(s.total, cur)}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+            {howToBook}
+            <div className="text-[10.5px] text-[#7a838d]">
+              Prices include all passenger fees, the additional services on page {detailsPage} and the taxes shown. Each option has its own page.
+            </div>
+          </>
+        ) : (
+          <>
+            <Section>Aircraft · {specA.name || <Ph label="aircraft" />}</Section>
+            <DocPhotos photos={specA.photos} height={110} />
+            {specA.floating && <div className="text-[10.5px] text-[#7a838d] mt-[6px]">{FLOATING_FLEET_TEXT}</div>}
+            {specTable(specA)}
+            {perLegTable(specA)}
+            <Section>Price</Section>
+            <PriceBlock booking={booking} detailsRef={`page ${detailsPage}`} fallbackWording={vatText} />
+            {howToBook}
+          </>
+        )}
       </DocPage>
 
-      {options.map((o, i) => {
-        const total = Number(o.clientTotal) || 0;
-        const card = Math.round(total * (1 + (Number(cardFee) || 0) / 100) * 100) / 100;
-        const perLeg = o.sameAircraft === false && Array.isArray(o.legCharter) && o.legCharter.length === legs.length;
-        return (
-          <DocPage key={`op-${o.letter}`} footerLeft={footer} page={2 + i} pages={pages}>
-            <TitleBlock
-              title={`Option ${o.letter}${recommended === o.letter ? " · recommended" : ""}`}
-              meta={[
-                { label: "Quote", value: number, mono: true },
-                { label: "Currency", value: cur }
-              ]}
-            />
-            <Section className="mb-2">Aircraft</Section>
-            {o.sameAircraft !== false ? (
-              <div className="border border-[#D1D5DB] rounded-[10px] p-3 pl-3.5 grid grid-cols-[1fr_200px] gap-5 mb-6">
-                <div>
-                  <div className="font-bold text-[14px] mb-1.5">
-                    {o.aircraftName || <Ph label="Aircraft" />}
-                    {o.category ? ` · ${o.category}` : ""}
-                  </div>
-                  <div className="grid grid-cols-[150px_1fr] gap-y-[3px]">
-                    <Label>Built</Label>
-                    <span>{o.year || "—"}</span>
-                    <Label>Seats</Label>
-                    <span>{o.seats || "—"}</span>
-                    <Label>Lavatory</Label>
-                    <span>{o.lavatory === false ? "No" : "Yes"}</span>
-                    <Label>Legs</Label>
-                    <span>All legs</span>
-                  </div>
-                </div>
-                <PhotoBox src={o.image} label="Exterior" />
-              </div>
-            ) : (
-              <table className="w-full border-collapse mb-6">
-                <thead>
-                  <tr className="border-b-2 border-[#111827]">
-                    <th className={`${thCls} w-[40px]`}>Leg</th>
-                    <th className={thCls}>Route</th>
-                    <th className={thCls}>Aircraft</th>
-                    <th className={thCls}>Category</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(o.legs || []).map((l, li) => (
-                    <tr key={`opl-${li}`} className="border-b border-[#E5E7EB]">
-                      <td className="py-[8px] px-[6px]">{l.legNo}</td>
-                      <td className="py-[8px] px-[6px]">{legLabel(li)}</td>
-                      <td className="py-[8px] px-[6px] font-semibold">{l.aircraftName || "—"}</td>
-                      <td className="py-[8px] px-[6px]">{l.category || "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-
-            <Section className="mb-2">Price</Section>
-            <div className="grid grid-cols-[1fr_230px] gap-6 items-start">
-              <div>
-                {perLeg ? (
-                  (o.legCharter as number[]).map((amount, li) => (
-                    <AmountRow key={`olc-${li}`} label={`Charter price · leg ${li + 1} · ${legLabel(li)}`} amount={docMoney(amount, cur)} />
-                  ))
-                ) : (
-                  <AmountRow label={`Charter price · ${tripWord(booking)}`} amount={docMoney(Number(o.charterPrice) || 0, cur)} />
-                )}
-                {pricing.passengerFees.map((fee, fi) => (
-                  <AmountRow key={`of-${fi}`} label={fee.label} amount={docMoney(fee.amount, cur)} />
-                ))}
-                {servicePage ? (
-                  <AmountRow
-                    label={`Additional services · ${servicesSummary(rows)} (details on page ${pages})`}
-                    amount={servicesSum > 0 ? docMoney(servicesSum, cur) : "Included"}
-                  />
-                ) : (
-                  pricing.services.map((sv, si) => <AmountRow key={`os-${si}`} label={sv.label} amount={sv.included ? "Included" : docMoney(sv.amount, cur)} />)
-                )}
-                {Number(o.taxes) > 0 ? (
-                  <AmountRow label="Taxes" amount={docMoney(Number(o.taxes) || 0, cur)} />
-                ) : vatText ? (
-                  <div className="px-[6px] py-[7px] text-[11.5px] text-[#6B7280]">{vatText}</div>
-                ) : null}
-                <div className="flex items-baseline justify-between px-[6px] py-[8px] border-b-2 border-[#111827]">
-                  <span className="font-bold">Total · option {o.letter}</span>
-                  <span className="font-bold text-[16px]">{docMoney(total, cur)}</span>
-                </div>
-              </div>
-              <div className="space-y-3 pt-1">
-                <div className="border border-[#D1D5DB] rounded-[8px] p-3">
-                  <Label>Bank transfer</Label>
-                  <div className="mt-1 font-bold">{docMoney(total, cur)}</div>
-                  <div>no surcharge</div>
-                </div>
-                <div className="border border-[#D1D5DB] rounded-[8px] p-3">
-                  <Label>Card</Label>
-                  <div className="mt-1 font-bold">{docMoney(card, cur)}</div>
-                  <div>includes {cardFee} % card fee</div>
-                </div>
-              </div>
+      {/* ── One page per option ── */}
+      {isOptions &&
+        specs.map((s, i) => (
+          <DocPage key={s.letter} footerLeft={footer} page={2 + i} pages={pages}>
+            <TitleBlock title="Charter quotation" id={number} extra={<div className="text-[11px] text-[#7a838d]">Option {s.letter}</div>} meta={[]} />
+            <Section className="mt-0">
+              Option {s.letter} · {s.name || "aircraft"}
+              {recommended === s.letter ? <RecBadge /> : null}
+            </Section>
+            <DocPhotos photos={s.photos} height={120} />
+            {s.floating && <div className="text-[10.5px] text-[#7a838d] mt-[6px]">{FLOATING_FLEET_TEXT}</div>}
+            {specTable(s)}
+            {perLegTable(s)}
+            <Section>Price · option {s.letter}</Section>
+            <PriceBlock booking={booking} charter={s.charter} total={s.total} taxes={s.taxes} detailsRef={`page ${detailsPage}`} fallbackWording={vatText} />
+            <div className="text-[10.5px] text-[#7a838d]">
+              {s.perLeg.length ? "Each leg has its own aircraft and operator." : "Same aircraft and operator on every leg, so the charter is one price for the trip."}
             </div>
-            {o.floatingFleet && <p className="text-[11.5px] text-[#6B7280] mt-6 mb-0">{FLOATING_FLEET_TEXT}</p>}
-            <p className="text-[11.5px] text-[#6B7280] mt-6">
-              Photos are representative until the aircraft is assigned. Each flight is operated by an approved AOC holder (the operating carrier).
-            </p>
           </DocPage>
-        );
-      })}
+        ))}
 
-      {servicePage && (
-        <ServiceDetailsPage booking={booking} footerLeft={footer} page={pages} pages={pages} showPrices={opts.showServicePrices} currency={cur} />
-      )}
+      {/* ── Details (smaller type) ── */}
+      <DocPage footerLeft={footer} page={detailsPage} pages={pages}>
+        <TitleBlock title="Charter quotation" id={number} extra={<div className="text-[11px] text-[#7a838d]">Details</div>} meta={[]} />
+        <div className="text-[10.5px] leading-[1.45]">
+          <Section className="mt-0">Additional services{isOptions ? " · same for every option" : ""}</Section>
+          <ServiceTable booking={booking} showPrices={opts.showServicePrices} />
+          <Section>Passenger fees{isOptions ? " · same for every option" : ""}</Section>
+          <FeeTable booking={booking} />
+          <Section>Cancellation by the client</Section>
+          <CancellationTable policy={settings.cancellationPolicy || []} />
+          <Section>Terms</Section>
+          <p className="m-0">
+            This quotation is subject to availability until the agreement is signed. It is governed by the{" "}
+            <a href={links.terms.href} className="text-[#1f4f80] underline">
+              Brokerage Terms (C1)
+            </a>
+            , the{" "}
+            <a href={links.cancellation.href} className="text-[#1f4f80] underline">
+              Cancellation Policy (C3)
+            </a>{" "}
+            and the{" "}
+            <a href={links.privacy.href} className="text-[#1f4f80] underline">
+              Privacy Notice (C5)
+            </a>
+            . {company.legalEntity || company.name} contracts with the client as principal and arranges each flight with an approved air operator.
+          </p>
+        </div>
+      </DocPage>
     </div>
   );
 }
