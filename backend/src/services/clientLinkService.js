@@ -89,6 +89,25 @@ const minus30 = (t) => {
   return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
 };
 const mapLink = (q) => (q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : '');
+const mapEmbed = (q) => (q ? `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=15&output=embed` : '');
+
+/**
+ * Where the client goes for a leg: the FBO's street address when the desk set one, else the airport's coordinates
+ * (exact pin), else the airport by name and code. Coordinates come from the airport saved on the leg.
+ */
+function placeQuery(l, side) {
+  const h = (side === 'dep' ? l.departureHandling : l.arrivalHandling) || {};
+  const a = (side === 'dep' ? l.origin : l.destination) || {};
+  const coords = a.coordinates || (side === 'dep' ? l.fromCoords : l.toCoords) || {};
+  const name = String(h.name || '').trim();
+  const address = String(h.address || '').trim();
+  if (address) return [name, address].filter(Boolean).join(', ');
+  const lat = Number(coords.lat);
+  const lng = Number(coords.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng)) return `${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const icao = code(a);
+  return [name, a.name || `${placeOf(a)} airport`, icao].filter(Boolean).join(' ');
+}
 
 /** Everything the client sees, and nothing else. */
 async function publicView(b, { company = {}, curator = null } = {}) {
@@ -147,8 +166,24 @@ async function publicView(b, { company = {}, curator = null } = {}) {
       return {
         n: i + 1,
         date: l.flightDate || '',
-        from: { code: code(l.origin), place: placeOf(l.origin), fbo: depFbo, map: mapLink(depFbo ? `${depFbo} ${code(l.origin)}` : `${placeOf(l.origin)} airport ${code(l.origin)}`) },
-        to: { code: code(l.destination), place: placeOf(l.destination), fbo: arrFbo, map: mapLink(arrFbo ? `${arrFbo} ${code(l.destination)}` : `${placeOf(l.destination)} airport ${code(l.destination)}`) },
+        from: {
+          code: code(l.origin),
+          place: placeOf(l.origin),
+          airport: (l.origin && l.origin.name) || '',
+          fbo: depFbo,
+          address: (l.departureHandling && l.departureHandling.address) || '',
+          map: mapLink(placeQuery(l, 'dep')),
+          embed: mapEmbed(placeQuery(l, 'dep'))
+        },
+        to: {
+          code: code(l.destination),
+          place: placeOf(l.destination),
+          airport: (l.destination && l.destination.name) || '',
+          fbo: arrFbo,
+          address: (l.arrivalHandling && l.arrivalHandling.address) || '',
+          map: mapLink(placeQuery(l, 'arr')),
+          embed: mapEmbed(placeQuery(l, 'arr'))
+        },
         departs: hhmm(l.departureTimeLocal || l.departureTime),
         arrives: hhmm(l.arrivalTimeLocal || l.arrivalTime),
         beAtTerminal: minus30(l.departureTimeLocal || l.departureTime),

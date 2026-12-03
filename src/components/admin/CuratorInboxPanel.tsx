@@ -103,6 +103,8 @@ export default function CuratorInboxPanel({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [about, setAbout] = useState<string>("");
+  // Picking a request or trip in the dropdown shows only its messages (and tags the reply); "" shows everything
+  const [pinned, setPinned] = useState<string>("");
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("all");
@@ -174,10 +176,15 @@ export default function CuratorInboxPanel({
   const chat = useMemo<ChatMessage[]>(
     () =>
       (current?.threads || [])
+        .filter((t) => !pinned || t.requestId === pinned || (isGeneral(pinned) && isGeneral(t.requestId)))
         .flatMap((t) => t.messages.map((m) => ({ ...m, thread: t })))
         .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime()),
-    [current]
+    [current, pinned]
   );
+  // Another Curator: show everything again
+  useEffect(() => {
+    setPinned("");
+  }, [selected, onlyEmail]);
 
   // The reply goes to the conversation of the latest message, unless the desk picks another one
   useEffect(() => {
@@ -255,8 +262,18 @@ export default function CuratorInboxPanel({
           )}
         </div>
       )}
+      {pinned && (
+        <div className="note" style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginBottom: 8 }}>
+          <span>
+            Showing only messages on <b>{isGeneral(pinned) ? "General" : pinned}</b>
+          </span>
+          <span className="link" onClick={() => setPinned("")}>
+            Show everything
+          </span>
+        </div>
+      )}
       <div style={{ maxHeight: onlyEmail ? 460 : 520, overflowY: "auto" }}>
-        {chat.length === 0 && <p className="s">No messages yet.</p>}
+        {chat.length === 0 && <p className="s">{pinned ? "No messages on this one yet. Write the first below." : "No messages yet."}</p>}
         {chat.map((m) => {
           const href = threadHref(m.thread);
           return (
@@ -278,7 +295,16 @@ export default function CuratorInboxPanel({
         <div ref={endRef} />
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <select className="in" style={{ width: 170, flex: "none" }} value={about} onChange={(e) => setAbout(e.target.value)} title="Which request or trip the message is about">
+        <select
+          className="in"
+          style={{ width: 200, flex: "none" }}
+          value={about}
+          onChange={(e) => {
+            setAbout(e.target.value);
+            setPinned(e.target.value);
+          }}
+          title="Shows only the messages on this request or trip, and tags your reply"
+        >
           <option value={`GEN:${(current.email || current.key).toLowerCase()}`}>General</option>
           {[...current.threads]
             .filter((t) => !isGeneral(t.requestId))

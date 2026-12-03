@@ -14,6 +14,9 @@ import {
 import LegPassengersPanel from "./LegPassengersPanel";
 import SeatCountsCard from "./SeatCountsCard";
 import { applyLegPassengers, legPassengerView } from "@/lib/legPassengers";
+import { useAviation } from "@/lib/aviationContext";
+import { newContactRecord } from "@/lib/personName";
+import NewContactModal from "@/components/admin/NewContactModal";
 
 interface TripPassengersTabProps {
   trip: Booking;
@@ -84,6 +87,30 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
   const [query, setQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [weaponDraft, setWeaponDraft] = useState<WeaponOnBoardRecord | null>(null);
+  const [isNewContactOpen, setNewContactOpen] = useState(false);
+  const { accounts, addContact: saveContact } = useAviation();
+  // The booking's account, so new passengers are saved in Contacts linked to it
+  const tripAccount = useMemo(() => {
+    const no = String(trip.accountNumber || "").toLowerCase();
+    const company = String(trip.client?.companyName || "").toLowerCase();
+    return (
+      accounts.find((a) => (no && String(a.accountNumber || "").toLowerCase() === no) || (no && String(a.id || "").toLowerCase() === no)) ||
+      (company ? accounts.find((a) => String(a.name || "").toLowerCase() === company) : undefined) ||
+      null
+    );
+  }, [accounts, trip.accountNumber, trip.client?.companyName]);
+  const createPassengerContact = (n: { first: string; middle: string; last: string }) => {
+    const contact = newContactRecord({
+      ...n,
+      roleTitle: "Passenger",
+      title: "Passenger",
+      associatedAccountId: tripAccount?.id,
+      associatedAccountName: tripAccount?.name || trip.client?.companyName || undefined,
+      country: tripAccount?.country || ""
+    });
+    saveContact(contact);
+    return contact.id;
+  };
   const searchRef = useRef<HTMLDivElement>(null);
   const uploadRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -325,6 +352,7 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
           legs={legView.legs}
           people={legView.people}
           canEdit={!trip.isCancelled}
+          onCreateContact={createPassengerContact}
           onSave={(people, what) =>
             onSave({
               legs: applyLegPassengers(trip.legs || [], people) as any,
@@ -420,12 +448,20 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
                 </div>
               )}
             </div>
-            <Link
-              href="/contacts"
+            <button
+              type="button"
+              onClick={() => setNewContactOpen(true)}
               className="bg-white border border-slate-200 text-slate-900 hover:bg-slate-50 px-4 py-2 rounded-lg text-sm font-semibold shadow-sm whitespace-nowrap"
             >
               New contact
-            </Link>
+            </button>
+            <NewContactModal
+              open={isNewContactOpen}
+              onClose={() => setNewContactOpen(false)}
+              defaultAccountId={tripAccount?.id}
+              defaultRole="passenger"
+              onCreated={(c) => addContact(c)}
+            />
           </div>
         </div>
 

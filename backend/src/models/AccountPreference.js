@@ -15,6 +15,8 @@ const accountPreferenceSchema = new mongoose.Schema(
       sendDocsTo: { type: String, enum: ['owner', 'assistant', 'both'], default: 'owner' },
       signsAgreement: { type: String, enum: ['owner', 'assistant'], default: 'owner' },
     },
+    // The full account as the desk created or last edited it (Accounts page · New account / Edit)
+    record: { type: mongoose.Schema.Types.Mixed, default: null },
     updatedBy: { type: String, default: '' },
   },
   { timestamps: true }

@@ -4,6 +4,8 @@ import React, { useState, useMemo, useEffect } from "react";
 import TablePager, { usePagedRows } from "@/components/ui/TablePager";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
+import NewAccountModal from "./NewAccountModal";
+import NewContactModal from "./NewContactModal";
 import { AccountRecord, AuthorizedPerson } from "@/types/aviation";
 
 interface AccountsViewProps {
@@ -28,6 +30,8 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
   const [filterPill, setFilterPill] = useState<"all" | "company" | "individual" | "agent">("all");
   const [agentFilter, setAgentFilter] = useState("all");
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isNewAccountOpen, setNewAccountOpen] = useState(false);
+  const [isAddPersonOpen, setAddPersonOpen] = useState(false);
   const [editFormData, setEditFormData] = useState<Partial<AccountRecord>>({});
 
   // Sync selectedAccountId prop
@@ -524,15 +528,11 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-gray-900">Linked Authorised Persons</h2>
               <button
-                onClick={() => {
-                  setActiveNav("contacts");
-                  if (typeof window !== "undefined") {
-                    window.history.pushState(null, "", `/contacts`);
-                  }
-                }}
+                type="button"
+                onClick={() => setAddPersonOpen(true)}
                 className="bg-[#111827] text-white hover:bg-gray-800 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm"
               >
-                + Link / Create Contact
+                + Add authorised person
               </button>
             </div>
             <div className="divide-y divide-gray-100">
@@ -673,6 +673,13 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
           </div>
         )}
 
+        <NewContactModal
+          open={isAddPersonOpen}
+          onClose={() => setAddPersonOpen(false)}
+          defaultAccountId={activeAccount.id}
+          defaultRole="authorised"
+        />
+
         {/* Edit Account Modal */}
         {isEditModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
@@ -776,7 +783,13 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-12">
       {/* Title */}
-      <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Accounts</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Accounts</h1>
+        <button type="button" onClick={() => setNewAccountOpen(true)} className="px-3.5 py-1.5 rounded-lg bg-[#111827] text-white text-xs font-semibold hover:bg-black shadow-sm">
+          + New account
+        </button>
+      </div>
+      <NewAccountModal open={isNewAccountOpen} onClose={() => setNewAccountOpen(false)} onCreated={(a) => handleOpenAccount(a)} />
 
       {/* Top Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">

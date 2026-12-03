@@ -1055,7 +1055,11 @@ router.post('/quotes/:id/confirm', async (req, res) => {
     ).catch(() => {});
     const nb = out.booking;
     const ref = `QUO-${g.token}-${String(nb.quoteVersion || 2).padStart(3, '0')}`;
-    await postToCurator(nb, { text: `Option ${letter} chosen (${opt.aircraftName || 'aircraft'}). The desk is rechecking availability; ${ref} holds this option only.`, user: req.user, fromCurator: true });
+    // The Curator's side only says what the client chose; the desk's reply says what happens next
+    await postToCurator(nb, { text: `My client selected option ${letter}${opt.aircraftName ? ` (${opt.aircraftName})` : ''}.`, user: req.user, fromCurator: true });
+    await postToCurator(nb, {
+      text: `Thank you. We are checking the availability of option ${letter}${opt.aircraftName ? ` (${opt.aircraftName})` : ''} with the operator. ${ref} holds this option only; the charter agreement follows once it is confirmed.`
+    });
     await notifyDesk({
       curatorEmail: myEmail(req),
       event: 'option_chosen',
@@ -1074,7 +1078,8 @@ router.post('/quotes/:id/confirm', async (req, res) => {
   doc.quoteStatus = 'client_confirmed';
   await doc.save();
   const ref = `QUO-${g.token}-${P.versionOf(q)}`;
-  await postToCurator(doc, { text: `Quote ${ref} confirmed: the client agrees. Please recheck the aircraft and send the charter agreement.`, user: req.user, fromCurator: true });
+  await postToCurator(doc, { text: `My client accepts quote ${ref}.`, user: req.user, fromCurator: true });
+  await postToCurator(doc, { text: `Thank you. We are checking the availability of the aircraft on ${ref} with the operator; the charter agreement follows once it is confirmed.` });
   await notifyDesk({
     curatorEmail: myEmail(req),
     event: 'option_chosen',

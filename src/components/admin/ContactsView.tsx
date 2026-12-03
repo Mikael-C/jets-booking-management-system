@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import TablePager, { usePagedRows } from "@/components/ui/TablePager";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
+import NewContactModal from "./NewContactModal";
 import { ContactRecord, PetRecord, BioIdType } from "@/types/aviation";
 import { countriesList } from "@/data/countries";
 
@@ -41,6 +42,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
 
   // Edit contact modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isNewContactOpen, setNewContactOpen] = useState(false);
   const [editFormData, setEditFormData] = useState<Partial<ContactRecord>>({});
 
   // Add to trip modal state
@@ -896,7 +898,13 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-12">
       {/* Title */}
-      <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Contacts</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Contacts</h1>
+        <button type="button" onClick={() => setNewContactOpen(true)} className="px-3.5 py-1.5 rounded-lg bg-[#111827] text-white text-xs font-semibold hover:bg-black shadow-sm">
+          + New contact
+        </button>
+      </div>
+      <NewContactModal open={isNewContactOpen} onClose={() => setNewContactOpen(false)} onCreated={(c) => handleOpenContact(c)} />
 
       {/* Top Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">

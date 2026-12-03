@@ -3,6 +3,7 @@ const router = express.Router();
 const Joi = require('joi');
 const AccountPreference = require('../models/AccountPreference');
 const { validate } = require('../middleware/validate');
+const { authorize } = require('../middleware/auth');
 
 const saveSchema = Joi.object({
   accountId: Joi.string().allow('').optional(),
@@ -19,6 +20,26 @@ const saveSchema = Joi.object({
 router.get('/', async (req, res) => {
   const items = await AccountPreference.find().sort({ updatedAt: -1 }).limit(2000).lean();
   res.json({ success: true, data: items });
+});
+
+// PUT /api/account-preferences/:accountNumber/record · the account itself (created or edited on the Accounts page)
+router.put('/:accountNumber/record', authorize('super_admin', 'admin', 'operations', 'finance'), async (req, res) => {
+  const record = req.body && typeof req.body.record === 'object' ? req.body.record : null;
+  if (!record || !String(record.name || '').trim()) {
+    return res.status(400).json({ success: false, message: 'The account needs a name' });
+  }
+  const accountNumber = String(req.params.accountNumber || '').trim();
+  const clean = { ...record, accountNumber };
+  delete clean._id;
+  delete clean.quoteDefaults;
+  const item = await AccountPreference.findOneAndUpdate(
+    { accountNumber },
+    {
+      $set: { accountNumber, accountId: String(record.id || ''), record: clean, updatedBy: req.user?.email || '' },
+    },
+    { new: true, upsert: true, setDefaultsOnInsert: true }
+  );
+  res.json({ success: true, data: item });
 });
 
 // GET /api/account-preferences/:accountNumber

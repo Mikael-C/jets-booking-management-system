@@ -907,6 +907,12 @@ export const api = {
         method: "PUT",
         body: JSON.stringify(data),
       }),
+    // The account itself, created or edited on the Accounts page
+    saveRecord: (accountNumber: string, record: Record<string, any>) =>
+      request<{ success: boolean; data: any }>(`/account-preferences/${encodeURIComponent(accountNumber)}/record`, {
+        method: "PUT",
+        body: JSON.stringify({ record }),
+      }),
   },
 
   // Airports

@@ -4,6 +4,7 @@ import "./globals.css";
 import "./ui.css";
 import { AviationProvider } from "@/lib/aviationContext";
 import Toaster from "@/components/ui/Toaster";
+import SelectSearch from "@/components/ui/SelectSearch";
 
 export const metadata: Metadata = {
   title: "Orbelo | Private Jet Booking & Charter Management",
@@ -28,6 +29,7 @@ export default function RootLayout({
       <body className="antialiased bg-[var(--paper)] text-[var(--ink)]">
         <AviationProvider>{children}</AviationProvider>
         <Toaster />
+        <SelectSearch />
       </body>
     </html>
   );

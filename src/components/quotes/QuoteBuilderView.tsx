@@ -421,7 +421,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   // Root ID and next version. Worked out from the trip being revised (or the request) whenever they
   // are known: the bookings list can load after the page, and a revision must keep its trip number.
-  const [fallbackRootId] = useState<string>(() => generateTripRootId());
+  // A quote built from scratch gets a new trip code (FE1234); the TRI-/QUO- prefixes are added where they print
+  const [fallbackRootId] = useState<string>(() => extractFeToken(generateTripRootId()) || generateTripRootId().replace(/^TRI-/i, ""));
   const rootId = useMemo<string>(() => {
     if (sourceTrip) {
       const token = extractFeToken(sourceTrip.tripId || sourceTrip.tripNumber || sourceTrip.quoteId || sourceTrip.quoteReference || sourceTrip.id);
@@ -5907,7 +5908,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               </div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <label className="f">Photos printed on the quote, agreement and flight brief</label>
+              <label className="f">
+                Photos printed on the quote, agreement and flight brief ·{" "}
+                <span className="link" onClick={() => setIsPhotoPickerOpen(true)}>
+                  manage photos →
+                </span>
+              </label>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
                 {photoTile(customExteriorPhoto || selectedAircraft?.imageExterior || "", "Exterior", () => pickPhoto("exterior"))}
                 {photoTile(customCabinPhoto || selectedAircraft?.imageInterior || "", "Cabin", () => pickPhoto("cabin"))}
@@ -5972,8 +5978,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                     {moneyInput(l.buyingPrice || 0, (v) => updateLegField(i, "buyingPrice", v), `buyA${i}`)}
                   </div>
                 </div>
-                <details style={{ marginTop: 10 }}>
-                  <summary className="link">Aircraft details and photos</summary>
+                <div style={{ marginTop: 10 }}>
+                  <span className="link" onClick={() => setIsPhotoPickerOpen(true)}>
+                    Aircraft details and photos →
+                  </span>
                   <div className="qbp-g4" style={{ marginTop: 10 }}>
                     <div>
                       <label className="f">Built</label>
@@ -6007,7 +6015,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       </label>
                     </>
                   )}
-                </details>
+                </div>
               </div>
             )}
           </div>
@@ -6993,527 +7001,177 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   // VIEW: AIRCRAFT PHOTOS PICKER (SCREEN 3)
   // ====================================================
   if (isPhotoPickerOpen) {
-    const tripDisplayId = rootId || "MX5521";
-
-    const isExteriorSelected = Boolean(customExteriorPhoto);
-    const isCabinSelected = Boolean(customCabinPhoto);
-
+    // Aircraft photos page (opened from step 3): what prints on the quote, agreement and flight brief
+    const acList = Array.from(new Map(displayLegs.map((l: any) => [l.aircraft?.name || "", l.aircraft])).values()).filter((a: any) => a && a.name);
+    const fileShots = acList.flatMap((a: any) => [
+      a.imageExterior ? { src: String(a.imageExterior), label: `${a.name} · exterior` } : null,
+      a.imageInterior ? { src: String(a.imageInterior), label: `${a.name} · cabin` } : null
+    ]).filter(Boolean) as { src: string; label: string }[];
+    const ext = customExteriorPhoto || selectedAircraft?.imageExterior || "";
+    const cab = customCabinPhoto || selectedAircraft?.imageInterior || "";
+    const tile = (src: string, label: string, actions: React.ReactNode, big = false) => (
+      <div style={{ width: big ? 260 : 180 }} key={label + src}>
+        <div
+          style={{
+            height: big ? 160 : 112,
+            borderRadius: 8,
+            background: src && !src.startsWith("__") ? `#dfe4ea url("${src}") center/cover no-repeat` : "#fff",
+            border: `1px ${src ? "solid" : "dashed"} #c8cdd3`,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "#7a838d",
+            fontSize: 12
+          }}
+        >
+          {src ? "" : "No photo"}
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 6, alignItems: "baseline" }}>
+          <b style={{ fontSize: 13 }}>{label}</b>
+          <span className="mu" style={{ display: "flex", gap: 8 }}>
+            {actions}
+          </span>
+        </div>
+      </div>
+    );
     return (
-      <div
-        tabIndex={0}
-        onPaste={handlePastePhoto}
-        className="space-y-5 max-w-6xl mx-auto pb-12 font-sans focus:outline-none"
-      >
-        {/* Hidden file upload input */}
+      <div tabIndex={0} onPaste={handlePastePhoto} style={{ outline: "none" }}>
         <input
           type="file"
           ref={fileInputRef}
           accept="image/*"
           multiple
           onChange={(e) => {
-            if (e.target.files && e.target.files.length > 0) {
-              handleProcessImageFiles(e.target.files);
-            }
+            if (e.target.files && e.target.files.length > 0) handleProcessImageFiles(e.target.files);
+            e.target.value = "";
           }}
           className="hidden"
         />
-
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium">
-          <span>Quotes</span>
-          <span>/</span>
-          <span>New</span>
-          <span>/</span>
-          <span className="text-gray-800">Step 04 · Operator offer / Photos</span>
-        </div>
-
-        {/* Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
-            New quote · <HeaderId id={tripDisplayId} affix={0.52} /> · Aircraft photos
-          </h1>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsPhotoPickerOpen(false)}
-              className="bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 text-xs font-medium px-4 py-1.5 rounded-lg shadow-sm transition-all"
-            >
-              Cancel
+        <div className="ph qbp-ph">
+          <div>
+            <div className="mu">Quotes / {effectiveReviseId ? "Revise" : "New quote"} / Aircraft photos</div>
+            <h1>Aircraft photos</h1>
+            <div className="s">
+              {acList.map((a: any) => a.name).join(" · ") || "No aircraft chosen yet"} · printed on the quote, agreement and flight brief
+            </div>
+          </div>
+          <div className="acts">
+            <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
+              Upload photos
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (activeLegForPhotoIndex !== null && multiLegs[activeLegForPhotoIndex]) {
-                  const updated = [...multiLegs];
-                  if (customExteriorPhoto) updated[activeLegForPhotoIndex].exteriorPhoto = customExteriorPhoto;
-                  if (customCabinPhoto) updated[activeLegForPhotoIndex].cabinPhoto = customCabinPhoto;
-                  setMultiLegs(updated);
-                } else {
-                  if (customExteriorPhoto) {
-                    setSelectedAircraft((prev) => ({ ...prev, imageExterior: customExteriorPhoto }));
-                  }
-                  if (customCabinPhoto) {
-                    setSelectedAircraft((prev) => ({ ...prev, imageInterior: customCabinPhoto }));
-                  }
-                }
-                const chosen: string[] = [];
-                if (customExteriorPhoto) chosen.push("Exterior · operator");
-                if (customCabinPhoto) chosen.push("Cabin · operator");
-                setSelectedPhotos(chosen.length > 0 ? chosen : ["Exterior · operator", "Cabin · operator"]);
-                setIsPhotoPickerOpen(false);
-                setActiveLegForPhotoIndex(null);
-              }}
-              className="bg-[#111827] text-white hover:bg-gray-800 text-xs font-semibold px-4 py-1.5 rounded-lg shadow-sm transition-all flex items-center gap-1.5"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Use selected photos</span>
+            <button type="button" className="btn p" onClick={() => setIsPhotoPickerOpen(false)}>
+              Done · back to the quote
             </button>
           </div>
         </div>
 
-        {/* Informational Blue Banner */}
-        <div className="bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E40AF] px-4 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between">
-          <span>
-            Pick one exterior and one cabin for the quote PDF (up to 4 in total). Photos are saved with this quote version, so revising later never changes a quote that was already sent.
-          </span>
-          <span className="text-[12px] font-mono font-bold bg-blue-100/80 px-2 py-0.5 rounded text-blue-900 ml-2 whitespace-nowrap">
-            {uploadedPhotos.length > 0 ? `${uploadedPhotos.length} custom uploaded` : "Clipboard & file upload ready"}
-          </span>
-        </div>
+        <div className="qbp-main" style={{ maxWidth: 1100 }}>
+          <div className="card">
+            <h2>Printed on the documents</h2>
+            <div className="mu" style={{ marginBottom: 10 }}>
+              Exterior and cabin are the standard two. Extra photos print only when added. Click a photo to replace it.
+            </div>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+              {tile(
+                ext,
+                "Exterior",
+                <>
+                  <span className="link" onClick={() => { photoTargetRef.current = "exterior"; extraPhotoRef.current?.click(); }}>
+                    replace
+                  </span>
+                  {customExteriorPhoto && (
+                    <span className="link" onClick={() => setCustomExteriorPhoto("")}>
+                      reset
+                    </span>
+                  )}
+                </>,
+                true
+              )}
+              {tile(
+                cab,
+                "Cabin",
+                <>
+                  <span className="link" onClick={() => { photoTargetRef.current = "cabin"; extraPhotoRef.current?.click(); }}>
+                    replace
+                  </span>
+                  {customCabinPhoto && (
+                    <span className="link" onClick={() => setCustomCabinPhoto("")}>
+                      reset
+                    </span>
+                  )}
+                </>,
+                true
+              )}
+            </div>
+            <h3 style={{ marginTop: 18 }}>Extra photos · {uploadedPhotos.length}</h3>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+              {uploadedPhotos.map((ph, i) =>
+                tile(
+                  ph.url,
+                  `Photo ${i + 1}`,
+                  <>
+                    <span className="link" title="Use as the exterior photo" onClick={() => setCustomExteriorPhoto(ph.url)}>
+                      exterior
+                    </span>
+                    <span className="link" title="Use as the cabin photo" onClick={() => setCustomCabinPhoto(ph.url)}>
+                      cabin
+                    </span>
+                    <span className="link" style={{ color: "var(--red)" }} onClick={() => setUploadedPhotos((prev) => prev.filter((x) => x.id !== ph.id))}>
+                      remove
+                    </span>
+                  </>
+                )
+              )}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => e.key === "Enter" && fileInputRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (e.dataTransfer.files?.length) handleProcessImageFiles(e.dataTransfer.files);
+                }}
+                style={{ width: 180, height: 112, borderRadius: 8, border: "1px dashed #c8cdd3", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", cursor: "pointer", padding: 10 }}
+                className="mu"
+              >
+                + Add photos
+                <br />
+                drop files here or paste
+              </div>
+            </div>
+          </div>
 
-        {/* 2-Column Photos Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column (8 cols) */}
-          <div className="lg:col-span-8 space-y-6">
-            {/* Uploaded Photos Section if any */}
-            {uploadedPhotos.length > 0 && (
-              <div className="bg-white rounded-xl border border-blue-200 p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
-                    <Upload className="w-4 h-4 text-blue-600" />
-                    <span>Uploaded from your device / clipboard ({uploadedPhotos.length})</span>
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="text-xs text-blue-600 hover:text-blue-800 font-semibold"
-                  >
-                    + Add more photos
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {uploadedPhotos.map((photo) => {
-                    const isExt = customExteriorPhoto === photo.url;
-                    const isCab = customCabinPhoto === photo.url;
-                    return (
-                      <div
-                        key={photo.id}
-                        className={`bg-white rounded-xl p-2.5 flex flex-col justify-between border transition-all ${
-                          isExt || isCab ? "border-2 border-emerald-600 shadow-md ring-2 ring-emerald-100" : "border-gray-200"
-                        }`}
+          <div className="card">
+            <h2>From the aircraft file</h2>
+            {fileShots.length === 0 ? (
+              <div className="mu">The chosen aircraft have no photos on file. Upload the operator’s photos above.</div>
+            ) : (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                {fileShots.map((f) =>
+                  tile(
+                    f.src,
+                    f.label,
+                    <>
+                      <span className="link" onClick={() => setCustomExteriorPhoto(f.src)}>
+                        exterior
+                      </span>
+                      <span className="link" onClick={() => setCustomCabinPhoto(f.src)}>
+                        cabin
+                      </span>
+                      <span
+                        className="link"
+                        onClick={() => setUploadedPhotos((prev) => (prev.some((x) => x.url === f.src) ? prev : [...prev, { id: uid("photo"), url: f.src, name: f.label, isOperator: true, timestamp: Date.now() }]))}
                       >
-                        <div className="h-24 w-full rounded-lg overflow-hidden bg-gray-100 relative mb-2">
-                          <img
-                            src={photo.url}
-                            alt={photo.name}
-                            className="w-full h-full object-cover"
-                          />
-                          {(isExt || isCab) && (
-                            <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[12px] font-bold bg-emerald-600 text-white shadow">
-                              {isExt ? "Exterior on PDF" : "Cabin on PDF"}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[12px] font-semibold text-gray-800 truncate mb-1.5" title={photo.name}>
-                          {photo.name}
-                        </div>
-                        <div className="flex items-center justify-between text-[12px] gap-1 pt-1 border-t border-gray-100">
-                          <button
-                            type="button"
-                            onClick={() => setCustomExteriorPhoto(isExt ? "" : photo.url)}
-                            className={`font-semibold px-1.5 py-0.5 rounded text-[12px] transition-colors ${
-                              isExt
-                                ? "bg-emerald-600 text-white"
-                                : "text-blue-600 hover:bg-blue-50"
-                            }`}
-                          >
-                            {isExt ? "Exterior ✓" : "Exterior"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCustomCabinPhoto(isCab ? "" : photo.url)}
-                            className={`font-semibold px-1.5 py-0.5 rounded text-[12px] transition-colors ${
-                              isCab
-                                ? "bg-blue-600 text-white"
-                                : "text-blue-600 hover:bg-blue-50"
-                            }`}
-                          >
-                            {isCab ? "Cabin ✓" : "Cabin"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setUploadedPhotos((prev) => prev.filter((p) => p.id !== photo.id))}
-                            className="text-gray-400 hover:text-red-600 text-xs px-1"
-                            title="Remove uploaded image"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                        extra
+                      </span>
+                    </>
+                  )
+                )}
               </div>
             )}
-
-            {/* Card 1: From the operator */}
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-gray-900">
-                  From the operator · {operatorName} · this aircraft
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="bg-white border border-gray-300 hover:bg-gray-50 text-xs font-semibold px-3 py-1 rounded-lg shadow-sm transition-all flex items-center gap-1.5 text-gray-800 cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5 text-gray-600" />
-                  <span>+ Paste or upload</span>
-                </button>
-              </div>
-
-              {/* Grid of 4 operator cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {/* 1. Exterior · actual aircraft */}
-                <div
-                  className={`bg-[#F1F3F5] rounded-xl p-3 flex flex-col justify-between h-44 transition-all ${
-                    customExteriorPhoto === (selectedAircraft.imageExterior || "Exterior · actual aircraft")
-                      ? "border-2 border-black"
-                      : "border border-gray-200"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    {customExteriorPhoto === (selectedAircraft.imageExterior || "Exterior · actual aircraft") && (
-                      <span className="inline-block px-2 py-0.5 rounded text-[12px] font-bold bg-white text-emerald-700 shadow-sm">
-                        On quote
-                      </span>
-                    )}
-                  </div>
-                  {selectedAircraft.imageExterior ? (
-                    <div className="h-20 w-full rounded overflow-hidden my-auto bg-gray-200">
-                      <img
-                        src={selectedAircraft.imageExterior}
-                        alt="Exterior"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  ) : (
-                    <div className="text-center text-xs text-gray-700 font-medium my-auto">
-                      Exterior · actual aircraft
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500 text-[12px]">Operator</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedAircraft.imageExterior || "Exterior · actual aircraft";
-                        setCustomExteriorPhoto(customExteriorPhoto === target ? "" : target);
-                      }}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {customExteriorPhoto === (selectedAircraft.imageExterior || "Exterior · actual aircraft") ? "Remove" : "Use Exterior"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* 2. Cabin · actual aircraft */}
-                <div
-                  className={`bg-[#F1F3F5] rounded-xl p-3 flex flex-col justify-between h-44 transition-all ${
-                    customCabinPhoto === (selectedAircraft.imageInterior || "Cabin · actual aircraft")
-                      ? "border-2 border-black"
-                      : "border border-gray-200"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    {customCabinPhoto === (selectedAircraft.imageInterior || "Cabin · actual aircraft") && (
-                      <span className="inline-block px-2 py-0.5 rounded text-[12px] font-bold bg-white text-emerald-700 shadow-sm">
-                        On quote
-                      </span>
-                    )}
-                  </div>
-                  {selectedAircraft.imageInterior ? (
-                    <div className="h-20 w-full rounded overflow-hidden my-auto bg-gray-200">
-                      <img
-                        src={selectedAircraft.imageInterior}
-                        alt="Cabin"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  ) : (
-                    <div className="text-center text-xs text-gray-700 font-medium my-auto">
-                      Cabin · actual aircraft
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500 text-[12px]">Operator</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedAircraft.imageInterior || "Cabin · actual aircraft";
-                        setCustomCabinPhoto(customCabinPhoto === target ? "" : target);
-                      }}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {customCabinPhoto === (selectedAircraft.imageInterior || "Cabin · actual aircraft") ? "Remove" : "Use Cabin"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Cabin · rear */}
-                <div
-                  className={`bg-[#F1F3F5] rounded-xl p-3 flex flex-col justify-between h-44 transition-all ${
-                    customCabinPhoto === (selectedAircraft.images?.[1] || "Cabin · rear")
-                      ? "border-2 border-black"
-                      : "border border-gray-200"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    {customCabinPhoto === (selectedAircraft.images?.[1] || "Cabin · rear") && (
-                      <span className="inline-block px-2 py-0.5 rounded text-[12px] font-bold bg-white text-emerald-700 shadow-sm">
-                        On quote
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-center text-xs text-gray-700 font-medium my-auto">
-                    Cabin · rear
-                  </div>
-                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500 text-[12px]">Operator</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedAircraft.images?.[1]?.url || selectedAircraft.imageInterior || "Cabin · rear";
-                        setCustomCabinPhoto(customCabinPhoto === target ? "" : target);
-                      }}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {customCabinPhoto === (selectedAircraft.images?.[1]?.url || selectedAircraft.imageInterior || "Cabin · rear") ? "Remove" : "Use Cabin"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* 4. Dropzone Card with Drag & Drop and Click */}
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.dataTransfer.files) handleProcessImageFiles(e.dataTransfer.files);
-                  }}
-                  className="border-2 border-dashed border-gray-300 hover:border-blue-500 hover:bg-blue-50/20 cursor-pointer rounded-xl p-3 flex flex-col items-center justify-center text-center h-44 transition-all group"
-                >
-                  <Upload className="w-5 h-5 text-gray-400 group-hover:text-blue-600 mb-1.5 transition-colors" />
-                  <div className="text-xs text-gray-700 font-medium leading-tight group-hover:text-blue-700">
-                    Paste (Ctrl/Cmd+V) or drop photos here
-                  </div>
-                  <div className="text-[12px] text-gray-400 mt-1">
-                    or click to browse from device
-                  </div>
-                </div>
-              </div>
-
-              {/* Checkbox */}
-              <div className="pt-2 flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="save-to-op"
-                  checked={saveToOperatorAircraft}
-                  onChange={(e) => setSaveToOperatorAircraft(e.target.checked)}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
-                />
-                <label htmlFor="save-to-op" className="text-xs text-gray-700 font-medium cursor-pointer">
-                  Also save these to the operator&apos;s aircraft, for future quotes
-                </label>
-              </div>
-            </div>
-
-            {/* Card 2: Generic photos */}
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-gray-900">
-                Generic · {selectedAircraft.name} (from Aircraft types)
-              </h2>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {/* Generic 1 */}
-                <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col justify-between h-36 border border-gray-200">
-                  <div className="text-center text-xs text-gray-700 font-medium my-auto">
-                    Exterior · default
-                  </div>
-                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500">Generic</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedAircraft.imageExterior || "Exterior · default";
-                        setCustomExteriorPhoto(customExteriorPhoto === target ? "" : target);
-                      }}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {customExteriorPhoto === (selectedAircraft.imageExterior || "Exterior · default") ? "Remove" : "Use"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Generic 2 */}
-                <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col justify-between h-36 border border-gray-200">
-                  <div className="text-center text-xs text-gray-700 font-medium my-auto">
-                    Cabin · default
-                  </div>
-                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500">Generic</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedAircraft.imageInterior || "Cabin · default";
-                        setCustomCabinPhoto(customCabinPhoto === target ? "" : target);
-                      }}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {customCabinPhoto === (selectedAircraft.imageInterior || "Cabin · default") ? "Remove" : "Use"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Generic 3 */}
-                <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col justify-between h-36 border border-gray-200">
-                  <div className="text-center text-xs text-gray-700 font-medium my-auto">
-                    Cabin · night
-                  </div>
-                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500">Generic</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedAircraft.images?.[2]?.url || "Cabin · night";
-                        setCustomCabinPhoto(customCabinPhoto === target ? "" : target);
-                      }}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {customCabinPhoto === (selectedAircraft.images?.[2]?.url || "Cabin · night") ? "Remove" : "Use"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Generic 4 */}
-                <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col justify-between h-36 border border-gray-200">
-                  <div className="text-center text-xs text-gray-700 font-medium my-auto">
-                    Galley
-                  </div>
-                  <div className="flex items-center justify-between text-[12px] pt-1 border-t border-gray-200">
-                    <span className="text-gray-500">Generic</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedAircraft.images?.[3]?.url || "Galley";
-                        setCustomCabinPhoto(customCabinPhoto === target ? "" : target);
-                      }}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {customCabinPhoto === (selectedAircraft.images?.[3]?.url || "Galley") ? "Remove" : "Use"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 text-[12px] text-gray-400 leading-relaxed">
-                Generic photos print with the caption &ldquo;Representative of the aircraft type&rdquo;. Operator photos print without it.
-              </div>
-            </div>
           </div>
-
-          {/* Right Column (4 cols) */}
-          <div className="lg:col-span-4 space-y-4">
-            {/* Card: On the quote PDF */}
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-gray-900">On the quote PDF</h2>
-
-              <div className="grid grid-cols-2 gap-3">
-                {/* Exterior Slot */}
-                {customExteriorPhoto ? (
-                  <div className="rounded-xl overflow-hidden h-28 border-2 border-emerald-500 relative group bg-gray-100">
-                    <img
-                      src={customExteriorPhoto}
-                      alt="Exterior chosen"
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded text-[12px] font-bold bg-black/70 text-white backdrop-blur-xs">
-                      Exterior · on quote
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setCustomExteriorPhoto("")}
-                      className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-black/90 text-white p-1 rounded-full text-[12px] leading-none"
-                      title="Clear photo"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col items-center justify-center text-center h-28 border border-gray-200">
-                    <span className="text-xs text-gray-700 font-medium">Exterior · operator</span>
-                    <span className="text-[12px] text-gray-400 mt-1">Default will be used</span>
-                  </div>
-                )}
-
-                {/* Cabin Slot */}
-                {customCabinPhoto ? (
-                  <div className="rounded-xl overflow-hidden h-28 border-2 border-blue-500 relative group bg-gray-100">
-                    <img
-                      src={customCabinPhoto}
-                      alt="Cabin chosen"
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded text-[12px] font-bold bg-black/70 text-white backdrop-blur-xs">
-                      Cabin · on quote
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setCustomCabinPhoto("")}
-                      className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-black/90 text-white p-1 rounded-full text-[12px] leading-none"
-                      title="Clear photo"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <div className="bg-[#F1F3F5] rounded-xl p-3 flex flex-col items-center justify-center text-center h-28 border border-gray-200">
-                    <span className="text-xs text-gray-700 font-medium">Cabin · operator</span>
-                    <span className="text-[12px] text-gray-400 mt-1">Default will be used</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="text-[12px] text-gray-400">
-                Order: exterior first, then cabin. Saved automatically with quote version.
-              </div>
-            </div>
-
-            {/* Rules Text */}
-            <div className="p-1 space-y-1.5 text-xs text-gray-600">
-              <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wider mb-2">
-                RULES
-              </div>
-              <div>No photo chosen: the type&apos;s generic defaults are used</div>
-              <div>
-                Operator photos never show the operator&apos;s name or logo on the client PDF (crop or choose another)
-              </div>
-              <div>A sent quote keeps its photos; a revision can change them</div>
-            </div>
-          </div>
+          <input ref={extraPhotoRef} type="file" accept="image/*" hidden onChange={onPhotoPicked} />
         </div>
       </div>
     );

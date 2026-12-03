@@ -21,6 +21,7 @@ import TripAccountingTab from "./TripAccountingTab";
 import TripRevisionsTab from "./TripRevisionsTab";
 import DeskClientLinkCard from "./DeskClientLinkCard";
 import ManifestCard from "./ManifestCard";
+import TripPriceBuild from "./TripPriceBuild";
 import { HeaderId } from "@/components/ui/DocId";
 import { Ref, MoreMenu } from "@/components/ui/proto";
 import { useCurators } from "@/lib/useCurators";
@@ -894,192 +895,18 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             <TripSourcingTab trip={currentTrip} operators={operators} onSave={saveTrip} userName={actorName} />
           )}
 
-          {/* TAB 4: PRICING (R-019) */}
-          {(activeTab === "pricing" || (activeTab === "accounting" && currentUser?.role !== "operations")) && (
-            <div className="space-y-5">
-              {/* Top Row: Price Build & Settings for this trip */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* Left Card: Price build · version -005 */}
-                <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-slate-900 m-0">Price build · version -005</h3>
-                  </div>
-
-                  <div className="space-y-3 text-xs">
-                    <div className="flex items-start justify-between text-slate-700">
-                      <div>
-                        <span className="font-medium text-slate-800">Operator cost</span>
-                        <span className="text-slate-400 ml-1.5 text-[12px]">Alpine Executive offer</span>
-                      </div>
-                      <span className="font-mono text-slate-900 font-medium">€ 6,441.00</span>
-                    </div>
-
-                    <div className="flex items-start justify-between text-slate-700">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-slate-800">Company margin</span>
-                          <span className="text-slate-400 text-[12px]">15 % · tier &lt; € 10k</span>
-                        </div>
-                        <span className="text-slate-400 text-[12px] block">admin only</span>
-                      </div>
-                      <span className="font-mono text-slate-900 font-medium">€ 966.00</span>
-                    </div>
-
-                    <div className="flex items-start justify-between text-slate-700">
-                      <div>
-                        <span className="font-medium text-slate-800">Curator mark-up</span>
-                        <span className="text-slate-400 ml-1.5 text-[12px]">M. Vance · 8 %</span>
-                      </div>
-                      <span className="font-mono text-slate-900 font-medium">€ 593.00</span>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between font-bold text-slate-900">
-                      <span>Charter price</span>
-                      <span className="font-mono text-slate-900">€ 8,000.00</span>
-                    </div>
-
-                    <div className="flex items-start justify-between text-slate-700">
-                      <div>
-                        <span className="font-medium text-slate-800">Pet fee</span>
-                        <span className="text-slate-400 ml-1.5 text-[12px]">· leg 1</span>
-                      </div>
-                      <span className="font-mono text-slate-900">€ 0.00</span>
-                    </div>
-
-                    <div className="flex items-start justify-between text-slate-700">
-                      <div>
-                        <span className="font-medium text-slate-800">Chauffeur on arrival LSGG</span>
-                        <span className="text-slate-400 ml-1.5 text-[12px]">added in -005</span>
-                      </div>
-                      <span className="font-mono text-slate-900">€ 250.00</span>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-200">
-                      <div className="flex items-center justify-between text-sm font-bold text-slate-900">
-                        <span>Client total</span>
-                        <span className="font-mono text-base text-slate-900">€ 8,250.00</span>
-                      </div>
-                      <div className="flex items-center justify-between text-[12px] text-slate-500 mt-1">
-                        <span>Card payment (+3.5 %)</span>
-                        <span className="font-mono text-slate-600">€ 8,538.75 if paid by card</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Card: Settings for this trip */}
-                <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900 m-0">Settings for this trip</h3>
-
-                  <div className="grid grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
-                        CURRENCY
-                      </label>
-                      <select
-                        defaultValue="EUR"
-                        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                      >
-                        <option value="EUR">EUR</option>
-                        <option value="USD">USD</option>
-                        <option value="GBP">GBP</option>
-                        <option value="NGN">NGN</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
-                        PAYMENT
-                      </label>
-                      <select
-                        defaultValue="Bank transfer"
-                        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                      >
-                        <option value="Bank transfer">Bank transfer</option>
-                        <option value="Card (+3.5 %)">Card (+3.5 %)</option>
-                        <option value="Crypto">Crypto</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
-                        COMPANY MARGIN OVERRIDE
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Leave empty to use tier"
-                        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[12px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
-                        REASON FOR OVERRIDE
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Required if overridden"
-                        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                      />
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-400 mt-4 leading-relaxed">
-                    Margin tiers (from Settings): 15 % below € 10k · 10 % € 10k–35k · 8 % above € 35k.
-                  </p>
-                </div>
-              </div>
-
-              {/* Bottom Card: Who sees what */}
-              <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 m-0">Who sees what</h3>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead>
-                      <tr className="border-b border-slate-100 text-slate-400 font-bold uppercase text-[12px] tracking-wider">
-                        <th className="py-2.5 pr-4">LINE</th>
-                        <th className="py-2.5 px-4">ADMIN</th>
-                        <th className="py-2.5 px-4">CURATOR PORTAL</th>
-                        <th className="py-2.5 pl-4">CLIENT QUOTE PDF</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                      <tr>
-                        <td className="py-2.5 pr-4 font-medium text-slate-800">Operator name and cost</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-bold">✓</td>
-                        <td className="py-2.5 px-4 text-slate-400">—</td>
-                        <td className="py-2.5 pl-4 text-slate-400">—</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 pr-4 font-medium text-slate-800">Company margin</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-bold">✓</td>
-                        <td className="py-2.5 px-4 text-slate-400">—</td>
-                        <td className="py-2.5 pl-4 text-slate-400">—</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 pr-4 font-medium text-slate-800">Curator mark-up</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-bold">✓</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-medium">✓ own only</td>
-                        <td className="py-2.5 pl-4 text-slate-400">—</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 pr-4 font-medium text-slate-800">Net price to Curator (€ 7,407.00)</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-bold">✓</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-bold">✓</td>
-                        <td className="py-2.5 pl-4 text-slate-400">—</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 pr-4 font-medium text-slate-800">Client total and services</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-bold">✓</td>
-                        <td className="py-2.5 px-4 text-emerald-600 font-bold">✓</td>
-                        <td className="py-2.5 pl-4 text-emerald-600 font-bold">✓</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+          {/* TAB 4: PRICING (R-019) · the saved price build of this version; Operations sees the client lines only */}
+          {(activeTab === "pricing" || activeTab === "accounting") && (
+            <TripPriceBuild
+              trip={currentTrip}
+              role={currentUser?.role}
+              settings={settings}
+              operatorName={(() => {
+                const id = String((currentTrip as any).legOperators?.[0]?.operatorId || (currentTrip as any).operatorId || "");
+                const op: any = (operators || []).find((o: any) => o.id === id);
+                return op ? op.tradingName || op.legalName || "" : String((currentTrip as any).legOperators?.[0]?.operatorName || "");
+              })()}
+            />
           )}
 
           {/* TAB 5: SERVICES (R-020) */}

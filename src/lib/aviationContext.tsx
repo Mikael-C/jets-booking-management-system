@@ -1179,12 +1179,38 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
         .then((res) => {
           const prefs = Array.isArray(res?.data) ? res.data : [];
           if (prefs.length === 0) return;
-          setAccounts((prev) =>
-            prev.map((a) => {
+          setAccounts((prev) => {
+            const merged = prev.map((a) => {
               const p = prefs.find((x: any) => x.accountNumber === a.accountNumber || (x.accountId && x.accountId === a.id));
-              return p?.quoteDefaults ? { ...a, quoteDefaults: { ...p.quoteDefaults } } : a;
-            })
-          );
+              if (!p) return a;
+              const rec = p.record && typeof p.record === "object" ? p.record : null;
+              return {
+                ...a,
+                ...(rec ? { ...rec, id: a.id, accountNumber: a.accountNumber } : {}),
+                ...(p.quoteDefaults ? { quoteDefaults: { ...p.quoteDefaults } } : {})
+              };
+            });
+            // Accounts created on another device (saved on the backend, not yet in this browser)
+            const extra = prefs
+              .filter((p: any) => p.record && p.record.name && !merged.some((a) => a.accountNumber === p.accountNumber || (p.accountId && a.id === p.accountId)))
+              .map((p: any) => ({
+                authorizedPersons: [],
+                isAgent: false,
+                country: "",
+                email: "",
+                phone: "",
+                billingAddress: "",
+                accountType: "entity",
+                createdAt: p.createdAt || new Date().toISOString(),
+                ...p.record,
+                id: p.record.id || p.accountId || p.accountNumber,
+                accountNumber: p.accountNumber,
+                ...(p.quoteDefaults ? { quoteDefaults: { ...p.quoteDefaults } } : {})
+              })) as AccountRecord[];
+            const next = extra.length ? [...extra, ...merged] : merged;
+            try { localStorage.setItem("orbelo_accounts_v2", JSON.stringify(next)); } catch {}
+            return next;
+          });
         })
         .catch(() => {});
 
@@ -2698,12 +2724,22 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Accounts are kept on the backend too, so a new account shows on every device
+  const saveAccountRecord = (acc: AccountRecord) => {
+    if (!acc?.accountNumber || !acc.name) return;
+    const { quoteDefaults: _qd, ...record } = acc as any;
+    api.accountPreferences
+      .saveRecord(acc.accountNumber, record)
+      .catch((err) => console.warn("Backend account save notice:", err?.message));
+  };
+
   const addAccount = (acc: AccountRecord) => {
     setAccounts((prev) => {
-      const next = [acc, ...prev];
+      const next = [acc, ...prev.filter((a) => a.id !== acc.id && a.accountNumber !== acc.accountNumber)];
       try { localStorage.setItem("orbelo_accounts_v2", JSON.stringify(next)); } catch {}
       return next;
     });
+    saveAccountRecord(acc);
     addAuditEntry({
       userEmail: currentUser?.email || "admin@orbelo.com",
       userName: currentUser?.name || "System Admin",
@@ -2720,6 +2756,11 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       try { localStorage.setItem("orbelo_accounts_v2", JSON.stringify(next)); } catch {}
       return next;
     });
+    // Anything other than the quote builder defaults is an edit of the account itself
+    if (Object.keys(updates).some((k) => k !== "quoteDefaults")) {
+      const before = accounts.find((a) => a.id === id);
+      if (before) saveAccountRecord({ ...before, ...updates } as AccountRecord);
+    }
     // Quote builder defaults are also kept on the backend, per account number
     if (updates.quoteDefaults) {
       const acc = accounts.find((a) => a.id === id);

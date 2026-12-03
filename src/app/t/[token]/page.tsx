@@ -12,8 +12,8 @@ import { api } from "@/lib/api";
 type Flight = {
   n: number;
   date: string;
-  from: { code: string; place: string; fbo: string; map: string };
-  to: { code: string; place: string; fbo: string; map: string };
+  from: { code: string; place: string; fbo: string; map: string; embed?: string; airport?: string; address?: string };
+  to: { code: string; place: string; fbo: string; map: string; embed?: string; airport?: string; address?: string };
   departs: string;
   arrives: string;
   beAtTerminal: string;
@@ -49,6 +49,178 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <div className="card" style={{ marginTop: 12, marginBottom: 0 }}>
       <h2>{title}</h2>
       {children}
+    </div>
+  );
+}
+
+/** One flight at a time: tabs (and swipe on a phone) move between the legs; the map shows the departure terminal. */
+function FlightCards({ flights }: { flights: Flight[] }) {
+  const [i, setI] = useState(0);
+  const [allNames, setAllNames] = useState(false);
+  const [showMap, setShowMap] = useState(true);
+  const touch = React.useRef<number | null>(null);
+  const f = flights[Math.min(i, flights.length - 1)];
+  const go = (n: number) => {
+    setI(Math.max(0, Math.min(flights.length - 1, n)));
+    setAllNames(false);
+  };
+  const names = (f.names || []).slice(0, Number(f.pax) || (f.names || []).length);
+  const tbc = Math.max(0, Number(f.pax || 0) - names.length);
+  const listed = [...names, ...Array.from({ length: tbc }, () => "")];
+  const visible = allNames ? listed : listed.slice(0, 4);
+  return (
+    <div style={{ marginTop: 12 }}>
+      {flights.length > 1 && (
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4 }} role="tablist" aria-label="Flights">
+          {flights.map((x, k) => (
+            <button
+              key={x.n}
+              type="button"
+              role="tab"
+              aria-selected={k === i}
+              onClick={() => go(k)}
+              style={{
+                flex: "none",
+                border: "1px solid " + (k === i ? "#16202b" : "#d9d4c7"),
+                background: k === i ? "#16202b" : "#fff",
+                color: k === i ? "#fff" : "#16202b",
+                borderRadius: 999,
+                padding: "6px 12px",
+                font: "inherit",
+                fontSize: 13,
+                cursor: "pointer",
+                whiteSpace: "nowrap"
+              }}
+            >
+              {x.n} · {x.from.code} → {x.to.code}
+            </button>
+          ))}
+        </div>
+      )}
+      <div
+        className="card"
+        style={{ marginTop: 8, marginBottom: 0 }}
+        onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
+        onTouchEnd={(e) => {
+          if (touch.current === null) return;
+          const dx = e.changedTouches[0].clientX - touch.current;
+          touch.current = null;
+          if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1));
+        }}
+      >
+        <div className="mu" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+          <span>
+            FLIGHT {f.n} OF {flights.length} · {day(f.date).toUpperCase()}
+          </span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "8px 0", gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 22, fontWeight: 600 }}>{f.departs || "—"}</div>
+            <div className="s">
+              {f.from.code}
+              {f.from.place ? ` · ${f.from.place}` : ""}
+            </div>
+          </div>
+          <div className="mu" style={{ textAlign: "center", fontSize: 12 }}>
+            ✈
+            <br />
+            {f.aircraft || ""}
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div className="s" style={{ fontSize: 14 }}>{f.arrives ? `${f.arrives} est.` : "—"}</div>
+            <div className="s">
+              {f.to.code}
+              {f.to.place ? ` · ${f.to.place}` : ""}
+            </div>
+          </div>
+        </div>
+        <div className="note" style={{ margin: "4px 0 8px" }}>
+          Please be at the terminal {f.beAtTerminal ? `by ${f.beAtTerminal}` : "30 minutes before departure"}.
+        </div>
+        <div className="row">
+          <span className="s">Terminal</span>
+          <span style={{ textAlign: "right" }}>
+            {f.from.fbo || f.from.airport || `${f.from.place} airport`}
+            {f.from.address ? <div className="mu">{f.from.address}</div> : null}
+          </span>
+        </div>
+        {f.from.embed && showMap && (
+          <div style={{ marginTop: 8, borderRadius: 12, overflow: "hidden", border: "1px solid #e3e6ea" }}>
+            <iframe
+              title={`Map · ${f.from.fbo || f.from.code}`}
+              src={f.from.embed}
+              style={{ width: "100%", height: 200, border: 0, display: "block" }}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              onError={() => setShowMap(false)}
+            />
+          </div>
+        )}
+        {f.from.map && (
+          <div style={{ textAlign: "right", marginTop: 6 }}>
+            <a className="link" href={f.from.map} target="_blank" rel="noopener noreferrer">
+              Open in Google Maps · directions →
+            </a>
+          </div>
+        )}
+        <div className="row">
+          <span className="s">Aircraft</span>
+          <span style={{ textAlign: "right" }}>{[f.aircraft || "To be confirmed", f.registration, f.flightNumber ? `flight ${f.flightNumber}` : ""].filter(Boolean).join(" · ")}</span>
+        </div>
+        {f.follow && (
+          <div className="row">
+            <span className="s">Live</span>
+            <a className="link" href={f.follow} target="_blank" rel="noopener noreferrer">
+              Follow this flight →
+            </a>
+          </div>
+        )}
+        {f.to.map && (
+          <div className="row">
+            <span className="s">Arrival</span>
+            <a className="link" href={f.to.map} target="_blank" rel="noopener noreferrer" style={{ textAlign: "right" }}>
+              {f.to.fbo || f.to.airport || `${f.to.place || f.to.code} airport`} · map
+            </a>
+          </div>
+        )}
+        {listed.length > 0 && (
+          <>
+            <div className="s" style={{ marginTop: 8, fontWeight: 500 }}>
+              Passengers · {listed.length}
+            </div>
+            {visible.map((n, k) => (
+              <div className="row" key={k}>
+                {n ? (
+                  <span>{n}</span>
+                ) : (
+                  <span className="mu">
+                    <i>Name to follow</i>
+                  </span>
+                )}
+              </div>
+            ))}
+            {listed.length > 4 && (
+              <span className="link" onClick={() => setAllNames(!allNames)}>
+                {allNames ? "Show fewer" : `Show all ${listed.length}`}
+              </span>
+            )}
+            {Number(f.pets) > 0 && <div className="mu">{f.pets} pet{Number(f.pets) === 1 ? "" : "s"} on this flight</div>}
+          </>
+        )}
+        <div className="mu" style={{ marginTop: 6 }}>
+          Local times at each airport. Arrival times are estimated.
+        </div>
+        {flights.length > 1 && (
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10 }}>
+            <button type="button" className="btn sm" disabled={i === 0} onClick={() => go(i - 1)}>
+              ← Flight {Math.max(1, f.n - 1)}
+            </button>
+            <button type="button" className="btn sm" disabled={i === flights.length - 1} onClick={() => go(i + 1)}>
+              Flight {Math.min(flights.length, f.n + 1)} →
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -146,7 +318,18 @@ export default function ClientTripPage({ params }: { params: { token: string } }
       <div style={{ background: "#16202b", color: "#fff", borderRadius: 16, padding: "18px 20px" }}>
         <div style={{ letterSpacing: ".14em", fontSize: 12, opacity: 0.8 }}>ORBELO · YOUR TRIP</div>
         <div style={{ fontSize: 24, fontWeight: 600, marginTop: 6 }}>{routeTitle}</div>
-        <div style={{ opacity: 0.85 }}>{[first ? day(first.date) : "", trip.passengers.length ? `${trip.passengers.length} passengers` : ""].filter(Boolean).join(" · ")}</div>
+        <div style={{ opacity: 0.85 }}>
+          {[
+            first ? day(first.date) : "",
+            (() => {
+              const n = Math.max(trip.passengers.length, ...trip.flights.map((f) => Number(f.pax) || 0));
+              return n ? `${n} passenger${n === 1 ? "" : "s"}` : "";
+            })(),
+            trip.flights.length > 1 ? `${trip.flights.length} flights` : ""
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
         <div style={{ marginTop: 10 }}>
           <span className="pill" style={{ background: "#2e6b3f", color: "#fff" }}>
             {trip.status}
@@ -157,76 +340,7 @@ export default function ClientTripPage({ params }: { params: { token: string } }
         </div>
       </div>
 
-      {trip.flights.map((f) => (
-        <div className="card" key={f.n} style={{ marginTop: 12, marginBottom: 0 }}>
-          <div className="mu">
-            FLIGHT {f.n} · {day(f.date).toUpperCase()}
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "8px 0", gap: 10 }}>
-            <div>
-              <div style={{ fontSize: 22, fontWeight: 600 }}>{f.departs || "—"}</div>
-              <div className="s">{f.from.code}</div>
-            </div>
-            <div className="mu" style={{ textAlign: "center" }}>
-              {f.aircraft || ""}
-            </div>
-            <div style={{ textAlign: "right" }}>
-              <div className="s" style={{ fontSize: 14 }}>{f.arrives ? `${f.arrives} est.` : "—"}</div>
-              <div className="s">{f.to.code}</div>
-            </div>
-          </div>
-          <div className="row">
-            <span>Please be at the terminal 30 minutes before departure.</span>
-          </div>
-          <div className="row">
-            <span className="s">Terminal</span>
-            <span style={{ textAlign: "right" }}>
-              {f.from.fbo || `${f.from.place} airport`}
-              {f.from.map && (
-                <>
-                  {" · "}
-                  <a className="link" href={f.from.map} target="_blank" rel="noopener noreferrer">
-                    Map
-                  </a>
-                </>
-              )}
-            </span>
-          </div>
-          <div className="row">
-            <span className="s">Aircraft</span>
-            <span>{[f.aircraft || "To be confirmed", f.registration, f.flightNumber ? `flight ${f.flightNumber}` : ""].filter(Boolean).join(" · ")}</span>
-          </div>
-          {f.follow && (
-            <div className="row">
-              <span className="s">Live</span>
-              <a className="link" href={f.follow} target="_blank" rel="noopener noreferrer">
-                Follow this flight →
-              </a>
-            </div>
-          )}
-          {Number(f.pax) > 0 && (
-            <>
-              <div className="s" style={{ marginTop: 8, fontWeight: 500 }}>Passengers · {f.pax}</div>
-              {(f.names || []).slice(0, f.pax).map((n, i) => (
-                <div className="row" key={i}>
-                  <span>{n}</span>
-                </div>
-              ))}
-              {Array.from({ length: Math.max(0, Number(f.pax) - (f.names || []).length) }, (_, i) => (
-                <div className="row" key={`tbc-${i}`}>
-                  <span className="mu">
-                    <i>Name to follow</i>
-                  </span>
-                </div>
-              ))}
-              {Number(f.pets) > 0 && <div className="mu">{f.pets} pet{Number(f.pets) === 1 ? "" : "s"} on this flight</div>}
-            </>
-          )}
-          <div className="mu" style={{ marginTop: 6 }}>
-            Local times at each airport. Arrival times are estimated.
-          </div>
-        </div>
-      ))}
+      {trip.flights.length > 0 && <FlightCards flights={trip.flights} />}
 
       {trip.ground.length > 0 && (
         <Section title="Ground transport">

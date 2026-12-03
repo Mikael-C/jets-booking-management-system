@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { PAX_FIELDS, legInfo, missingOf, whenLabel, type LegPerson, type LegRow } from "@/lib/legPassengers";
+import { joinName, nameOk, type NameParts } from "@/lib/personName";
 
 const dot = (sev: string) => ({ ok: "#5d9a6c", warn: "#d9a23a", bad: "#c9473e", flown: "#aab1b8" })[sev] || "#aab1b8";
 const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
@@ -16,19 +17,23 @@ export default function LegPassengersPanel({
   people: initial,
   canEdit,
   onSave,
+  onCreateContact,
   showFlagsNote = true
 }: {
   legs: LegRow[];
   people: LegPerson[];
   canEdit: boolean;
   onSave?: (people: LegPerson[], what: string) => Promise<void> | void;
+  /** Desk only: saves the new passenger in Contacts (linked to the trip's account) and returns the contact id */
+  onCreateContact?: (name: NameParts) => string | undefined;
   showFlagsNote?: boolean;
 }) {
   const [people, setPeople] = useState<LegPerson[]>(initial);
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const [newName, setNewName] = useState("");
+  const [newName, setNewName] = useState<NameParts>({ first: "", middle: "", last: "" });
   const [saving, setSaving] = useState(false);
+  const [addError, setAddError] = useState("");
   React.useEffect(() => setPeople(initial), [initial]);
 
   const infos = useMemo(() => legs.map((_, i) => legInfo(legs, people, i)), [legs, people]);
@@ -66,14 +71,32 @@ export default function LegPassengersPanel({
     );
   };
   const add = () => {
-    const name = newName.trim();
-    if (!name) return;
-    const key = `new-${Date.now().toString(36)}`;
+    if (!nameOk(newName) || saving) return;
+    const name = joinName(newName);
+    if (people.some((p) => p.name.trim().toLowerCase() === name.toLowerCase())) {
+      setAddError(`${name} is already on this trip.`);
+      return;
+    }
+    let contactId: string | undefined;
+    try {
+      contactId = onCreateContact?.(newName) || undefined;
+    } catch {
+      contactId = undefined;
+    }
+    const key = contactId || `new-${Date.now().toString(36)}`;
     // A new passenger starts on every leg that still has an unnamed seat
     const legsFlags = legs.map((_, i) => infos[i].unnamed > 0);
-    setNewName("");
+    setNewName({ first: "", middle: "", last: "" });
+    setAddError("");
     setOpen(key);
-    commit([...people, { key, name, dob: "", nationality: "", passport: "", expiry: "", legs: legsFlags }], `${name} added to the trip`);
+    commit(
+      [...people, { key, name, dob: "", nationality: "", passport: "", expiry: "", ...(contactId ? { contactId } : {}), legs: legsFlags }],
+      `${name} added to the trip${contactId ? " · saved in Contacts" : ""}`
+    );
+  };
+  const setPart = (k: keyof NameParts, v: string) => {
+    setNewName((p) => ({ ...p, [k]: v }));
+    setAddError("");
   };
 
   const unnamed = infos.map((x) => x.unnamed);
@@ -246,19 +269,38 @@ export default function LegPassengersPanel({
         </table>
         {canEdit && (
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-            <input
-              className="in"
-              style={{ maxWidth: 260 }}
-              placeholder="Add a passenger · full name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && add()}
-            />
-            <button type="button" className="btn" onClick={add} disabled={!newName.trim() || saving}>
-              Add
+            {(
+              [
+                ["first", "First name"],
+                ["middle", "Middle name (optional)"],
+                ["last", "Last name"]
+              ] as const
+            ).map(([k, ph]) => (
+              <input
+                key={k}
+                className="in"
+                style={{ flex: "1 1 140px", maxWidth: 200, minWidth: 0 }}
+                placeholder={ph}
+                aria-label={ph}
+                value={newName[k]}
+                onChange={(e) => setPart(k, e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && add()}
+              />
+            ))}
+            <button type="button" className="btn" onClick={add} disabled={!nameOk(newName) || saving}>
+              Add passenger
             </button>
-            <span className="mu" style={{ alignSelf: "center" }}>
-              {saving ? "Saving…" : "Names and ticks are logged; no new version. Seat counts change in a revision."}
+            <span className="mu" style={{ alignSelf: "center", flexBasis: "100%" }}>
+              {addError ? (
+                <span style={{ color: "var(--red)" }}>{addError}</span>
+              ) : saving ? (
+                "Saving…"
+              ) : (
+                <>
+                  {onCreateContact ? "New passengers are saved in Contacts, linked to this account. " : ""}
+                  Names and ticks are logged; no new version. Seat counts change in a revision.
+                </>
+              )}
             </span>
           </div>
         )}
