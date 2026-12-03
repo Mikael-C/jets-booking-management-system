@@ -574,3 +574,27 @@ export function agreementLinksFor(b: Booking, settings?: Partial<AppSettings>): 
     privacy: legal("privacy")
   };
 }
+
+/* ───────────── photos, floating fleet, brand (§20, client changes 10–11) ───────────── */
+
+/** Every stored photo of the trip's aircraft: exterior, cabin, then extras added in the builder. No empty boxes. */
+export function aircraftPhotos(b: Booking): { src: string; label: string }[] {
+  const leg0: any = liveLegs(b)[0] || (b.legs || [])[0];
+  const ac = leg0 ? legAircraft(b, leg0, 0) : ({} as any);
+  const extras: string[] = Array.isArray((b as any).aircraftCustomImages?.cabinViews) ? (b as any).aircraftCustomImages.cabinViews.filter(Boolean) : [];
+  const out = [
+    { src: String(ac.exterior || ""), label: "Exterior" },
+    { src: String(ac.cabin || ""), label: "Cabin" },
+    ...extras.map((src, i) => ({ src: String(src), label: `Photo ${i + 1}` }))
+  ].filter((p) => p.src && !p.src.startsWith("__"));
+  const seen = new Set<string>();
+  return out.filter((p) => (seen.has(p.src) ? false : (seen.add(p.src), true)));
+}
+
+export const FLOATING_FLEET_TEXT =
+  "Floating fleet: the aircraft flown may differ in interior and year of manufacture from the one shown, at the operator’s choice, within the same type and category.";
+
+export const isFloatingFleet = (b: Booking) => Boolean((b as any).floatingFleet);
+
+/** The name printed for the company's countersignature (Settings → Company → Name clients see). */
+export const brandName = (settings: any) => String(settings?.company?.clientName || settings?.company?.name || "ORBELO").toUpperCase();

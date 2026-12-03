@@ -168,13 +168,17 @@ function commissionOf(b) {
   const pricing = b.pricing || {};
   const pct = Number(b.commissionPercentage) || Number(pricing.agentMarginPercentage) || Number(b.agentMarginValue) || 0;
   const clientPrice = round2(pricing.totalFlightPrice);
-  let amount = round2(pricing.agentMargin);
-  if (!(amount > 0) && pct > 0 && clientPrice > 0) {
+  // The stored mark-up (§11): every amount is calculated by the builder and saved; the estimate below is only
+  // for versions saved before the price engine
+  let amount = pricing.curatorTotal !== undefined && pricing.curatorTotal !== null ? round2(pricing.curatorTotal) : round2(pricing.agentCommission || pricing.agentMargin);
+  if (!(amount > 0) && pct > 0 && clientPrice > 0 && !(pricing.curatorTotal !== undefined && pricing.curatorTotal !== null)) {
     const services = Number(pricing.additionalServicesTotal) || 0;
     const base = Math.max(0, clientPrice - services);
     amount = round2(base - base / (1 + pct / 100));
   }
-  return { pct, amount, clientPrice, net: round2(clientPrice - amount), currency: pricing.currency || 'EUR' };
+  // Breakdown per item (desk price · your mark-up), information only
+  const breakdown = Array.isArray(pricing.curatorBreakdown) ? pricing.curatorBreakdown : null;
+  return { pct, amount, clientPrice, net: round2(clientPrice - amount), currency: pricing.currency || 'EUR', breakdown };
 }
 
 function servicesText(b) {

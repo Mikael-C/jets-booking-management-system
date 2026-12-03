@@ -124,6 +124,8 @@ const userSchema = new mongoose.Schema(
     absences: { type: [{ from: Date, to: Date, note: String }], default: [] },
     // Copies of bell notifications (build pack §10): set in Profile
     notifyEmail: { type: Boolean, default: true },
+    // Extra WhatsApp copies of bell notifications (Profile): off, urgent only, or everything
+    notifyWhatsApp: { type: String, enum: ['off', 'urgent', 'all'], default: 'urgent' },
     tokenState: { type: mongoose.Schema.Types.Mixed, default: null },
     agreementSignedAt: { type: Date, default: null },
     agreementVersion: { type: String, default: '' },

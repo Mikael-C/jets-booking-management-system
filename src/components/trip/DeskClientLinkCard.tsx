@@ -57,51 +57,77 @@ export default function DeskClientLinkCard({ tripToken, role }: { tripToken: str
     }
   };
 
+  const host = link.url ? link.url.replace(/^https?:\/\//, "") : "";
+  const statePill =
+    link.state === "shared" ? <span className="pill ok">Shared with client</span> : link.state === "revoked" ? <span className="pill bad">Revoked</span> : link.state === "expired" ? <span className="pill gr">Expired</span> : <span className="pill gr">Not shared</span>;
   return (
-    <div className="border border-[var(--line)] rounded-xl p-4 bg-white space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <h4 className="text-sm font-bold text-[var(--ink)] m-0">Client trip page</h4>
-        <span className="text-[12px] font-semibold text-[var(--muted)]">
-          {link.state === "shared" ? "Shared" : link.state === "revoked" ? "Revoked" : link.state === "expired" ? "Expired" : direct ? "Not shared" : "Waiting for the Curator"}
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ margin: 0 }}>Client trip page</h2>
+          <div className="mu" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {host ? (
+              <a className="link" href={link.url} target="_blank" rel="noopener noreferrer">
+                {host}
+              </a>
+            ) : (
+              "Link made when shared"
+            )}{" "}
+            · opens in any browser, no login
+          </div>
+        </div>
+        {statePill}
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <span>{direct ? "Shared by the desk" : "Curator authorisation"}</span>
+        <span>
+          {link.state === "shared" ? (
+            `Authorised by ${link.authorisedBy || "—"}${link.authorisedByRole === "curator" ? "" : " (desk)"}${link.authorisedAt ? ` · ${day(link.authorisedAt)}` : ""}`
+          ) : link.state === "revoked" ? (
+            `Revoked by ${link.revokedBy || "—"} · ${day(link.revokedAt)}`
+          ) : canShare && link.state !== "expired" ? (
+            <button type="button" className="btn p sm" disabled={busy} onClick={share}>
+              {busy ? "Sharing…" : "Share with the client"}
+            </button>
+          ) : direct ? (
+            <span className="mu">An account manager shares it</span>
+          ) : (
+            <span className="pill warn">Waiting for the Curator</span>
+          )}
         </span>
       </div>
-      {link.state === "shared" && (
-        <>
-          <div className="text-[13px] text-[var(--ink)]">
-            Authorised by {link.authorisedBy || "—"}
-            {link.authorisedByRole === "curator" ? " (Curator)" : ""} · {day(link.authorisedAt)} · {link.showPrices ? "with prices" : "without prices"}
-            {link.expiresAt ? ` · until ${day(link.expiresAt)}` : ""}
-          </div>
-          {link.url && (
-            <a href={link.url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-blue-600 hover:underline break-all">
-              {link.url}
-            </a>
+      <div className="row">
+        <span>Show prices and payment status</span>
+        <span>
+          {canShare && link.state !== "expired" ? (
+            <span className="link" onClick={() => setShowPrices(!showPrices)}>
+              {showPrices ? "Shown · hide" : "Hidden · show"}
+            </span>
+          ) : link.showPrices ? (
+            "Shown"
+          ) : (
+            "Hidden"
           )}
-        </>
-      )}
-      {link.state === "revoked" && (
-        <div className="text-[13px] text-[var(--muted)]">
-          Revoked by {link.revokedBy || "—"} · {day(link.revokedAt)}
-        </div>
-      )}
-      {!direct && link.state !== "shared" && <div className="text-[13px] text-[var(--muted)]">The Curator authorises and sends this page to their client.</div>}
-      <div className="flex flex-wrap items-center gap-3 pt-1">
-        {canShare && link.state !== "expired" && (
-          <>
-            <label className="flex items-center gap-2 text-[13px] text-[var(--ink)]">
-              <input type="checkbox" checked={showPrices} onChange={(e) => setShowPrices(e.target.checked)} />
-              Show prices and payment status
-            </label>
-            <button type="button" className="btn-primary text-xs" disabled={busy} onClick={share}>
-              {link.state === "shared" ? "Update" : "Share with the client"}
+          {canShare && link.state === "shared" && showPrices !== link.showPrices && (
+            <button type="button" className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={share}>
+              Update
             </button>
-          </>
-        )}
+          )}
+        </span>
+      </div>
+      <div className="row">
+        <span>Link expires</span>
+        <span>{link.expiresAt ? day(link.expiresAt) : "7 days after the last flight"}</span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
         {canRevoke && link.state === "shared" && (
-          <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={revoke}>
+          <button type="button" className="btn ghost" disabled={busy} onClick={revoke}>
             Revoke
           </button>
         )}
+        <a className="btn" href={`/t/${encodeURIComponent(tripToken)}?preview=desk&prices=${(canShare ? showPrices : link.showPrices) ? 1 : 0}`} target="_blank" rel="noopener noreferrer">
+          Preview client view
+        </a>
       </div>
     </div>
   );

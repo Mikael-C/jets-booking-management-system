@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import CuratorInboxPanel from "@/components/admin/CuratorInboxPanel";
-import MessagesView from "@/components/messages/MessagesView";
+import TeamThread from "./TeamThread";
 import { useCurators } from "@/lib/useCurators";
 import { Seg } from "@/components/ui/proto";
 
@@ -43,9 +43,7 @@ export default function DeskInboxView() {
           }}
         />
       ) : (
-        <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-          <MessagesView />
-        </div>
+        <TeamThread />
       )}
     </>
   );

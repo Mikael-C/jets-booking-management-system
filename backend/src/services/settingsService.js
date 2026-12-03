@@ -10,6 +10,7 @@ const DEFAULTS = {
     name: 'Orbelo',
     legalEntity: 'OrbAero GmbH',
     address: 'Linz, Austria',
+    seat: 'Linz, Austria',
   },
   quotes: { singleValidityHours: 48, optionsValidityHours: 24, maxOptions: 4, freeChangesBeforeSigning: 2 },
   marginTiers: [

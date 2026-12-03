@@ -49,6 +49,15 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
   const againstOpen = againstInv ? round2(againstInv.open) : null;
   const lastMethod = receivedPayments.length ? receivedPayments[receivedPayments.length - 1].method : "";
 
+  // How the credit is used: open invoices on the trip first, then a refund of what is left
+  const balanceBefore = round2(balance + (isCharge ? 0 : amount));
+  const usedOnOpen = isCharge ? 0 : round2(Math.min(amount, Math.max(0, balanceBefore)));
+  const refundPart = isCharge ? 0 : round2(amount - usedOnOpen);
+  const openNames = invoices
+    .filter((i: any) => i.number === against || Number(i.open) > 0.005)
+    .sort((a: any, b: any) => (a.number === against ? -1 : b.number === against ? 1 : 0))
+    .map((i: any) => i.number);
+
   let closing = "";
   if (ledger) {
     if (balance < -0.005)
@@ -120,6 +129,19 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
             <AmountRow label="Received" amount={docMoney(-received, currency)} />
             <AmountRow label="Balance" amount={docMoney(balance, currency)} bold />
             <p className="mt-5">{closing}</p>
+          </>
+        )}
+
+        {!isCharge && ledger && (
+          <>
+            <Section className="mt-8 mb-2">How the credit is used</Section>
+            <p className="text-[12.5px] text-[#4B5563] mb-2">The credit first settles open invoices on this trip. Anything left over is refunded to you.</p>
+            <AmountRow label={`1 · Against open invoices${usedOnOpen > 0 && openNames.length ? ` · ${openNames.join(", ")}` : ""}`} amount={docMoney(usedOnOpen, currency)} />
+            <AmountRow
+              label={`2 · Refunded to you${refundPart > 0 ? ` · by ${lastMethod === "card" ? "card refund" : "bank transfer to the account you paid from"}` : ""}`}
+              amount={docMoney(refundPart, currency)}
+            />
+            <AmountRow label="Credit note total" amount={docMoney(amount, currency)} bold border="dark" />
           </>
         )}
       </DocPage>

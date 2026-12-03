@@ -79,7 +79,7 @@ router.get('/profile', async (req, res) => {
  * Update current authenticated user's profile
  */
 router.put('/profile', async (req, res) => {
-  const allowedFields = ['name', 'phone', 'avatar', 'title', 'company', 'location', 'bio', 'notificationPreferences', 'notifyEmail'];
+  const allowedFields = ['name', 'phone', 'avatar', 'title', 'company', 'location', 'bio', 'notificationPreferences', 'notifyEmail', 'notifyWhatsApp'];
   const updates = {};
   allowedFields.forEach((f) => {
     if (req.body[f] !== undefined) updates[f] = req.body[f];

@@ -152,7 +152,11 @@ async function publicView(b, { company = {}, curator = null } = {}) {
         aircraft: (l.aircraftSpec && l.aircraftSpec.name) || l.aircraftType || (l.aircraft && l.aircraft.name) || (b.aircraft && (b.aircraft.name || b.aircraft.model)) || '',
         registration: reg,
         flightNumber: l.flightNumber || '',
-        follow: reg ? `https://www.flightaware.com/live/flight/${encodeURIComponent(reg.replace(/[^A-Za-z0-9]/g, ''))}` : ''
+        follow: reg ? `https://www.flightaware.com/live/flight/${encodeURIComponent(reg.replace(/[^A-Za-z0-9]/g, ''))}` : '',
+        // Passengers per leg (client change 8): names only; unnamed seats show "Name to follow"
+        pax: Math.max(Number(l.paxCount) || 0, (l.passengers || []).length),
+        names: (l.passengers || []).map((p) => String(p.fullName || '').replace(/\s*\(lead\)\s*$/i, '')).filter(Boolean),
+        pets: l.pets && (l.pets.hasPets || Number(l.pets.petCount) > 0) ? Math.max(1, Number(l.pets.petCount) || 0) : 0
       };
     }),
     ground,

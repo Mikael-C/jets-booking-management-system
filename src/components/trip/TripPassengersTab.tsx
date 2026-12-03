@@ -11,6 +11,9 @@ import {
   maskDocument,
   resolvePassenger
 } from "./tripTabUtils";
+import LegPassengersPanel from "./LegPassengersPanel";
+import SeatCountsCard from "./SeatCountsCard";
+import { applyLegPassengers, legPassengerView } from "@/lib/legPassengers";
 
 interface TripPassengersTabProps {
   trip: Booking;
@@ -101,6 +104,8 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
+
+  const legView = useMemo(() => legPassengerView(trip.legs || [], contacts), [trip.legs, contacts]);
 
   const manifest = useMemo(
     () => (activeLeg?.passengers || []).map((p, i) => ({ raw: p, info: resolvePassenger(p, contacts, i) })),
@@ -314,7 +319,45 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
 
   return (
     <div className="space-y-5">
-      {/* Manifest */}
+      {/* Passengers per leg (client change 8): booked vs named, who flies which leg, flags */}
+      {legView.legs.length > 0 && (
+        <LegPassengersPanel
+          legs={legView.legs}
+          people={legView.people}
+          canEdit={!trip.isCancelled}
+          onSave={(people, what) =>
+            onSave({
+              legs: applyLegPassengers(trip.legs || [], people) as any,
+              itineraryActivity: [makeActivity(userName, `${what} · logged, version stays`, "manifest", "passengers"), ...(trip.itineraryActivity || [])]
+            })
+          }
+        />
+      )}
+
+      {legView.legs.length > 0 && !trip.isCancelled && (
+        <SeatCountsCard
+          bookingId={trip.id}
+          version={String((trip as any).quoteVersion || 1).padStart(3, "0")}
+          legs={legView.legs}
+          seatsOf={(i) => {
+            const l: any = (trip.legs || []).filter((x: any) => x && !x.isCancelled)[i] || {};
+            return Number(l.aircraftSpec?.seats || l.seats || (trip as any).aircraft?.passengers || 0);
+          }}
+          feeItems={((trip as any).passengerFeeItems || []) as any}
+          onSaveSame={(counts, what) => {
+            const live = (trip.legs || []).map((l: any, i: number) => (l && !l.isCancelled ? i : -1)).filter((i: number) => i >= 0);
+            onSave({
+              legs: (trip.legs || []).map((l: any, i: number) => {
+                const li = live.indexOf(i);
+                return li >= 0 ? { ...l, paxCount: counts[li] } : l;
+              }) as any,
+              itineraryActivity: [makeActivity(userName, `${what} · logged, version stays`, "manifest", "passenger counts"), ...(trip.itineraryActivity || [])]
+            });
+          }}
+        />
+      )}
+
+      {/* Manifest from Contacts (pick saved people, documents) */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-visible">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
           <div className="flex flex-wrap items-center gap-3">

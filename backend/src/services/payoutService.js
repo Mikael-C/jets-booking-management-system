@@ -23,7 +23,13 @@ function lastFlight(b) {
   return isNaN(d.getTime()) ? null : d;
 }
 
-const markupOf = (b) => round2((b.pricing && (b.pricing.agentCommission || b.pricing.agentMargin)) || 0);
+// The Curator's whole mark-up (§11): charter, passenger fees and, when switched on, services. Older versions
+// saved only the charter mark-up (agentCommission).
+const markupOf = (b) => {
+  const p = (b && b.pricing) || {};
+  if (p.curatorTotal !== undefined && p.curatorTotal !== null && !isNaN(Number(p.curatorTotal))) return round2(p.curatorTotal);
+  return round2(p.agentCommission || p.agentMargin || 0);
+};
 
 /** The payout of one booked trip version (lean or document), or null when there is no Curator mark-up. */
 function payoutOf(b, now = Date.now()) {

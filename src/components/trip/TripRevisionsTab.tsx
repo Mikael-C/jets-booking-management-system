@@ -161,6 +161,8 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
             number: ri.number,
             amount: ri.amount,
             exact: true,
+            supplementary: !row.amountIsTotal,
+            reason: row.reason || "",
             title: row.amountIsTotal ? "Private charter flight" : `Booking revision ${row.label}`,
             description: row.amountIsTotal ? "" : `Additional charge for this revision only${row.reason ? ` · ${row.reason}` : ""}`
           }),

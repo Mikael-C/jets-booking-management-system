@@ -90,7 +90,18 @@ export default function DirectRequestView({ id }: { id: string }) {
               { label: d.deposit.amount ? "Decline and refund deposit" : "Decline request", onClick: decline, danger: true, hidden: d.status === "declined" || quoted }
             ]}
           />
-          {quoted && quoteHref ? (
+          {quoted && d.clientViewPath ? (
+            <>
+              {quoteHref && (
+                <Link className="btn" href={quoteHref}>
+                  Open quote
+                </Link>
+              )}
+              <a className="btn" href={d.clientViewPath} target="_blank" rel="noopener noreferrer">
+                Open client view
+              </a>
+            </>
+          ) : quoted && quoteHref ? (
             <Link className="btn" href={quoteHref}>
               Open quote
             </Link>

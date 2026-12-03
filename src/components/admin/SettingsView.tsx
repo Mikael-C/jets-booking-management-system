@@ -2,7 +2,10 @@
 
 import React, { useState } from "react";
 import { useAviation } from "@/lib/aviationContext";
-import { CancellationFeeStep } from "@/types/aviation";
+import { CancellationFeeStep, type CuratorTierRow, type CuratorTokenRules } from "@/types/aviation";
+import { api } from "@/lib/api";
+import { toast } from "@/components/ui/Toaster";
+import { DEFAULT_EXEMPT_WORDINGS } from "@/lib/priceEngine";
 import {
   Building2,
   Percent,
@@ -73,6 +76,13 @@ const SECTION_OF: Record<SettingsTab, Section> = {
 // Sections with nothing to save (they save themselves)
 const SELF_SAVING: Section[] = ["users", "taxes", "messages", "activity"];
 
+const tierRangeLabel = (t: { minCost: number; maxCost: number | null }) => {
+  const f = (n: number) => `€ ${Number(n).toLocaleString("en-GB")}`;
+  if (t.maxCost === null || t.maxCost === undefined) return `Above ${f(t.minCost)}`;
+  if (!t.minCost) return `Under ${f(t.maxCost)}`;
+  return `${f(t.minCost)} – ${Number(t.maxCost).toLocaleString("en-GB")}`;
+};
+
 export default function SettingsView() {
   const { settings, updateSettings, users } = useAviation();
   const [section, setSection] = useState<Section>("quotes");
@@ -103,7 +113,39 @@ export default function SettingsView() {
   const quotes = { singleValidityHours: 48, optionsValidityHours: 24, maxOptions: 4, freeChangesBeforeSigning: 2, ...((localSettings as any).quotes || {}) };
   const setQuotes = (patch: Partial<typeof quotes>) => setLocalSettings({ ...(localSettings as any), quotes: { ...quotes, ...patch } });
 
+  // Settings → Taxes · wordings for "Exempt this quote from all taxes"
+  const [exemptDraft, setExemptDraft] = useState<string>(() => (((settings as any)?.taxExemptWordings as string[]) || DEFAULT_EXEMPT_WORDINGS).join("\n"));
+
+  // Curator tier rules (same store as the Tier rules page)
+  const [tierRows, setTierRows] = useState<CuratorTierRow[] | null>(null);
+  const [tokenRules, setTokenRules] = useState<CuratorTokenRules | null>(null);
+  const [tiersDirty, setTiersDirty] = useState(false);
+  React.useEffect(() => {
+    if (section !== "curators" || tierRows) return;
+    api.curatorTiers
+      .get()
+      .then((r) => {
+        setTierRows((r?.data?.tiers as CuratorTierRow[]) || []);
+        setTokenRules((r?.data?.tokenRules as CuratorTokenRules) || null);
+      })
+      .catch(() => setTierRows([]));
+  }, [section, tierRows]);
+  const setTierRow = (i: number, patch: Partial<CuratorTierRow>) => {
+    setTierRows((rows) => (rows || []).map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    setTiersDirty(true);
+  };
+  const setTokenRulesDirty = (v: CuratorTokenRules) => {
+    setTokenRules(v);
+    setTiersDirty(true);
+  };
+
   const handleSave = () => {
+    if (tiersDirty && tierRows) {
+      api.curatorTiers
+        .update({ tiers: tierRows, ...(tokenRules ? { tokenRules } : {}) })
+        .then(() => setTiersDirty(false))
+        .catch((err: any) => toast(err?.message || "The tier rules could not be saved.", "error"));
+    }
     updateSettings(localSettings);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 2500);
@@ -164,82 +206,120 @@ export default function SettingsView() {
                 <span>Free changes before signing</span>
                 <input className="in" type="number" min={0} style={{ width: 90 }} value={quotes.freeChangesBeforeSigning} onChange={(e) => setQuotes({ freeChangesBeforeSigning: Math.max(0, Number(e.target.value) || 0) })} />
               </div>
-              <div className="row">
-                <span>A new request is overdue after (minutes)</span>
-                <input
-                  className="in"
-                  type="number"
-                  min={5}
-                  style={{ width: 90 }}
-                  value={localSettings.requestOverdueMinutes}
-                  onChange={(e) => setLocalSettings({ ...localSettings, requestOverdueMinutes: parseInt(e.target.value, 10) || 30 })}
-                />
-              </div>
             </>
           )}
 
           {section === "curators" && (
-            <div style={{ marginBottom: 18 }}>
+            <>
               <h2>Curators, tiers and tokens</h2>
-              <p className="s" style={{ marginTop: 0 }}>
-                Tier rules (who requests go to, mark-up range, monthly tokens) are kept on <a className="link" href="/curators/tiers">Tier rules</a>. Before signing, a
-                Curator can get a practice account: sample data only, no real requests.
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tier</th>
+                    <th>Requests go to</th>
+                    <th>Mark-up range</th>
+                    <th>Monthly tokens</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(tierRows || []).map((t, i) => (
+                    <tr key={t.tier}>
+                      <td>{t.tier}</td>
+                      <td>
+                        <input className="in" value={t.requestsRoutedTo} onChange={(e) => setTierRow(i, { requestsRoutedTo: e.target.value })} />
+                      </td>
+                      <td>
+                        <input className="in" style={{ width: 110 }} value={t.markupRange} onChange={(e) => setTierRow(i, { markupRange: e.target.value })} />
+                      </td>
+                      <td>
+                        <input className="in" type="number" min={0} style={{ width: 90 }} value={t.monthlyTokens} onChange={(e) => setTierRow(i, { monthlyTokens: Math.max(0, Number(e.target.value) || 0) })} />
+                      </td>
+                    </tr>
+                  ))}
+                  {!tierRows && (
+                    <tr>
+                      <td colSpan={4} className="s">
+                        Loading the tier rules…
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              <div className="grid3" style={{ marginTop: 12 }}>
+                <div>
+                  <label className="f">Token price</label>
+                  <input
+                    className="in"
+                    value={tokenRules ? `$${tokenRules.pricePerToken}` : ""}
+                    onChange={(e) => tokenRules && setTokenRulesDirty({ ...tokenRules, pricePerToken: Number(e.target.value.replace(/[^0-9.]/g, "")) || 0 })}
+                  />
+                </div>
+                <div>
+                  <label className="f">Tokens per leg requested</label>
+                  <input
+                    className="in"
+                    type="number"
+                    min={0}
+                    value={tokenRules ? parseInt(String(tokenRules.perRequest), 10) || 1 : ""}
+                    onChange={(e) => {
+                      const n = Math.max(0, Number(e.target.value) || 0);
+                      if (tokenRules) setTokenRulesDirty({ ...tokenRules, perRequest: `${n} token${n === 1 ? "" : "s"} per leg` });
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="f">Login access</label>
+                  <input className="in" readOnly value="Only after the Curator agreement is signed" />
+                </div>
+              </div>
+              <p className="s">
+                Before signing, a Curator can get a practice account: sample data only, no real requests. Full tier rules, bundles and top-ups are on{" "}
+                <a className="link" href="/curators/tiers">
+                  Tier rules
+                </a>
+                .
               </p>
-            </div>
+            </>
           )}
 
           {/* 1. Margin Tiers */}
-          {inSec("margin_tiers") && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
-                  Company Margin Tiers
-                </h3>
-                <p className="text-xs text-[var(--muted)]">
-                  Tiered markup applied to operator charter costs before agent commission and concierge services.
-                </p>
-              </div>
-
-              <div className="space-y-3">
+          {section === "margins" && (
+            <>
+              <h2>Company margin tiers</h2>
+              <div className="grid3">
                 {localSettings.marginTiers.map((tier, idx) => (
-                  <div
-                    key={tier.id}
-                    className="p-4 border border-[var(--line)] rounded-lg bg-[var(--paper)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div>
-                      <span className="font-display font-bold text-sm text-[var(--ink)]">
-                        {tier.label}
-                      </span>
-                      <p className="text-xs text-[var(--muted)] font-mono mt-0.5">
-                        Range: €{tier.minCost.toLocaleString("en-GB")} — {tier.maxCost ? `€${tier.maxCost.toLocaleString("en-GB")}` : "Unlimited"}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-mono text-[var(--muted)]">Margin:</label>
-                      <div className="flex items-center gap-1 bg-[var(--card)] border border-[var(--line)] rounded px-2 py-1">
-                        <input
-                          type="number"
-                          value={tier.marginPercent}
-                          onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            const updated = [...localSettings.marginTiers];
-                            updated[idx] = { ...tier, marginPercent: val };
-                            setLocalSettings({ ...localSettings, marginTiers: updated });
-                          }}
-                          className="w-14 text-right font-mono text-sm font-bold bg-transparent outline-none"
-                        />
-                        <span className="font-mono text-xs font-bold text-[var(--muted)]">%</span>
-                      </div>
+                  <div key={tier.id}>
+                    <label className="f">{tierRangeLabel(tier)}</label>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <input
+                        className="in"
+                        type="number"
+                        min={0}
+                        step={0.5}
+                        value={tier.marginPercent}
+                        onChange={(e) => {
+                          const updated = [...localSettings.marginTiers];
+                          updated[idx] = { ...tier, marginPercent: parseFloat(e.target.value) || 0 };
+                          setLocalSettings({ ...localSettings, marginTiers: updated });
+                        }}
+                      />
+                      <span className="s">%</span>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
+              <p className="s">Overrides on a quote are open to Super admin, Account manager and Finance. Every override is logged.</p>
+            </>
           )}
 
           {/* Pricing & Card Fees */}
-          {inSec("pricing") && (
+          {section === "margins" && (
+            <details style={{ marginTop: 14 }}>
+              <summary className="s" style={{ cursor: "pointer" }}>
+                More · card fee and default currency
+              </summary>
+              <div style={{ marginTop: 12 }}>
+                {inSec("pricing") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -311,9 +391,80 @@ export default function SettingsView() {
               </div>
             </div>
           )}
+              </div>
+            </details>
+          )}
 
           {/* 2. Company & Documents */}
-          {inSec("company") && (
+          {inSec("taxes") && <TaxRulesPanel />}
+          {inSec("taxes") && (
+            <div className="card" style={{ marginTop: 14 }}>
+              <h2>Exemption wordings</h2>
+              <p className="s" style={{ marginTop: 0 }}>
+                When a quote is switched to “Exempt this quote from all taxes”, the desk picks one of these; it prints on the agreement and the invoice. One per line.
+              </p>
+              <textarea
+                className="in"
+                rows={5}
+                value={exemptDraft}
+                onChange={(e) => setExemptDraft(e.target.value)}
+                placeholder={DEFAULT_EXEMPT_WORDINGS.join("\n")}
+              />
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="btn p"
+                  onClick={() => {
+                    const list = exemptDraft
+                      .split("\n")
+                      .map((x) => x.trim())
+                      .filter(Boolean)
+                      .slice(0, 30);
+                    updateSettings({ ...localSettings, taxExemptWordings: list } as any);
+                    toast("Exemption wordings saved.");
+                  }}
+                >
+                  Save wordings
+                </button>
+              </div>
+            </div>
+          )}
+
+          {section === "company" && (
+            <>
+              <h2>Company and documents</h2>
+              <div className="grid3">
+                <div>
+                  <label className="f">Legal name</label>
+                  <input className="in" value={localSettings.company.legalEntity} onChange={(e) => setLocalSettings({ ...localSettings, company: { ...localSettings.company, legalEntity: e.target.value } })} />
+                </div>
+                <div>
+                  <label className="f">Seat</label>
+                  <input
+                    className="in"
+                    value={(localSettings.company as any).seat ?? localSettings.company.address ?? ""}
+                    onChange={(e) => setLocalSettings({ ...localSettings, company: { ...localSettings.company, seat: e.target.value } as any })}
+                  />
+                </div>
+                <div>
+                  <label className="f">Name clients see</label>
+                  <select
+                    className="in"
+                    value={String((localSettings.company as any).clientName || "")}
+                    onChange={(e) => setLocalSettings({ ...localSettings, company: { ...localSettings.company, clientName: e.target.value } as any })}
+                  >
+                    <option value="">To decide: ORBELO or OrbAero</option>
+                    <option value="ORBELO">ORBELO</option>
+                    <option value="OrbAero">OrbAero</option>
+                  </select>
+                </div>
+              </div>
+              <details style={{ marginTop: 14 }}>
+                <summary className="s" style={{ cursor: "pointer" }}>
+                  More · registry and VAT, bank accounts, terms and cancellation wording
+                </summary>
+                <div style={{ marginTop: 12 }} className="space-y-8">
+                  {inSec("company") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -795,7 +946,6 @@ export default function SettingsView() {
           )}
 
           {/* Taxes (R-091): saved straight to the server, row by row */}
-          {inSec("taxes") && <TaxRulesPanel />}
 
           {/* 5. Cancellation Policy */}
           {inSec("cancellation") && (
@@ -884,9 +1034,19 @@ export default function SettingsView() {
               </div>
             </div>
           )}
+                </div>
+              </details>
+            </>
+          )}
 
           {/* 6. Tokens & Pricing Rules */}
-          {inSec("tokens") && (
+          {section === "curators" && (
+            <details style={{ marginTop: 14 }}>
+              <summary className="s" style={{ cursor: "pointer" }}>
+                More · token bundles, free tokens, price estimate mark-up
+              </summary>
+              <div style={{ marginTop: 12 }}>
+                {inSec("tokens") && (
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
@@ -963,50 +1123,51 @@ export default function SettingsView() {
               </div>
             </div>
           )}
+              </div>
+            </details>
+          )}
 
           {/* 7. Request Overdue SLA */}
           {/* 8. Notifications */}
-          {inSec("notifications") && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
-                  Operations & Dispatch Notifications
-                </h3>
-                <p className="text-xs text-[var(--muted)]">
-                  Automated urgency alerts triggered prior to flight departures.
-                </p>
+          {section === "notifications" && (
+            <>
+              <h2>Notifications</h2>
+              <div className="row">
+                <span>Menu badges</span>
+                <span>Only items that need someone</span>
               </div>
-
-              <div className="bg-[var(--paper)] border border-[var(--line)] rounded-lg p-4 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="font-display font-bold text-sm text-[var(--ink)]">
-                      High-Priority Pre-Flight Payment Alert
-                    </span>
-                    <p className="text-xs text-[var(--muted)]">
-                      Hours prior to flight departure to notify operations if invoice remains unpaid.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      value={localSettings.notifications.urgentTripHours}
-                      onChange={(e) =>
-                        setLocalSettings({
-                          ...localSettings,
-                          notifications: {
-                            ...localSettings.notifications,
-                            urgentTripHours: parseInt(e.target.value, 10) || 72
-                          }
-                        })
-                      }
-                      className="w-20 text-center font-mono text-base font-bold bg-[var(--card)] border border-[var(--line)] rounded p-1.5"
-                    />
-                    <span className="font-mono text-xs font-semibold text-[var(--muted)]">Hours (3 Days)</span>
-                  </div>
-                </div>
+              <div className="row">
+                <span>Request overdue after</span>
+                <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input
+                    className="in"
+                    type="number"
+                    min={5}
+                    style={{ width: 80 }}
+                    value={localSettings.requestOverdueMinutes}
+                    onChange={(e) => setLocalSettings({ ...localSettings, requestOverdueMinutes: parseInt(e.target.value, 10) || 30 })}
+                  />
+                  minutes
+                </span>
               </div>
-            </div>
+              <div className="row">
+                <span>Payment alert before departure</span>
+                <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input
+                    className="in"
+                    type="number"
+                    min={1}
+                    style={{ width: 80 }}
+                    value={localSettings.notifications.urgentTripHours}
+                    onChange={(e) => {
+                      const h = parseInt(e.target.value, 10) || 72;
+                      setLocalSettings({ ...(localSettings as any), paymentAlertHours: h, notifications: { ...localSettings.notifications, urgentTripHours: h } });
+                    }}
+                  />
+                  hours
+                </span>
+              </div>
+            </>
           )}
 
           {/* 9. Users, roles and owners */}

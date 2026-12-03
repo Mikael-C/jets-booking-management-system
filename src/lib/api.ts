@@ -220,6 +220,8 @@ export interface DirectRequest {
   kyc: string;
   tripId: string;
   quoteGroupId: string;
+  /** What the client sees: their quote link (options) or their signing page */
+  clientViewPath?: string | null;
   messages: { id: string; text: string; who: string; fromDesk: boolean; at: string | null }[];
 }
 export interface StaffAbsence { from: string; to: string; note?: string }
@@ -326,6 +328,12 @@ export const api = {
       return request<{ success: boolean; data: any[]; pagination: any }>(`/bookings${query}`);
     },
     get: (id: string) => request<{ success: boolean; data: any }>(`/bookings/${id}`),
+    manifest: (id: string) => request<{ success: boolean; data: any }>(`/bookings/${encodeURIComponent(id)}/manifest`),
+    sendManifest: (id: string, to?: string[]) =>
+      request<{ success: boolean; data: { number: string; at: string; to: string[] } }>(`/bookings/${encodeURIComponent(id)}/manifest/send`, {
+        method: "POST",
+        body: JSON.stringify({ to: to || [] }),
+      }),
     create: (data: any) =>
       request<{ success: boolean; data: any }>("/bookings", {
         method: "POST",
@@ -742,8 +750,21 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ origin }),
       }),
+    rejectWet: (id: string, reason: string) =>
+      request<{ success: boolean; message: string }>(`/agreements/${encodeURIComponent(id)}/wet-signed/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
     file: (id: string, kind: "agreement" | "certificate" | "signed_upload") =>
       request<{ success: boolean; data: { fileName: string; dataUrl: string } }>(`/agreements/${encodeURIComponent(id)}/files/${kind}`),
+  },
+
+  /** Inbox → Team: one conversation for the desk staff (Curators never see it). */
+  team: {
+    list: () =>
+      request<{ success: boolean; data: { id: string; who: string; email: string; role: string; text: string; at: string; mine: boolean }[] }>(`/messages/team`),
+    send: (text: string) =>
+      request<{ success: boolean; data: { id: string; who: string; email: string; role: string; text: string; at: string; mine: boolean } }>(`/messages/team`, {
+        method: "POST",
+        body: JSON.stringify({ text })
+      })
   },
 
   /** Desk inbox: messages Curators send from their requests. */
@@ -773,6 +794,15 @@ export const api = {
       }),
     /** The one thread with the desk: every message, tagged with its record (build pack §12). */
     earnings: () => request<{ success: boolean; data: { rows: any[]; totals: { earnedThisYear: number; withTheMd: number; paidOut: number; upcoming: number }; currency: string } }>(`/curator/earnings`),
+    payoutStatement: (token: string) => request<{ success: boolean; data: any }>(`/curator/earnings/${encodeURIComponent(token)}/statement`),
+    /** Passengers per leg on a booked trip: names, details and ticks (saved on the current version, logged) */
+    savePassengers: (tripId: string, people: import("@/lib/legPassengers").LegPerson[], what: string) =>
+      request<{ success: boolean; data: { legs: import("@/lib/legPassengers").LegRow[]; people: import("@/lib/legPassengers").LegPerson[] } }>(
+        `/curator/trips/${encodeURIComponent(tripId)}/passengers`,
+        { method: "PUT", body: JSON.stringify({ people, what }) }
+      ),
+    clientPreview: (tripId: string, prices?: boolean) =>
+      request<{ success: boolean; data: any }>(`/curator/trips/${encodeURIComponent(tripId)}/client-preview${prices === undefined ? "" : `?prices=${prices ? 1 : 0}`}`),
     shareClientLink: (tripId: string, showPrices: boolean) =>
       request<{ success: boolean; data: ClientLinkState & { emailed?: boolean } }>(`/curator/trips/${encodeURIComponent(tripId)}/client-link`, {
         method: "POST",
@@ -796,6 +826,12 @@ export const api = {
       request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}/confirm`, {
         method: "POST",
         body: JSON.stringify(option ? { option } : {})
+      }),
+    /** Email the client the online signing link of the charter agreement */
+    sendSignLink: (quoteId: string, email: string, note?: string) =>
+      request<{ success: boolean; data: { url: string; sentTo: string; sentAt: string } }>(`/curator/quotes/${encodeURIComponent(quoteId)}/sign-link`, {
+        method: "POST",
+        body: JSON.stringify({ email, note, origin: typeof window !== "undefined" ? window.location.origin : "" })
       }),
     /** The charter agreement signed by the client, uploaded for the desk to confirm (by quote or by request). */
     uploadSignedAgreement: (
@@ -1075,7 +1111,10 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ showPrices, origin: typeof window !== "undefined" ? window.location.origin : "" })
       }),
-    revoke: (tripToken: string) => request<{ success: boolean; data: ClientLinkState }>(`/client-links/${encodeURIComponent(tripToken)}`, { method: "DELETE" })
+    revoke: (tripToken: string) => request<{ success: boolean; data: ClientLinkState }>(`/client-links/${encodeURIComponent(tripToken)}`, { method: "DELETE" }),
+    /** The client trip page as the client would see it (signed-in preview, before or after sharing) */
+    preview: (tripToken: string, prices?: boolean) =>
+      request<{ success: boolean; data: any }>(`/client-links/${encodeURIComponent(tripToken)}/preview${prices === undefined ? "" : `?prices=${prices ? 1 : 0}`}`)
   },
   /** Payments → Curator payouts (build pack §7 F13). Only the MD authorises; Finance records the bank reference. */
   payouts: {

@@ -10,7 +10,7 @@ const { authorize } = require('../middleware/auth');
 const { validate, schemas } = require('../middleware/validate');
 const { calculatePricing } = require('../services/pricingService');
 const { generateInvoiceNumber } = require('../utils/generateId');
-const { logBookingAction, logStatusChange } = require('../services/auditService');
+const { logBookingAction, logStatusChange, createAuditEntry } = require('../services/auditService');
 const { createNotification } = require('../services/notificationService');
 const { sendStatusUpdateEmail } = require('../services/emailService');
 const { createBookingIdentifiers, createTripNumber } = require('../services/bookingIdentifiers');
@@ -208,8 +208,109 @@ router.get('/:id', async (req, res) => {
   res.json({ success: true, data: booking });
 });
 
+/**
+ * Margin overrides typed on a quote (builder step 6) go to the activity log with the person's name and time.
+ * Only overrides that are new or changed against `before` are logged, so re-saving a quote does not repeat them.
+ */
+const marginOverridesOf = (b) => {
+  const out = {};
+  const s = (b && b.builderState) || {};
+  if (s.companyMarginOverride) out['A:company'] = Number(s.companyMarginOverrideAmount) || 0;
+  if (s.agentMarginOverride) out['A:curator'] = Number(s.agentMarginOverrideAmount) || 0;
+  // Fee and service lines (§11): overrides typed in % or €, stored in €
+  const lo = s.lineOverrides && typeof s.lineOverrides === 'object' ? s.lineOverrides : {};
+  Object.entries(lo).forEach(([key, v]) => {
+    if (v && v.cm !== null && v.cm !== undefined && v.cm !== '') out[`${key}:company`] = Number(v.cm) || 0;
+    if (v && v.mk !== null && v.mk !== undefined && v.mk !== '') out[`${key}:curator`] = Number(v.mk) || 0;
+  });
+  (Array.isArray(b && b.options) ? b.options : []).forEach((o) => {
+    if (!o || o.letter === 'A') return;
+    if (o.companyMarginOverride !== null && o.companyMarginOverride !== undefined && o.companyMarginOverride !== '') out[`${o.letter}:company`] = Number(o.companyMarginOverride) || 0;
+    if (o.curatorMarkupOverride !== null && o.curatorMarkupOverride !== undefined && o.curatorMarkupOverride !== '') out[`${o.letter}:curator`] = Number(o.curatorMarkupOverride) || 0;
+  });
+  return out;
+};
+const logMarginOverrides = async (req, booking, before) => {
+  try {
+    const now = marginOverridesOf(booking);
+    const was = before ? marginOverridesOf(before) : {};
+    const ref = booking.quoteId || booking.bookingRevisionId || booking.tripNumber || booking.id || '';
+    const cur = booking.currency || 'EUR';
+    for (const [key, amount] of Object.entries(now)) {
+      if (was[key] === amount) continue;
+      const [letter, kind] = key.split(':');
+      const what = kind === 'company' ? 'Company margin' : 'Curator mark-up';
+      const isLine = letter.length > 1;
+      const opt = isLine ? ` on ${letter.startsWith('paxfee-') ? `passenger fees leg ${letter.slice(7)}` : `service ${letter}`}` : Array.isArray(booking.options) && booking.options.length > 1 ? ` on option ${letter}` : '';
+      await createAuditEntry({
+        user: req.user,
+        action: 'MARGIN_OVERRIDE',
+        entityType: 'Quote',
+        entityId: ref,
+        details: `${what} override${opt}: ${cur} ${amount.toFixed(2)} on ${ref}`,
+        req,
+      });
+    }
+    // Passengers per leg changed from the request (client change 8): logged; the Curator sees "changed by the desk"
+    if (!before && booking.sourceAgentRequestId) {
+      const AR = require('../models/AgentRequest');
+      const id = String(booking.sourceAgentRequestId);
+      const r = await AR.findOne({ $or: [{ id }, { requestNumber: id }, ...(/^[a-f0-9]{24}$/i.test(id) ? [{ _id: id }] : [])] }).select('legs paxCount').lean().catch(() => null);
+      if (r) {
+        const rl = Array.isArray(r.legs) ? r.legs : [];
+        const diffs = (booking.legs || [])
+          .filter((l) => l && !l.isCancelled)
+          .map((l, i) => {
+            const want = rl[i] ? Number(rl[i].paxCount || rl[i].pax) || 0 : i === 0 ? Number(r.paxCount) || 0 : 0;
+            const got = Number(l.paxCount) || 0;
+            return want && got && want !== got ? `leg ${i + 1} ${want} → ${got}` : '';
+          })
+          .filter(Boolean);
+        if (diffs.length) {
+          await createAuditEntry({ user: req.user, action: 'PAX_CHANGED_BY_DESK', entityType: 'Quote', entityId: ref, details: `Passengers changed from the request: ${diffs.join(', ')}`, req });
+        }
+      }
+    }
+    // Tax exemption and the services switch: logged when they change
+    const exNow = Boolean(booking.pricing && booking.pricing.taxExempt);
+    const exWas = Boolean(before && before.pricing && before.pricing.taxExempt);
+    if (exNow !== exWas || (exNow && !before)) {
+      await createAuditEntry({
+        user: req.user,
+        action: exNow ? 'TAX_EXEMPT_ON' : 'TAX_EXEMPT_OFF',
+        entityType: 'Quote',
+        entityId: ref,
+        details: exNow ? `Quote exempt from all taxes · "${(booking.pricing && booking.pricing.taxExemptWording) || ''}"` : 'Tax exemption switched off',
+        req,
+      });
+    }
+    const svNow = Boolean(booking.pricing && booking.pricing.servicesApplyMargins);
+    const svWas = Boolean(before && before.pricing && before.pricing.servicesApplyMargins);
+    if (svNow !== svWas && (before || svNow)) {
+      await createAuditEntry({ user: req.user, action: 'SERVICES_MARGINS', entityType: 'Quote', entityId: ref, details: `Apply trip margins to services: ${svNow ? 'on' : 'off'}`, req });
+    }
+  } catch (_) {
+    // logging never blocks a save
+  }
+};
+
+/** "Exempt this quote from all taxes" may be switched on only by Super admin, Account manager or Finance
+ *  (a revision of a quote already exempt keeps it). */
+async function exemptionAllowed(req, body, before) {
+  const on = Boolean(body && body.pricing && body.pricing.taxExempt);
+  if (!on || ['super_admin', 'admin', 'finance'].includes(req.user && req.user.role)) return true;
+  if (before && before.pricing && before.pricing.taxExempt) return true;
+  const trip = body && body.tripId;
+  if (!trip) return false;
+  const prev = await Booking.findOne({ tripId: trip, 'pricing.taxExempt': true, isDeleted: { $ne: true } }).select('_id').lean().catch(() => null);
+  return Boolean(prev);
+}
+
 // POST /api/bookings
 router.post('/', async (req, res) => {
+  if (!(await exemptionAllowed(req, req.body, null))) {
+    return res.status(403).json({ success: false, message: 'Only a Super admin, Account manager or Finance can exempt a quote from taxes.' });
+  }
   const isBooked = Boolean(req.body.isBooked || ['confirmed', 'dispatched', 'in_flight', 'completed', 'flown'].includes(req.body.status));
   const isQuote = Boolean(
     req.body.quoteId ||
@@ -252,6 +353,7 @@ router.post('/', async (req, res) => {
   }
 
   await logBookingAction(req.user, 'booking_created', booking, req);
+  await logMarginOverrides(req, booking, null);
 
   // A quote saved (not a draft) from a Curator's request moves that request to "Quoted"
   if (booking.sourceAgentRequestId && !booking.isDraft && booking.status !== 'draft') {
@@ -279,6 +381,9 @@ router.put('/:id', async (req, res) => {
   if (req.userRole === 'agent' && booking.agentEmail !== req.user.email) {
     return res.status(403).json({ success: false, message: 'Access denied' });
   }
+  if (req.body && req.body.pricing && !(await exemptionAllowed(req, req.body, booking.toObject()))) {
+    return res.status(403).json({ success: false, message: 'Only a Super admin, Account manager or Finance can exempt a quote from taxes.' });
+  }
 
   // Don't allow changing certain fields via PUT
   const { status, tripNumber, isDeleted, ...updateData } = req.body;
@@ -288,6 +393,7 @@ router.put('/:id', async (req, res) => {
   await booking.save();
 
   await logBookingAction(req.user, 'booking_updated', booking, req);
+  await logMarginOverrides(req, booking, before);
 
   res.json({ success: true, data: booking });
 });
@@ -524,6 +630,59 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
 });
 
 // GET /api/bookings/:id/checklist
+/* ── Passenger manifest (client change 12): operator only, sent by a desk user once every leg is complete ── */
+const MF = require('../services/manifestService');
+
+// GET /api/bookings/:id/manifest · Waiting / Ready / Sent / Changed, per-leg issues and the sends so far
+router.get('/:id/manifest', async (req, res) => {
+  const booking = await Booking.findOne(getBookingFilter(req.params.id)).select('tripId tripNumber legs legOperators operatorId manifestSends').lean();
+  if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+  const st = MF.stateOf(booking, await MF.contactsFor(booking));
+  const to = await MF.operatorEmails(booking);
+  const { content, hash, ...rest } = st;
+  res.json({ success: true, data: { ...rest, operatorEmails: to } });
+});
+
+// POST /api/bookings/:id/manifest/send { to?: string[] } · emails the manifest to the operator(s)
+router.post('/:id/manifest/send', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
+  const booking = await Booking.findOne(getBookingFilter(req.params.id));
+  if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+  const lean = booking.toObject();
+  const st = MF.stateOf(lean, await MF.contactsFor(lean));
+  if (st.state === 'waiting') return res.status(409).json({ success: false, message: 'Every leg must be complete before the manifest can be sent', data: { legs: st.legs } });
+  if (st.state === 'sent') return res.status(409).json({ success: false, message: `${st.number} was already sent and nothing has changed since` });
+  const asked = (Array.isArray(req.body && req.body.to) ? req.body.to : [])
+    .map((x) => String(x || '').trim().toLowerCase())
+    .filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+  const to = asked.length ? asked : await MF.operatorEmails(lean);
+  if (!to.length) return res.status(400).json({ success: false, message: 'No operator email on file. Add the operator\'s operations email or type one in.' });
+  let brand = 'ORBELO';
+  try {
+    const { getSettings } = require('../services/settingsService');
+    const s = await getSettings();
+    brand = String((s && s.company && (s.company.clientName || s.company.name)) || brand).toUpperCase();
+  } catch (_) {}
+  const tripRef = `TRI-${MF.tokenOf(lean)}`;
+  const { sendEmail } = require('../services/emailService');
+  const mail = await sendEmail({ to: to.join(','), subject: `Passenger manifest ${st.number} · ${tripRef}`, html: MF.htmlOf(st.number, tripRef, st.content, brand) }).catch((e) => ({ success: false, error: e.message }));
+  if (!mail || !mail.success) {
+    return res.status(502).json({ success: false, message: `The email could not be sent (${(mail && (mail.message || mail.error)) || 'unknown error'}). Nothing was marked as sent.` });
+  }
+  const entry = { number: st.number, hash: st.hash, at: new Date().toISOString(), by: req.user.name || req.user.email, byEmail: req.user.email, to };
+  booking.manifestSends = [...(Array.isArray(booking.manifestSends) ? booking.manifestSends : []), entry];
+  booking.markModified('manifestSends');
+  await booking.save();
+  createAuditEntry({
+    user: req.user,
+    action: st.state === 'changed' ? 'MANIFEST_RESENT' : 'MANIFEST_SENT',
+    entityType: 'booking',
+    entityId: String(booking._id),
+    details: { number: st.number, to },
+    req
+  }).catch(() => {});
+  res.json({ success: true, data: { number: st.number, at: entry.at, to } });
+});
+
 router.get('/:id/checklist', async (req, res) => {
   const booking = await Booking.findOne(getBookingFilter(req.params.id)).select('checklist tripNumber');
   if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });

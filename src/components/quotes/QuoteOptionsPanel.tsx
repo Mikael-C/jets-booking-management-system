@@ -183,6 +183,10 @@ export function OptionsEditor({
                     <input type="checkbox" checked={current.lavatory !== false} onChange={(e) => update({ lavatory: e.target.checked })} />
                     Lavatory on board
                   </label>
+                  <label className="flex items-center gap-2 text-[13px] text-[var(--ink)] mt-6" title="Documents print: the aircraft flown may differ in interior and year of manufacture, within the same type and category">
+                    <input type="checkbox" checked={Boolean(current.floatingFleet)} onChange={(e) => update({ floatingFleet: e.target.checked })} />
+                    Floating fleet
+                  </label>
                   <div>
                     <span className={label}>Buying price · whole trip</span>
                     <MoneyInput value={current.buyingTotal || null} onChange={(v) => update({ buyingTotal: v || 0 })} />

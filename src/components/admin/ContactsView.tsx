@@ -1073,6 +1073,26 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
           A person exists only once. Every trip and account links here, so a passport added once updates every trip.
         </div>
       </div>
+
+      <div className="card">
+        <h2>How contacts work</h2>
+        <div className="row">
+          <span>Account</span>
+          <span>Who contracts and pays (company or private person)</span>
+        </div>
+        <div className="row">
+          <span>Contact</span>
+          <span>A person, linked to one or more accounts with a role: authorised owner, assistant, passenger</span>
+        </div>
+        <div className="row">
+          <span>Passengers</span>
+          <span>Always contacts; picked on the trip from the account’s contacts or added there</span>
+        </div>
+        <div className="row">
+          <span>Contact books for themselves</span>
+          <span>Create a private account with this person as authorised owner (Accounts → New account); history kept, no duplicate</span>
+        </div>
+      </div>
     </div>
   );
 }

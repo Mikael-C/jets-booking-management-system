@@ -15,11 +15,48 @@ const getMessageFilter = (id) => {
   return { id: id, isDeleted: false };
 };
 
+const DESK_ROLES = ['super_admin', 'admin', 'operations', 'finance'];
+const isDesk = (req) => DESK_ROLES.includes(req.userRole || (req.user && req.user.role));
+
+/* Inbox → Team (prototype): one conversation for the desk staff. Curators never see it. */
+router.get('/team', async (req, res) => {
+  if (!isDesk(req)) return res.status(403).json({ success: false, message: 'Not available' });
+  const limit = Math.min(300, Math.max(1, parseInt(req.query.limit, 10) || 200));
+  const rows = await Message.find({ channel: 'team', isDeleted: false }).sort({ createdAt: -1 }).limit(limit).lean();
+  const me = String((req.user && req.user.email) || '').toLowerCase();
+  // Opening the thread reads it
+  await Message.updateMany(
+    { channel: 'team', isDeleted: false, senderEmail: { $ne: me }, 'readBy.userEmail': { $ne: me } },
+    { $push: { readBy: { userEmail: me, readAt: new Date() } } }
+  ).catch(() => {});
+  res.json({
+    success: true,
+    data: rows.reverse().map((m) => ({ id: m.id || String(m._id), who: m.senderName, email: m.senderEmail, role: m.senderRole, text: m.content, at: m.createdAt, mine: m.senderEmail === me }))
+  });
+});
+
+router.post('/team', async (req, res) => {
+  if (!isDesk(req)) return res.status(403).json({ success: false, message: 'Not available' });
+  const text = String((req.body && req.body.text) || '').trim().slice(0, 4000);
+  if (!text) return res.status(400).json({ success: false, message: 'Write a message first.' });
+  const m = await Message.create({
+    id: uuidv4(),
+    channel: 'team',
+    senderId: String((req.user && (req.user.id || req.user._id)) || ''),
+    senderName: (req.user && req.user.name) || (req.user && req.user.email) || 'Desk',
+    senderEmail: String((req.user && req.user.email) || '').toLowerCase(),
+    senderRole: req.userRole || (req.user && req.user.role) || 'operations',
+    content: text
+  });
+  res.status(201).json({ success: true, data: { id: m.id, who: m.senderName, email: m.senderEmail, role: m.senderRole, text: m.content, at: m.createdAt, mine: true } });
+});
+
 // GET /api/messages
 router.get('/', async (req, res) => {
   const { channel, recipientEmail, tripNumber, requestId, limit = 100 } = req.query;
   const userEmail = (req.user?.email || '').trim().toLowerCase();
   const userRole = req.userRole;
+  if (channel === 'team' && !isDesk(req)) return res.status(403).json({ success: false, message: 'Not available' });
 
   const query = { isDeleted: false };
 
@@ -91,6 +128,7 @@ router.post('/', async (req, res) => {
 
   // Preserve public channel name if provided (e.g. broker_desk), only default to direct if no channel provided
   const finalChannel = channel && channel !== 'direct' ? channel : (recEmail ? 'direct' : 'operations');
+  if (finalChannel === 'team' && !isDesk(req)) return res.status(403).json({ success: false, message: 'Not available' });
 
   const messageDoc = {
     id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,

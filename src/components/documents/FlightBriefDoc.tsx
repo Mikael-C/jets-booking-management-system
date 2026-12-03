@@ -4,9 +4,9 @@ import React from "react";
 import { Booking, FlightLeg } from "@/types/aviation";
 import { useAviation } from "@/lib/aviationContext";
 import { fbosFor } from "@/components/trip/tripTabUtils";
-import { briefNo, cityOf, clientParty, fmtDay, fmtDuration, fmtStamp, legAircraft, legTiming, representative } from "@/lib/documentData";
+import { briefNo, cityOf, clientParty, fmtDay, fmtDuration, fmtStamp, legAircraft, legTiming, representative, aircraftPhotos, isFloatingFleet, FLOATING_FLEET_TEXT } from "@/lib/documentData";
 import { realFbo } from "./QuotationDoc";
-import { DocPage, Label, Letterhead, PhotoBox, Ph, Section, TitleBlock, mono, useDocSettings } from "./docKit";
+import { DocPage, DocPhotos, Label, Letterhead, Ph, Section, TitleBlock, mono, useDocSettings } from "./docKit";
 
 interface FlightBriefDocProps {
   booking: Booking;
@@ -71,6 +71,13 @@ export default function FlightBriefDoc({ booking }: FlightBriefDocProps) {
           ]}
         />
 
+        <div className="mb-3">
+          <DocPhotos photos={aircraftPhotos(booking)} height={92} />
+          {isFloatingFleet(booking) && <div className="text-[11px] text-[#6B7280] mt-1">{FLOATING_FLEET_TEXT}</div>}
+        </div>
+        <div className="border border-[#C9A24A] bg-[#FBF6EA] rounded-[8px] px-4 py-2.5 mb-4 text-[13px]">
+          <strong>Please be at the terminal 30 minutes before departure.</strong> Bring the passport used for the booking.
+        </div>
         <div className="space-y-4">
           {legs.map((leg, i) => {
             const idx = all.indexOf(leg);
@@ -84,7 +91,6 @@ export default function FlightBriefDoc({ booking }: FlightBriefDocProps) {
             const captain = crew.find((c) => c.role === "CMDR");
             const contact = leg.briefContact || "desk_24_7";
             const notes: string[] = [];
-            if (i === 0) notes.push("Please arrive 30 minutes before departure with passports.");
             if (prevAc && prevAc.name && ac.name && prevAc.name !== ac.name) notes.push(`Different aircraft from leg ${legs[i - 1].legNumber || i}.`);
             if (t.dayOffset > 0 && t.arrivalDate) notes.push(`Arrival ${fmtDay(t.arrivalDate).replace(/(\w+) 0?(\d+)/, "$1 $2")}, local time.`);
             return (
@@ -107,10 +113,9 @@ export default function FlightBriefDoc({ booking }: FlightBriefDocProps) {
 
                 <div className="grid grid-cols-3 gap-4 mt-2">
                   <div>
-                    <Label>Departure</Label>
-                    <div className={`${mono} text-[18px] font-bold`}>
-                      {leg.origin?.icao} {t.dep}
-                    </div>
+                    <Label>Departure · local time</Label>
+                    <div className={`${mono} text-[26px] font-bold leading-none my-1`}>{t.dep || "—"}</div>
+                    <div className={mono}>{leg.origin?.icao}</div>
                     <div>
                       {cityOf(leg.origin)}
                       {dep.name ? ` · ${dep.name}` : ""}
@@ -121,9 +126,9 @@ export default function FlightBriefDoc({ booking }: FlightBriefDocProps) {
                   </div>
                   <div>
                     <Label>Arrival</Label>
-                    <div className={`${mono} text-[18px] font-bold`}>
+                    <div className={`${mono} text-[13px] text-[#4B5563] my-1`}>
                       {leg.destination?.icao} {t.arr || "—"}
-                      {t.dayOffset > 0 && <span className="text-[11px] ml-1 align-middle">+{t.dayOffset}</span>}
+                      {t.dayOffset > 0 && <span className="text-[11px] ml-1 align-middle">+{t.dayOffset}</span>} (estimated)
                     </div>
                     <div>
                       {cityOf(leg.destination)}
@@ -153,23 +158,27 @@ export default function FlightBriefDoc({ booking }: FlightBriefDocProps) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-[150px_150px_1fr] gap-3 mt-3 items-start">
-                  <PhotoBox src={ac.exterior} label="Exterior" />
-                  <PhotoBox src={ac.cabin} label="Cabin" />
-                  <div>
-                    <div>
-                      <strong>{ac.name || <Ph label="Aircraft" />}</strong>
-                      {ac.category ? ` · ${ac.category}` : ""}
-                    </div>
-                    {(ac.built || ac.refurbished) && (
-                      <div>
-                        Built · refurbished {ac.built || "—"} · {ac.refurbished || "—"}
-                      </div>
-                    )}
-                    {(ac.seats || ac.lavatoryShort) && <div>{[ac.seats ? `${ac.seats} seats` : "", ac.lavatoryShort].filter(Boolean).join(" · ")}</div>}
-                    {ac.smoking && <div>{ac.smoking} cabin</div>}
-                  </div>
+                <div className="mt-3 text-[12.5px]">
+                  <span className="text-[#6B7280]">Aircraft</span> <strong>{ac.name || <Ph label="Aircraft" />}</strong>
+                  {ac.category ? ` · ${ac.category}` : ""}
                 </div>
+                {(() => {
+                  const legNames = (leg.passengers || []).map((p) => String(p.fullName || "").replace(/\s*\(lead\)\s*$/i, "").trim()).filter(Boolean);
+                  const booked = Math.max(Number(leg.paxCount) || 0, legNames.length);
+                  const tbc = Math.max(0, booked - legNames.length);
+                  const pets = (leg as any).pets && ((leg as any).pets.hasPets || Number((leg as any).pets.petCount) > 0) ? Math.max(1, Number((leg as any).pets.petCount) || 0) : 0;
+                  return (
+                    <div className="text-[12.5px] mt-1">
+                      <span className="text-[#6B7280]">Passengers ({booked})</span> {[...legNames, ...Array.from({ length: tbc }, () => "name to follow")].join(" · ") || "—"}
+                      {pets ? (
+                        <>
+                          {" "}
+                          · <span className="text-[#6B7280]">Pets</span> {pets}
+                        </>
+                      ) : null}
+                    </div>
+                  );
+                })()}
                 {notes.length > 0 && <div className="text-[12px] text-[#4B5563] mt-2">{notes.join(" ")}</div>}
               </div>
             );

@@ -20,6 +20,7 @@ import TripServicesTab from "./TripServicesTab";
 import TripAccountingTab from "./TripAccountingTab";
 import TripRevisionsTab from "./TripRevisionsTab";
 import DeskClientLinkCard from "./DeskClientLinkCard";
+import ManifestCard from "./ManifestCard";
 import { HeaderId } from "@/components/ui/DocId";
 import { Ref, MoreMenu } from "@/components/ui/proto";
 import { useCurators } from "@/lib/useCurators";
@@ -1193,6 +1194,14 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 Click a reference to open the PDF. &ldquo;→ Curator&rdquo; puts the document on the Curator&rsquo;s trip page and tells them.
               </div>
             </div>
+          )}
+
+          {activeTab === "documents" && isBooked && (
+            <ManifestCard
+              bookingId={currentTrip.id}
+              canSend={["super_admin", "admin", "operations"].includes(String(currentUser?.role || ""))}
+              onOpen={() => openDocument(currentTrip, "passenger_manifest")}
+            />
           )}
 
           {activeTab === "documents" && isBooked && <DeskClientLinkCard tripToken={extractFeToken(currentTrip.tripId || currentTrip.tripNumber || currentTrip.id) || ""} role={currentUser?.role} />}

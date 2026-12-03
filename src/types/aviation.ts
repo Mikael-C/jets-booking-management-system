@@ -881,7 +881,7 @@ export interface ClientRecord {
 export interface MessageAttachment {
   name: string;
   url?: string;
-  type?: "quotation" | "flight_brief" | "invoice" | "charter_agreement" | "passenger_manifest" | "credit_note" | "document" | "image";
+  type?: "quotation" | "flight_brief" | "invoice" | "charter_agreement" | "passenger_manifest" | "credit_note" | "balance_statement" | "document" | "image";
   tripNumber?: string;
   docType?: string;
   fileSize?: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { estimateLegMinutes, fmtDuration, legTiming, quoteNo as docQuoteNo, agreementNo as docAgreementNo, serviceRows as docServiceRows } from "@/lib/documentData";
 import { fbosFor } from "@/components/trip/tripTabUtils";
@@ -11,6 +11,7 @@ import QuotationDoc from "@/components/documents/QuotationDoc";
 import CharterAgreementDoc from "@/components/documents/CharterAgreementDoc";
 import { downloadDocumentAsPdf } from "@/lib/pdfExporter";
 import { computeTaxes, summarizeTaxes, countryOf, type TaxRule, type TaxableLine } from "@/lib/taxes";
+import { priceTrip, parseOverride, pctOf, DEFAULT_EXEMPT_WORDINGS, type MarginOverride, type ServiceLineIn, type FeeLineIn } from "@/lib/priceEngine";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { Booking, FlightLeg, TripType, Aircraft, OperatorRecord, TripServiceItem } from "@/types/aviation";
@@ -20,7 +21,7 @@ import { fleetData } from "@/data/fleet";
 import { airportsData, findAirportByCode } from "@/data/airports";
 import AirportSearchSelect from "@/components/common/AirportSearchSelect";
 import AircraftSearchSelect from "@/components/common/AircraftSearchSelect";
-import { OptionsEditor, OptionsPriceTable, type PricedOptionRow } from "@/components/quotes/QuoteOptionsPanel";
+import { OptionsEditor, type PricedOptionRow } from "@/components/quotes/QuoteOptionsPanel";
 import { Ref } from "@/components/ui/proto";
 import { priceOption, optionProblems, round2 as r2, type OptionLetter, type QuoteOption } from "@/lib/quoteOptions";
 import {
@@ -848,7 +849,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     typeof savedDocOptions.showServicePrices === "boolean" ? savedDocOptions.showServicePrices : true
   );
   // Step 7 · where the quote goes
-  const [sendToClient, setSendToClient] = useState<boolean>(true);
+  const [sendToClient, setSendToClient] = useState<boolean>(() => !(reqId || (sourceTrip as any)?.agentEmail || searchParams.get("curator")));
   const [sendToCurator, setSendToCurator] = useState<boolean>(() => Boolean(reqId || (sourceTrip as any)?.agentEmail || searchParams.get("curator")));
   const [sendWhatsApp, setSendWhatsApp] = useState<boolean>(false);
   const [previewDoc, setPreviewDoc] = useState<"quote" | "agreement">("quote");
@@ -1078,6 +1079,18 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   const [passengerFeesAmount, setPassengerFeesAmount] = useState<number>(45);
   const [passengerFeesCharged, setPassengerFeesCharged] = useState<"pax" | "flat">("pax");
   const [passengerFeesPax, setPassengerFeesPax] = useState<number>(() => paxCount || 5);
+  // Price engine (client changes 1–5, build pack §11): services buying/selling and the trip-margins switch,
+  // margin overrides per fee and service line (stored in €), and "exempt this quote from all taxes"
+  const [servicesApplyMargins, setServicesApplyMargins] = useState<boolean>(false);
+  // Passengers per leg (client change 8): leg 1 is the passengers field; legs 2+ follow it ("same as leg 1")
+  // until the desk types their own count
+  const [legPaxOverride, setLegPaxOverride] = useState<Record<number, number>>({});
+  // Floating fleet (§20): the documents print that the aircraft may differ in interior and year, same type and category
+  const [floatingFleet, setFloatingFleet] = useState<boolean>(false);
+  const [serviceBuying, setServiceBuying] = useState<Record<string, number>>({});
+  const [lineOverrides, setLineOverrides] = useState<Record<string, MarginOverride>>({});
+  const [taxExempt, setTaxExempt] = useState<boolean>(false);
+  const [taxExemptWording, setTaxExemptWording] = useState<string>("");
 
   const [companyMarginTierPct, setCompanyMarginTierPct] = useState<number>(8);
   const [companyMarginOverride, setCompanyMarginOverride] = useState<boolean>(false);
@@ -1108,7 +1121,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   const [optionsOn, setOptionsOn] = useState(false);
   const [extraOptions, setExtraOptions] = useState<QuoteOption[]>([]);
   const [activeOptionLetter, setActiveOptionLetter] = useState<OptionLetter>("A");
-  const [recommendedOption, setRecommendedOption] = useState<OptionLetter>("A");
+  const [recommendedOption, setRecommendedOption] = useState<OptionLetter | "">("A");
+  const [overrideEdit, setOverrideEdit] = useState<{ letter: string; value: string } | null>(null);
   const appliedOptionsRef = React.useRef<string | null>(null);
   useEffect(() => {
     if (!sourceTrip || isBookingRevision) return;
@@ -1120,7 +1134,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (t.quoteKind === "options" && Array.isArray(t.options) && t.options.length > 1) {
       setOptionsOn(true);
       setExtraOptions(t.options.filter((o: any) => o && o.letter !== "A").map((o: any) => ({ ...o, closed: false })));
-      setRecommendedOption((t.recommendedOption as OptionLetter) || "A");
+      setRecommendedOption(t.recommendedOption === "" ? "" : (t.recommendedOption as OptionLetter) || "A");
     }
   }, [sourceTrip, isBookingRevision]);
   const toggleOptions = (on: boolean) => {
@@ -1327,6 +1341,18 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (feeApt) setPassengerFeesDesc(`${feeApt.city || feeApt.name} (${feeApt.icao}) departure passenger charge`);
     setPassengerFeeLegs([reqLegs.length > 1 ? 1 : 0]);
 
+    // Passengers per leg from the request (legs 2+ only when they differ from leg 1)
+    {
+      const rl: any[] = Array.isArray(r.legs) ? r.legs : [];
+      const first = Number(rl[0]?.paxCount ?? rl[0]?.pax) || pax;
+      const o: Record<number, number> = {};
+      rl.forEach((l: any, i: number) => {
+        const n = Number(l?.paxCount ?? l?.pax) || 0;
+        if (i > 0 && n > 0 && n !== first) o[i] = n;
+      });
+      setLegPaxOverride(o);
+    }
+
     // The Curator's margin
     const m = Number(r.agentMarginPct) || 0;
     setAgentMarginTierPct(m);
@@ -1397,6 +1423,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (l0?.origin) setOriginAirport(l0.origin);
     if (l0?.destination) setDestAirport(l0.destination);
     if (l0?.flightDate) setFlightDate(l0.flightDate);
+    {
+      const first = Number(l0?.paxCount) || 0;
+      const o: Record<number, number> = {};
+      savedLegs.forEach((l: any, i: number) => {
+        const n = Number(l?.paxCount) || 0;
+        if (i > 0 && n > 0 && n !== first) o[i] = n;
+      });
+      setLegPaxOverride(o);
+    }
     if (l0?.departureTimeLocal) setDepartureTime(l0.departureTimeLocal);
     if (l1?.flightDate) setReturnFlightDate(l1.flightDate);
     if (l1?.departureTimeLocal) setReturnDepartureTime(l1.departureTimeLocal);
@@ -1619,6 +1654,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       }
     }
 
+    // Services pricing, line overrides and the tax exemption (kept through the booking and its revisions)
+    if (s && has("servicesApplyMargins")) setServicesApplyMargins(Boolean(s.servicesApplyMargins));
+    setFloatingFleet(Boolean(t.floatingFleet || (s && s.floatingFleet)));
+    if (s && has("legPaxOverride") && s.legPaxOverride && typeof s.legPaxOverride === "object") setLegPaxOverride(s.legPaxOverride);
+    if (s && has("serviceBuying") && s.serviceBuying && typeof s.serviceBuying === "object") setServiceBuying(s.serviceBuying);
+    if (s && has("lineOverrides") && s.lineOverrides && typeof s.lineOverrides === "object") setLineOverrides(s.lineOverrides);
+    if ((s && has("taxExempt")) || t.pricing?.taxExempt) {
+      setTaxExempt(Boolean(s && has("taxExempt") ? s.taxExempt : t.pricing?.taxExempt));
+      setTaxExemptWording(String((s && s.taxExemptWording) || t.pricing?.taxExemptWording || ""));
+    }
+
     // Margins: the same amounts as the version being revised
     if (s && has("companyMarginTierPct")) {
       setCompanyMarginTierPct(Number(s.companyMarginTierPct) || 0);
@@ -1663,6 +1709,25 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (Array.isArray(t.taxChangeLog)) setTaxChangeLog(t.taxChangeLog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceTrip]);
+
+  // Revise booking → passenger counts from the trip's Passengers tab (?pax=5,4,5): a change that alters the
+  // passenger fees is made as a new version (client change 8, build pack §7 F9)
+  const paxParamApplied = React.useRef(false);
+  useEffect(() => {
+    const raw = searchParams.get("pax");
+    if (!raw || !sourceTrip || paxParamApplied.current || appliedTripRef.current !== String(sourceTrip.id || "")) return;
+    paxParamApplied.current = true;
+    const ns = raw.split(",").map((n) => Math.max(1, Math.min(19, parseInt(n, 10) || 0)));
+    if (!ns.length) return;
+    setPaxCount(ns[0]);
+    const o: Record<number, number> = {};
+    ns.forEach((n, idx) => {
+      if (idx > 0 && n !== ns[0]) o[idx] = n;
+    });
+    setLegPaxOverride(o);
+    toast(`Passengers per leg set to ${ns.join(" / ")}. Check the fees in step 6, then save the revision.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceTrip, searchParams]);
 
   // Helper for per-leg photo picker
   const openPhotoPickerForLeg = (legIndex: number) => {
@@ -1795,7 +1860,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   // Financial Calculations
   const customServicesTotal = customServices.reduce((sum, item) => sum + item.price, 0);
-  const servicesTotal =
+  const servicesSellingTotal =
     (hasGroundTransport ? groundServicesTotal : (serviceOptions.limousine ? limousinePrice : 0)) +
     (hasHeliTransfer ? heliServicesTotal : (serviceOptions.helicopter ? helicopterPrice : 0)) +
     (serviceOptions.catering ? cateringPrice : 0) +
@@ -1862,10 +1927,27 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     });
   };
 
+  const legPaxOf = useCallback((i: number) => (i > 0 && Number(legPaxOverride[i]) > 0 ? Number(legPaxOverride[i]) : Math.max(1, Number(paxCount) || 1)), [legPaxOverride, paxCount]);
+  // A per-passenger fee takes its quantity from that leg's passenger count (client change 8: never typed)
+  const feeCostOfLeg = useCallback(
+    (i: number) => {
+      if (!passengerFeesItemised) return 0;
+      if (passengerFeesCharged !== "pax") return r2(passengerFeesAmount);
+      return r2(passengerFeesAmount * legPaxOf(i));
+    },
+    [passengerFeesItemised, passengerFeesCharged, passengerFeesAmount, legPaxOf]
+  );
   const passengerFeesLineAtCost = useMemo(() => {
     if (!passengerFeesItemised) return 0;
-    return passengerFeePerLeg * passengerFeeLegsSorted.length;
-  }, [passengerFeesItemised, passengerFeePerLeg, passengerFeeLegsSorted.length]);
+    return r2(passengerFeeLegsSorted.reduce((a, i) => a + feeCostOfLeg(i), 0));
+  }, [passengerFeesItemised, passengerFeeLegsSorted, feeCostOfLeg]);
+  const feeLines: FeeLineIn[] = useMemo(
+    () =>
+      passengerFeeLegsSorted
+        .map((i) => ({ key: `paxfee-${i + 1}`, leg: i + 1, label: `Passenger fees · leg ${i + 1}`, cost: feeCostOfLeg(i) }))
+        .filter((f) => f.cost > 0),
+    [passengerFeeLegsSorted, feeCostOfLeg]
+  );
 
   // Total Cost Base: Direct Buying Prices + Passenger Fees at Cost
   const totalCostBase = effectiveOperatorFlightCost + passengerFeesLineAtCost;
@@ -1914,107 +1996,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     return Math.round(((effectiveOperatorFlightCost + companyMarginAmount) * agentMarginTierPct) / 100 * 100) / 100;
   }, [agentMarginOverride, agentMarginOverrideAmount, agentMarginText, effectiveOperatorFlightCost, companyMarginAmount, agentMarginTierPct]);
 
-  // Effective percentages for display
-  const effectiveCompanyMarginPct = useMemo(() => {
-    if (totalCostBase > 0) {
-      return Math.round((companyMarginAmount / totalCostBase) * 1000) / 10;
-    }
-    return companyMarginTierPct;
-  }, [companyMarginAmount, totalCostBase, companyMarginTierPct]);
-
-  const effectiveAgentMarginPct = useMemo(() => {
-    const base = totalCostBase + companyMarginAmount;
-    if (base > 0) {
-      return Math.round((agentMarginAmount / base) * 1000) / 10;
-    }
-    return agentMarginTierPct;
-  }, [agentMarginAmount, totalCostBase, companyMarginAmount, agentMarginTierPct]);
-
-  // Backward-compatible percentage aliases
-  const companyMarginPercent = effectiveCompanyMarginPct;
-  const agentCommissionPercent = effectiveAgentMarginPct;
-
-  const clientSubtotal = totalCostBase + companyMarginAmount + agentMarginAmount + servicesTotal;
-  const clientTotal = Math.round(clientSubtotal * 100) / 100;
-  const cardAmount = Math.round(clientTotal * 1.035 * 100) / 100;
-
-  // Leg pricing breakdown for "What the documents show"
-  const legPricingBreakdown = useMemo(() => {
-    const totalMargin = companyMarginAmount + agentMarginAmount;
-    const marginRatio = totalCostBase > 0 ? totalMargin / totalCostBase : 0;
-    
-    let allocatedTotal = 0;
-    const legs = displayLegs.map((leg, idx) => {
-      const legBuyingPrice = leg.buyingPrice || Math.round(effectiveOperatorFlightCost / (displayLegs.length || 1));
-      
-      const legPassengerFee =
-        passengerFeesItemised && passengerFeeLegsSorted.includes(idx) ? passengerFeePerLeg : 0;
-      
-      const legBase = legBuyingPrice + legPassengerFee;
-      const legMargin = Math.round(legBase * marginRatio * 100) / 100;
-      const charterPrice = Math.round((legBuyingPrice + legMargin) * 100) / 100;
-      allocatedTotal += charterPrice;
-      
-      return {
-        legNumber: idx + 1,
-        buyingPrice: legBuyingPrice,
-        passengerFee: legPassengerFee,
-        margin: legMargin,
-        charterPrice
-      };
-    });
-    
-    // Balance any fractional cent so sum of documents matches clientTotal exactly
-    const expectedCharterSum = Math.round((effectiveOperatorFlightCost + totalMargin) * 100) / 100;
-    const diff = Math.round((expectedCharterSum - allocatedTotal) * 100) / 100;
-    if (diff !== 0 && legs.length > 0) {
-      legs[legs.length - 1].charterPrice = Math.round((legs[legs.length - 1].charterPrice + diff) * 100) / 100;
-    }
-    
-    return legs;
-  }, [displayLegs, effectiveOperatorFlightCost, passengerFeesItemised, passengerFeeLegsSorted, passengerFeePerLeg, totalCostBase, companyMarginAmount, agentMarginAmount]);
-
-  const documentLinesSum = useMemo(() => {
-    const charterTotal = legPricingBreakdown.reduce((s, l) => s + l.charterPrice, 0);
-    const feeCost = passengerFeesItemised ? passengerFeesLineAtCost : 0;
-    return Math.round((charterTotal + feeCost + servicesTotal) * 100) / 100;
-  }, [legPricingBreakdown, passengerFeesItemised, passengerFeesLineAtCost, servicesTotal]);
-
-  const documentsAddUp = Math.abs(documentLinesSum - clientTotal) < 0.05;
-
-  // ===== Taxes (R-091): every document line carries a tax code =====
-  const taxableLines = useMemo<TaxableLine[]>(() => {
+  // Every service on the quote at its selling price (one line per service, keyed like its tax line)
+  const serviceTaxLines = useMemo<TaxableLine[]>(() => {
     const out: TaxableLine[] = [];
     const legOf = (i: number) => displayLegs[i] as any;
-    displayLegs.forEach((leg: any, i) => {
-      out.push({
-        key: `charter-${i + 1}`,
-        label: `Charter price · leg ${i + 1} · ${leg.origin?.icao || ""} → ${leg.destination?.icao || ""}`,
-        kind: "charter",
-        legNumber: i + 1,
-        from: countryOf(leg.origin),
-        to: countryOf(leg.destination),
-        amount: legPricingBreakdown[i]?.charterPrice || 0,
-        pax: paxCount,
-        date: leg.flightDate
-      });
-    });
-    if (passengerFeesItemised && passengerFeePerLeg > 0) {
-      passengerFeeLegsSorted.forEach((i) => {
-        const leg = legOf(i);
-        if (!leg) return;
-        out.push({
-          key: `paxfee-${i + 1}`,
-          label: `Passenger fees · leg ${i + 1}`,
-          kind: "passenger_fee",
-          legNumber: i + 1,
-          from: countryOf(leg.origin),
-          to: countryOf(leg.destination),
-          amount: passengerFeePerLeg,
-          date: leg.flightDate
-        });
-      });
-    }
     const first = legOf(0) || {};
     if (hasGroundTransport) {
       displayLegs.forEach((leg: any, i) => {
@@ -2049,12 +2034,136 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     customServices.forEach((c) => svc(`custom-${c.id}`, c.name, c.price));
     return out;
   }, [
-    displayLegs, legPricingBreakdown, paxCount, passengerFeesItemised, passengerFeePerLeg, passengerFeeLegsSorted, hasGroundTransport, groundTransfers,
-    groundLegsEnabled, serviceOptions, destAirport, limousinePrice, hasHeliTransfer, heliTransfers, heliLegsEnabled, helicopterPrice, cateringPrice,
-    deicingPrice, carbonOffsetPrice, customServices
+    displayLegs, paxCount, hasGroundTransport, groundTransfers, groundLegsEnabled, serviceOptions, destAirport, limousinePrice, hasHeliTransfer, heliTransfers,
+    heliLegsEnabled, helicopterPrice, cateringPrice, deicingPrice, carbonOffsetPrice, customServices
   ]);
-  const taxLinesComputed = useMemo(() => computeTaxes(taxableLines, taxRules, taxOverrides), [taxableLines, taxRules, taxOverrides]);
-  const taxSummaryComputed = useMemo(() => summarizeTaxes(taxLinesComputed, taxRules, taxableLines), [taxLinesComputed, taxRules, taxableLines]);
+  // Buying price per service: typed by the desk; until then it equals the selling price (no company extra)
+  const svcLines: ServiceLineIn[] = useMemo(
+    () =>
+      serviceTaxLines.map((l) => ({
+        key: l.key,
+        leg: Number(l.legNumber) || 1,
+        label: l.label,
+        selling: r2(l.amount),
+        buying: serviceBuying[l.key] !== undefined && !isNaN(Number(serviceBuying[l.key])) ? r2(Number(serviceBuying[l.key])) : r2(l.amount)
+      })),
+    [serviceTaxLines, serviceBuying]
+  );
+  // One calculation for the quote (build pack §11): charter margins as above, both margins on every fee line,
+  // services by buying/selling and the switch
+  const engine = useMemo(
+    () =>
+      priceTrip({
+        charterBuying: effectiveOperatorFlightCost,
+        tierPct: marginTier.pct,
+        curatorPct: agentMarginTierPct,
+        fees: feeLines,
+        services: svcLines,
+        applyMarginsToServices: servicesApplyMargins,
+        charterOverride: { cm: companyMarginAmount, mk: agentMarginAmount },
+        lineOverrides
+      }),
+    [effectiveOperatorFlightCost, marginTier.pct, agentMarginTierPct, feeLines, svcLines, servicesApplyMargins, companyMarginAmount, agentMarginAmount, lineOverrides]
+  );
+  // Client price of all services (selling, plus the trip margins when the switch is on)
+  const servicesTotal = engine.svcClient;
+
+  // Effective percentages for display
+  const effectiveCompanyMarginPct = useMemo(() => {
+    if (totalCostBase > 0) {
+      return Math.round((companyMarginAmount / totalCostBase) * 1000) / 10;
+    }
+    return companyMarginTierPct;
+  }, [companyMarginAmount, totalCostBase, companyMarginTierPct]);
+
+  const effectiveAgentMarginPct = useMemo(() => {
+    const base = totalCostBase + companyMarginAmount;
+    if (base > 0) {
+      return Math.round((agentMarginAmount / base) * 1000) / 10;
+    }
+    return agentMarginTierPct;
+  }, [agentMarginAmount, totalCostBase, companyMarginAmount, agentMarginTierPct]);
+
+  // Backward-compatible percentage aliases
+  const companyMarginPercent = effectiveCompanyMarginPct;
+  const agentCommissionPercent = effectiveAgentMarginPct;
+
+  // = buying + charter margins + fee margins + fees at cost + services (client price)
+  const clientSubtotal = engine.total;
+  const clientTotal = Math.round(clientSubtotal * 100) / 100;
+  const cardAmount = Math.round(clientTotal * 1.035 * 100) / 100;
+
+  // Leg pricing breakdown for "What the documents show"
+  const legPricingBreakdown = useMemo(() => {
+    // Charter per leg: its share of the charter margins (by buying price) plus the margins of its own fee lines
+    const chMargin = r2(companyMarginAmount + agentMarginAmount);
+    const n = displayLegs.length || 1;
+    let allocatedTotal = 0;
+    const legs = displayLegs.map((leg, idx) => {
+      const legBuyingPrice = leg.buyingPrice || Math.round(effectiveOperatorFlightCost / n);
+      const legPassengerFee = passengerFeesItemised && passengerFeeLegsSorted.includes(idx) ? feeCostOfLeg(idx) : 0;
+      const share = effectiveOperatorFlightCost > 0 ? legBuyingPrice / effectiveOperatorFlightCost : 1 / n;
+      const legMargin = r2(chMargin * share + (engine.feeMarginByLeg[idx + 1] || 0));
+      const charterPrice = r2(legBuyingPrice + legMargin);
+      allocatedTotal += charterPrice;
+      return { legNumber: idx + 1, buyingPrice: legBuyingPrice, passengerFee: legPassengerFee, margin: legMargin, charterPrice };
+    });
+    // Balance any fractional cent so the charter lines add up to the charter price exactly
+    const diff = r2(engine.docCharter - allocatedTotal);
+    if (diff !== 0 && legs.length > 0) legs[legs.length - 1].charterPrice = r2(legs[legs.length - 1].charterPrice + diff);
+    return legs;
+  }, [displayLegs, effectiveOperatorFlightCost, passengerFeesItemised, passengerFeeLegsSorted, feeCostOfLeg, companyMarginAmount, agentMarginAmount, engine]);
+
+  const documentLinesSum = useMemo(() => {
+    const charterTotal = legPricingBreakdown.reduce((s, l) => s + l.charterPrice, 0);
+    const feeCost = passengerFeesItemised ? passengerFeesLineAtCost : 0;
+    return Math.round((charterTotal + feeCost + servicesTotal) * 100) / 100;
+  }, [legPricingBreakdown, passengerFeesItemised, passengerFeesLineAtCost, servicesTotal]);
+
+  const documentsAddUp = Math.abs(documentLinesSum - clientTotal) < 0.05;
+
+  // ===== Taxes (R-091): every document line carries a tax code =====
+  const clientOfService = useCallback((key: string, fallback: number) => engine.services.find((x) => x.key === key)?.client ?? fallback, [engine]);
+  const taxableLines = useMemo<TaxableLine[]>(() => {
+    const out: TaxableLine[] = [];
+    displayLegs.forEach((leg: any, i) => {
+      out.push({
+        key: `charter-${i + 1}`,
+        label: `Charter price · leg ${i + 1} · ${leg.origin?.icao || ""} → ${leg.destination?.icao || ""}`,
+        kind: "charter",
+        legNumber: i + 1,
+        from: countryOf(leg.origin),
+        to: countryOf(leg.destination),
+        amount: legPricingBreakdown[i]?.charterPrice || 0,
+        pax: Number(leg.paxCount) || paxCount,
+        date: leg.flightDate
+      });
+    });
+    // Fees are taxed by their leg, at cost
+    feeLines.forEach((f) => {
+      const leg: any = displayLegs[f.leg - 1];
+      if (!leg) return;
+      out.push({ key: f.key, label: f.label, kind: "passenger_fee", legNumber: f.leg, from: countryOf(leg.origin), to: countryOf(leg.destination), amount: f.cost, date: leg.flightDate });
+    });
+    // Services by where they are performed, at their client price
+    serviceTaxLines.forEach((l) => out.push({ ...l, amount: clientOfService(l.key, l.amount) }));
+    return out;
+  }, [displayLegs, legPricingBreakdown, paxCount, feeLines, serviceTaxLines, clientOfService]);
+  // "Exempt this quote from all taxes": every tax line € 0.00 and the documents print the chosen wording
+  const exemptWordings: string[] = useMemo(() => {
+    const list = ((settings as any)?.taxExemptWordings || []).map(String).filter(Boolean);
+    return list.length ? list : DEFAULT_EXEMPT_WORDINGS;
+  }, [settings]);
+  const exemptWording = taxExemptWording || exemptWordings[0];
+  const applyExemption = useCallback(
+    (lines: ReturnType<typeof computeTaxes>) => (taxExempt ? lines.map((t) => ({ ...t, amount: 0, pending: [], codes: [], rule: "Exempt for this quote" })) : lines),
+    [taxExempt]
+  );
+  const taxLinesComputed = useMemo(() => applyExemption(computeTaxes(taxableLines, taxRules, taxOverrides)), [taxableLines, taxRules, taxOverrides, applyExemption]);
+  const taxSummaryComputed = useMemo(
+    () => (taxExempt ? { lines: [], wordings: [exemptWording], total: 0 } : summarizeTaxes(taxLinesComputed, taxRules, taxableLines)),
+    [taxExempt, exemptWording, taxLinesComputed, taxRules, taxableLines]
+  );
   const taxTotal = taxSummaryComputed.total;
   const grandTotal = Math.round((clientTotal + taxTotal) * 100) / 100;
   // Lines that need a row "to confirm": nothing is charged for them and the quote cannot be sent yet
@@ -2140,15 +2249,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       companyMarginPct: effectiveOperatorFlightCost > 0 ? Math.round((companyMarginAmount / effectiveOperatorFlightCost) * 1000) / 10 : 0,
       curatorMarkup: r2(agentMarginAmount),
       curatorMarkupPct: effectiveAgentMarginPct,
-      charterPrice: r2(effectiveOperatorFlightCost + companyMarginAmount + agentMarginAmount),
+      charterPrice: engine.docCharter,
+      floatingFleet,
       legCharter: legPricingBreakdown.map((l) => l.charterPrice),
+      curatorTotal: engine.curator,
+      companyTotal: engine.company,
+      breakdown: engine.breakdown,
       extras: optionExtras,
       taxes: r2(taxTotal),
       clientTotal: grandTotal,
       currency
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayLegs, selectedAircraft, customExteriorPhoto, allLegsSameAircraft, selectedOperatorId, allOperators, effectiveOperatorFlightCost, companyMarginAmount, agentMarginAmount, effectiveAgentMarginPct, legPricingBreakdown, optionExtras, taxTotal, grandTotal, currency]);
+  }, [displayLegs, selectedAircraft, customExteriorPhoto, allLegsSameAircraft, selectedOperatorId, allOperators, effectiveOperatorFlightCost, companyMarginAmount, agentMarginAmount, effectiveAgentMarginPct, legPricingBreakdown, optionExtras, taxTotal, grandTotal, currency, engine, floatingFleet]);
   const pricedExtraOptions = useMemo(
     () =>
       extraOptions.map((o) => {
@@ -2159,17 +2272,68 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           legWeights: legPricingBreakdown.map((l) => l.charterPrice),
           fallbackTierPct: companyMarginTierPct
         });
-        // Taxes on this option's own charter price (same codes and rules as the main quote)
-        const lines = taxableLines.map((l) => (l.kind === "charter" ? { ...l, amount: p.legCharter[(Number(l.legNumber) || 1) - 1] ?? 0 } : l));
-        const tl = computeTaxes(lines, taxRules, taxOverrides);
-        const ts = summarizeTaxes(tl, taxRules, lines);
+        // Fees and services follow this option's own tier (its charter buying price), same lines and overrides
+        const e = priceTrip({
+          charterBuying: p.buying,
+          tierPct: p.tierPct,
+          curatorPct: agentMarginTierPct,
+          fees: feeLines,
+          services: svcLines,
+          applyMarginsToServices: servicesApplyMargins,
+          charterOverride: { cm: p.companyMargin, mk: p.curatorMarkup },
+          lineOverrides
+        });
+        const legCharter = p.legCharter.map((x, i) => r2(x + (e.feeMarginByLeg[i + 1] || 0)));
+        const drift = r2(e.docCharter - legCharter.reduce((a2, x) => a2 + x, 0));
+        if (legCharter.length && drift) legCharter[legCharter.length - 1] = r2(legCharter[legCharter.length - 1] + drift);
+        // Taxes on this option's own lines (same codes and rules as the main quote)
+        const lines = taxableLines.map((l) =>
+          l.kind === "charter"
+            ? { ...l, amount: legCharter[(Number(l.legNumber) || 1) - 1] ?? 0 }
+            : l.kind === "passenger_fee"
+              ? l
+              : { ...l, amount: e.services.find((x) => x.key === l.key)?.client ?? l.amount }
+        );
+        const tl = applyExemption(computeTaxes(lines, taxRules, taxOverrides));
+        const ts = taxExempt ? { lines: [], wordings: [exemptWording], total: 0 } : summarizeTaxes(tl, taxRules, lines);
         const taxes = r2(ts.total);
-        return { ...o, ...p, extras: optionExtras, taxes, clientTotal: r2(p.charterPrice + optionExtras + taxes), currency, taxLines: tl, taxSummary: ts } as QuoteOption & { taxLines: any; taxSummary: any };
+        const extras = r2(e.feeCost + e.svcClient);
+        return {
+          ...o,
+          ...p,
+          charterPrice: e.docCharter,
+          legCharter,
+          extras,
+          taxes,
+          clientTotal: r2(e.total + taxes),
+          curatorTotal: e.curator,
+          companyTotal: e.company,
+          breakdown: e.breakdown,
+          serviceClient: Object.fromEntries(e.services.map((x) => [x.key, x.client])),
+          currency,
+          taxLines: tl,
+          taxSummary: ts
+        } as QuoteOption & { taxLines: any; taxSummary: any };
       }),
-    [extraOptions, settings?.marginTiers, curatorRatePct, displayLegs.length, legPricingBreakdown, companyMarginTierPct, taxableLines, taxRules, taxOverrides, optionExtras, currency]
+    [extraOptions, settings?.marginTiers, curatorRatePct, displayLegs.length, legPricingBreakdown, companyMarginTierPct, agentMarginTierPct, feeLines, svcLines, servicesApplyMargins, lineOverrides, taxableLines, taxRules, taxOverrides, applyExemption, taxExempt, exemptWording, currency]
   );
   const optionsActive = optionsOn && extraOptions.length > 0;
-  const optionProblemsList = optionsActive ? extraOptions.flatMap(optionProblems) : [];
+  // Seat check per leg per option (client change 8): a leg above an option's seats blocks sending that option
+  const seatProblemsOf = (o: QuoteOption): string[] =>
+    displayLegs
+      .map((_, i) => {
+        const seats = Number(o.sameAircraft === false ? (o.legs || [])[i]?.seats : o.seats) || 0;
+        const n = legPaxOf(i);
+        return seats && n > seats ? `Option ${o.letter}: leg ${i + 1} has ${n} passengers, the aircraft seats ${seats}` : "";
+      })
+      .filter(Boolean);
+  const optionProblemsList = optionsActive ? extraOptions.flatMap((o) => [...optionProblems(o), ...seatProblemsOf(o)]) : [];
+  const seatProblemsA = displayLegs
+    .map((l: any, i) => {
+      const seats = Number(l.seats || l.aircraft?.passengers || 0);
+      return seats && legPaxOf(i) > seats ? `Leg ${i + 1} has ${legPaxOf(i)} passengers, the aircraft seats ${seats}` : "";
+    })
+    .filter(Boolean);
   const optionRows: PricedOptionRow[] = [optionA, ...pricedExtraOptions].map((o) => ({
     letter: o.letter,
     aircraft: o.sameAircraft ? o.aircraftName : (o.legs || []).map((l) => l.aircraftName).filter(Boolean).join(" / "),
@@ -2182,7 +2346,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     extras: Number(o.extras) || 0,
     taxes: Number(o.taxes) || 0,
     clientTotal: Number(o.clientTotal) || 0,
-    problems: o.letter === "A" ? [] : optionProblems(o)
+    problems: o.letter === "A" ? seatProblemsA : [...optionProblems(o), ...seatProblemsOf(o)]
   }));
 
   // Same aircraft on all legs (or a one-leg trip) means the search always fills every leg
@@ -2602,7 +2766,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           departureTimeLocal: mLeg.departureTime,
           arrivalTimeLocal: "12:30",
           flightTimeFormatted: "1h 30m",
-          paxCount,
+          paxCount: legPaxOf(idx),
           flightNumber: `OB${Math.floor(100 + Math.random() * 900)}`,
           aircraftRegistration:
             (!sameAircraftOnAllLegs
@@ -2677,7 +2841,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           departureTimeLocal: returnDepartureTime,
           arrivalTimeLocal: "16:45",
           flightTimeFormatted: "1h 45m",
-          paxCount,
+          paxCount: legPaxOf(1),
           flightNumber: `OB${Math.floor(100 + Math.random() * 900)}`,
           aircraftRegistration: selectedAircraft.registration || "",
           aircraftType: selectedAircraft.name,
@@ -3072,8 +3236,23 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         currency: currency,
         companyMargin: companyMarginAmount,
         agentCommission: agentMarginAmount,
-        operatorCost: effectiveOperatorFlightCost
-      },
+        operatorCost: effectiveOperatorFlightCost,
+        // Price engine (§11): margins on fees and services, the totals per party and the Curator's breakdown
+        feeCompanyMargin: engine.feeCm,
+        feeCuratorMarkup: engine.feeMk,
+        servicesBuying: engine.svcBuying,
+        servicesSelling: engine.svcSelling,
+        servicesExtra: engine.svcExtra,
+        servicesCompanyMargin: engine.svcCm,
+        servicesCuratorMarkup: engine.svcMk,
+        servicesApplyMargins,
+        companyTotal: engine.company,
+        curatorTotal: engine.curator,
+        curatorBreakdown: engine.breakdown,
+        charterDocPrice: engine.docCharter,
+        taxExempt,
+        taxExemptWording: taxExempt ? exemptWording : ""
+      } as any,
       services: {
         limousineService: serviceOptions.limousine,
         luxuryCarRental: false,
@@ -3092,7 +3271,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       agentEmail: sourceRequest?.agentEmail || (sourceTrip as any)?.agentEmail || searchParams.get("curator") || undefined,
       commissionPercentage: effectiveAgentMarginPct,
       adminMarginValue: effectiveCompanyMarginPct,
-      manualServices: activeServicesList,
+      // Documents print each service at its client price (selling, plus the trip margins when the switch is on)
+      manualServices: activeServicesList.map((x) => {
+        const line = engine.services.find((l) => l.key === x.id || l.key === `custom-${x.id}`);
+        return line ? { ...x, price: line.client, selling: line.selling, buying: line.cost } : x;
+      }),
       sourceAgentRequestId: sourceRequest?.id || (sourceTrip as any)?.sourceAgentRequestId,
       authorisedOwnerId: selectedOwnerPerson?.id,
       authorisedOwnerName: leadPaxName,
@@ -3178,7 +3361,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       const { taxLines: _tlA, taxSummary: _tsA, ...a } = optionA as any;
       (newBooking as any).quoteKind = "options";
       (newBooking as any).options = [{ ...a, taxLines: taxLinesComputed, taxSummary: taxSummaryComputed }, ...pricedExtraOptions];
-      (newBooking as any).recommendedOption = [optionA, ...extraOptions].some((o) => o.letter === recommendedOption) ? recommendedOption : "A";
+      (newBooking as any).recommendedOption = recommendedOption === "" ? "" : [optionA, ...extraOptions].some((o) => o.letter === recommendedOption) ? recommendedOption : "A";
     } else {
       (newBooking as any).quoteKind = "single";
       (newBooking as any).options = [];
@@ -3187,6 +3370,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     // Every builder input, so the next revision opens exactly as this version was made.
     // Uploaded photos are already stored on the version; they are only marked here.
     const slimPhoto = (v: any) => (typeof v === "string" && v.startsWith("data:") ? "__saved__" : v);
+    (newBooking as any).floatingFleet = floatingFleet;
     (newBooking as any).builderState = {
       v: 1,
       leadPaxName,
@@ -3228,7 +3412,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       agentMarginTierPct,
       agentMarginOverride,
       agentMarginOverrideAmount,
-      agentMarginText
+      agentMarginText,
+      servicesApplyMargins,
+      legPaxOverride,
+      floatingFleet,
+      serviceBuying,
+      lineOverrides,
+      taxExempt,
+      taxExemptWording: taxExempt ? exemptWording : ""
     };
     if (savedNewOperator) {
       (newBooking as any).builderState.multiLegs = (newBooking as any).builderState.multiLegs.map((m: any) =>
@@ -3269,6 +3460,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (mode === "send" && optionsOn && extraOptions.length === 0) {
       goToStage(3);
       toast("Add at least one more option (B), or switch options off.", "error");
+      return;
+    }
+    if (mode === "send" && seatProblemsA.length > 0) {
+      goToStage(4);
+      toast(`${seatProblemsA[0]}. Lower the count or choose a larger aircraft.`, "error");
       return;
     }
     if (mode === "send" && optionProblemsList.length > 0) {
@@ -3506,7 +3702,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (!l.flightDate) quoteWarnings.push({ stage: 2, text: `Leg ${i + 1} has no date.` });
     if (l.origin?.icao && l.origin?.icao === l.destination?.icao) quoteWarnings.push({ stage: 2, text: `Leg ${i + 1} departs and arrives at the same airport.` });
     const seats = Number(l.seats || l.aircraft?.passengers || 0);
-    if (seats && paxCount > seats) quoteWarnings.push({ stage: 3, text: `Leg ${i + 1}: ${paxCount} pax, but the ${l.aircraft?.name || "aircraft"} has ${seats} seats.` });
+    if (seats && legPaxOf(i) > seats) quoteWarnings.push({ stage: 3, text: `Leg ${i + 1}: ${legPaxOf(i)} pax, but the ${l.aircraft?.name || "aircraft"} has ${seats} seats.` });
     const op = legOperatorOf(l);
     if (op && op.status && op.status !== "approved" && op.status !== "approved_with_conditions")
       quoteWarnings.push({ stage: 3, text: `Leg ${i + 1}: ${op.tradingName || op.legalName} has documents pending.` });
@@ -3787,187 +3983,523 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     }
   };
 
-  const renderReviewStage = () => {
-    const booking = buildQuoteBooking(null, "send");
-    const svcRows = docServiceRows(booking);
-    const servicePage = docOptionsValue.servicesOneLine && svcRows.length > 0;
-    const pageCount = previewDoc === "quote" ? (servicePage ? 2 : 1) : servicePage ? 3 : 2;
-    const doc = previewDoc === "quote" ? <QuotationDoc booking={booking} /> : <CharterAgreementDoc booking={booking} />;
-    const SCALE = 0.26;
-    const legNums = displayLegs.map((_l, i) => i + 1);
-    const legsLabel = legNums.length === 2 ? "both legs" : "all legs";
-    const curatorTarget = sourceRequest?.agentName || curatorName;
-    const clientEmail = activeAccount?.email || "";
-    const clientPhone = (activeAccount as any)?.phone || "";
+  // ===== Step 6 · Price (prototype: one table, a row per option) =====
+  const canSeeMargins = String(currentUser?.role || "") !== "operations";
+  // Overrides and the tax exemption: Super admin, Account manager and Finance (logged with name and time)
+  const canOverride = ["super_admin", "admin", "finance"].includes(String(currentUser?.role || ""));
+  const curSym = currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF";
+  const tierLabelFor = (buying: number) => {
+    const tiers = (settings?.marginTiers || []).slice().sort((a: any, b: any) => (Number(a.minCost) || 0) - (Number(b.minCost) || 0));
+    const v = Number(buying) || 0;
+    const hit: any =
+      tiers.find((t: any) => v >= (Number(t.minCost) || 0) && (t.maxCost === null || t.maxCost === undefined || v < Number(t.maxCost))) || tiers[tiers.length - 1];
+    if (!hit) return "";
+    const k = (n: number) => `${curSym} ${n >= 1000 ? `${Math.round(n / 100) / 10}k`.replace(".0k", "k") : n}`;
+    const min = Number(hit.minCost) || 0;
+    const max = hit.maxCost === null || hit.maxCost === undefined ? null : Number(hit.maxCost);
+    if (max === null) return `tier above ${k(min)}`;
+    if (!min) return `tier under ${k(max)}`;
+    return `tier ${k(min)} – ${k(max)}`;
+  };
+  type OvField = "cm" | "mk";
+  // Charter overrides per option (A: the quote's own fields; B–D: on the option)
+  const charterOverrideOf = (letter: string, field: OvField): number | null => {
+    if (letter === "A") {
+      if (field === "cm") return companyMarginOverride ? Number(companyMarginOverrideAmount) || 0 : null;
+      return agentMarginOverride ? Number(agentMarginOverrideAmount) || 0 : null;
+    }
+    const o: any = extraOptions.find((x) => x.letter === letter);
+    const v = o ? (field === "cm" ? o.companyMarginOverride : o.curatorMarkupOverride) : null;
+    return v !== null && v !== undefined ? Number(v) : null;
+  };
+  const setCharterOverride = (letter: string, field: OvField, v: number | null) => {
+    if (letter === "A") {
+      if (field === "cm") {
+        if (v === null) setCompanyMarginOverride(false);
+        else {
+          setCompanyMarginOverride(true);
+          setCompanyMarginOverrideAmount(v);
+        }
+      } else if (v === null) {
+        setAgentMarginOverride(false);
+        setAgentMarginText("");
+      } else {
+        setAgentMarginOverride(true);
+        setAgentMarginOverrideAmount(v);
+      }
+    } else {
+      setExtraOptions((list) => list.map((o) => (o.letter === letter ? { ...o, [field === "cm" ? "companyMarginOverride" : "curatorMarkupOverride"]: v } : o)));
+    }
+  };
+  const setLineOverride = (key: string, field: OvField, v: number | null) =>
+    setLineOverrides((m) => {
+      const next = { ...(m[key] || {}), [field]: v };
+      const out = { ...m, [key]: next };
+      if ((next.cm === null || next.cm === undefined) && (next.mk === null || next.mk === undefined)) delete out[key];
+      return out;
+    });
+  // overrideEdit.letter carries "<target>|<field>|<base>" so one input serves every cell
+  const commitOverride = () => {
+    if (!overrideEdit) return;
+    const [target, field, baseText] = overrideEdit.letter.split("|");
+    const v = parseOverride(overrideEdit.value, Number(baseText) || 0);
+    if (target.startsWith("line:")) setLineOverride(target.slice(5), field as OvField, v);
+    else setCharterOverride(target, field as OvField, v);
+    if (v !== null) toast(`Override ${curSym} ${v.toLocaleString("en-GB", { minimumFractionDigits: 2 })} set · logged with your name and time when the quote is saved.`);
+    setOverrideEdit(null);
+  };
+  // One cell: amount first, the % as a grey hint; "override" opens an input that takes % or an amount
+  const marginCell = (target: string, field: OvField, amount: number, base: number, overridden: boolean, ruleText?: string) => {
+    const id = `${target}|${field}|${base}`;
+    if (overrideEdit?.letter === id)
+      return (
+        <input
+          className="in"
+          autoFocus
+          style={{ width: 130, padding: "4px 8px" }}
+          placeholder={`% or ${curSym}`}
+          value={overrideEdit.value}
+          onChange={(e) => setOverrideEdit({ letter: id, value: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commitOverride();
+            if (e.key === "Escape") setOverrideEdit(null);
+          }}
+          onBlur={commitOverride}
+        />
+      );
     return (
-      <div className="space-y-5">
-        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-          <div className="flex flex-wrap items-baseline justify-between gap-3 mb-4">
-            <div className="flex items-baseline gap-2.5">
-              <span className="font-mono text-sm font-semibold text-slate-500">7</span>
-              <h3 className="text-lg font-bold text-slate-900 m-0">Review and send</h3>
-            </div>
-            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 text-[13px]">
-              {(["quote", "agreement"] as const).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setPreviewDoc(d)}
-                  className={`px-3 py-1.5 rounded-md font-semibold ${previewDoc === d ? "bg-[#0B1320] text-white" : "text-slate-600 hover:text-slate-900"}`}
+      <>
+        {money(amount)} <span className="mu">{pctOf(amount, base)} %</span>
+        {overridden ? (
+          <span className="mu"> · override</span>
+        ) : ruleText ? (
+          <span className="mu"> · {ruleText}</span>
+        ) : null}
+        {canOverride && (
+          <>
+            {" "}
+            <span className="link" style={{ fontSize: 12 }} onClick={() => setOverrideEdit({ letter: id, value: overridden ? String(amount) : "" })}>
+              {overridden ? "change" : "override"}
+            </span>
+            {overridden && (
+              <>
+                {" · "}
+                <span
+                  className="link"
+                  style={{ fontSize: 12 }}
+                  onClick={() => (target.startsWith("line:") ? setLineOverride(target.slice(5), field, null) : setCharterOverride(target, field, null))}
                 >
-                  {d === "quote" ? "Quote" : "Charter agreement"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Page thumbnails of the document exactly as it prints */}
-          <button
-            type="button"
-            onClick={() => setPreviewOpen(true)}
-            title="Open full size"
-            className="block overflow-hidden rounded-lg border border-slate-200 bg-slate-100 p-3 hover:border-slate-400 transition-colors max-w-full"
-          >
-            <div style={{ width: (794 + 24) * pageCount * SCALE, height: 1123 * SCALE }} className="overflow-hidden pointer-events-none">
-              <div
-                style={{ transform: `scale(${SCALE})`, transformOrigin: "top left", width: (794 + 24) * pageCount }}
-                className="[&>div]:flex [&>div]:gap-6 [&_.doc-page]:mb-0 [&_.doc-page]:shrink-0 [&_.doc-page]:w-[794px] [&_.doc-page]:max-h-[1123px] [&_.doc-page]:overflow-hidden"
-              >
-                {doc}
-              </div>
-            </div>
-          </button>
-          <div className="text-[12.5px] text-slate-500 mt-2">
-            {pageCount} page{pageCount === 1 ? "" : "s"} · click to open full size.{" "}
-            {displayLegs.length > 1 &&
-              (allLegsSameAircraft
-                ? `Same aircraft on ${legsLabel}: printed once as “Aircraft · legs 1–${displayLegs.length}”.`
-                : "Different aircraft per leg: each leg prints its own aircraft.")}
-          </div>
-
-          <div className="mt-5 border-t border-slate-100 pt-1">
-            {optionsActive && (
-              <div className="row">
-                <span>Recommended option</span>
-                <select className="in" style={{ width: 140 }} value={recommendedOption} onChange={(e) => setRecommendedOption(e.target.value as OptionLetter)}>
-                  {optionRows.map((o) => (
-                    <option key={o.letter} value={o.letter}>
-                      {o.letter}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  use rule
+                </span>
+              </>
             )}
-            <Toggle
-              on={docOptionsValue.showPricePerLeg}
-              onChange={(v) => setDocPricePerLeg(v)}
-              label="Show price per leg"
-              help={`One charter line per leg instead of one line for the trip. ${allLegsSameAircraft ? "Off by default when every leg uses the same aircraft" : "On by default because the aircraft differ"}; applies to the quote and the agreement.`}
-            />
-            <Toggle
-              on={docServicesOneLine}
-              onChange={setDocServicesOneLine}
-              label="Additional services as one line"
-              help="Page 1 shows one line for all services; the details print on the service page."
-            />
-            <Toggle
-              on={docServicePrices}
-              onChange={setDocServicePrices}
-              label="Show service prices on page 2"
-              help="On by default. When off, page 2 lists the same services without prices or a subtotal; page 1 keeps the one-line services total. Saved with this version and used on the quote and the agreement."
-            />
-          </div>
-
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => handleDownloadPdf(booking)}
-              disabled={downloading}
-              className="bg-white border border-slate-200 text-slate-900 hover:bg-slate-50 px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm disabled:opacity-50"
-            >
-              {downloading ? "Making the PDF…" : `Download PDF · ${previewDoc === "quote" ? "quote" : "agreement"}`}
-            </button>
+          </>
+        )}
+      </>
+    );
+  };
+  const hasCuratorOnQuote = Boolean(curatorName || sourceRequest?.agentName || (sourceTrip as any)?.agentEmail);
+  const renderPriceStage = () => {
+    const rows = optionsActive ? optionRows : optionRows.slice(0, 1);
+    const lines = [...engine.fees, ...engine.services];
+    return (
+      <>
+        <div className="card">
+          <h2>6 · {optionsActive ? "Price per option" : "Price"}</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>{optionsActive ? "Option" : "Quote"}</th>
+                <th>Aircraft</th>
+                <th>Buying</th>
+                {canSeeMargins && (
+                  <>
+                    <th>Company margin</th>
+                    <th>Curator mark-up</th>
+                  </>
+                )}
+                <th style={{ textAlign: "right" }}>Client total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.letter}>
+                  <td>
+                    <b>{optionsActive ? r.letter : "Trip"}</b>
+                  </td>
+                  <td>
+                    {r.aircraft || "—"}
+                    {r.problems.length > 0 && (
+                      <div className="mu" style={{ color: "var(--amber)" }}>
+                        {r.problems[0]}
+                      </div>
+                    )}
+                  </td>
+                  <td>{money(r.buying)}</td>
+                  {canSeeMargins && (
+                    <>
+                      <td>{marginCell(r.letter, "cm", r.companyMargin, r.buying, charterOverrideOf(r.letter, "cm") !== null, tierLabelFor(r.buying))}</td>
+                      <td>
+                        {hasCuratorOnQuote || r.curatorMarkup > 0
+                          ? marginCell(r.letter, "mk", r.curatorMarkup, r2(r.buying + r.companyMargin), charterOverrideOf(r.letter, "mk") !== null)
+                          : "—"}
+                      </td>
+                    </>
+                  )}
+                  <td style={{ textAlign: "right" }}>{money(r.clientTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="mu" style={{ marginTop: 8 }}>
+            {optionsActive ? "Each option gets its own margin tier from its own charter buying price. " : "The margin tier comes from the charter buying price alone. "}
+            Overrides take % or an amount; the amount is stored. Taxes per line from Settings → Taxes. {canSeeMargins ? "" : "Margins are hidden for your role."}
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-          <h4 className="text-[15px] font-bold text-slate-900 m-0 mb-3">Send</h4>
-          <div className="space-y-2.5 text-[14px]">
-            {!isBookingRevision && (
-              <label className="flex items-start gap-3 cursor-pointer">
-                <input type="checkbox" className="mt-1 w-4 h-4 accent-[#0B1320]" checked={sendToClient} onChange={(e) => setSendToClient(e.target.checked)} />
-                <span>
-                  <span className="font-semibold">To client</span>
-                  <span className="text-slate-500"> · email{clientEmail ? ` to ${clientEmail}` : " (no email on the account)"}, preferred channel</span>
-                </span>
-              </label>
-            )}
-            {(sourceRequest || curatorName) && (
-              <label className="flex items-start gap-3 cursor-pointer">
-                <input type="checkbox" className="mt-1 w-4 h-4 accent-[#0B1320]" checked={sendToCurator} onChange={(e) => setSendToCurator(e.target.checked)} />
-                <span>
-                  <span className="font-semibold">To Curator</span>
-                  <span className="text-slate-500">
-                    {" "}
-                    · {curatorTarget}
-                    {sourceRequest ? ", on their request page" : ""}
-                  </span>
-                </span>
-              </label>
-            )}
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input type="checkbox" className="mt-1 w-4 h-4 accent-[#0B1320]" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} />
-              <span>
-                <span className="font-semibold">WhatsApp notice</span>
-                <span className="text-slate-500"> · {clientPhone ? `opens WhatsApp to ${clientPhone} with the message ready` : "no phone number on the account"}</span>
-              </span>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 mt-6 pt-4 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => goToStage(6)}
-              className="bg-white border border-slate-200 text-slate-900 hover:bg-slate-50 px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm"
-            >
-              Back
-            </button>
-            <div className="flex items-center gap-2.5">
-              {!isBookingRevision && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => handleCompleteQuotation("draft")}
-                  className="bg-white border border-slate-200 text-slate-900 hover:bg-slate-50 px-4 py-2.5 rounded-lg text-sm font-semibold shadow-sm disabled:opacity-50"
-                >
-                  Save draft
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={saving || !documentsAddUp}
-                title={documentsAddUp ? undefined : "The document lines do not add up to the total"}
-                onClick={() => handleCompleteQuotation("send")}
-                className="bg-[#0B1320] hover:bg-slate-800 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? "Saving…" : isBookingRevision ? "Save booking revision" : "Send quote"}
-              </button>
+        {canSeeMargins && lines.length > 0 && (
+          <div className="card">
+            <h2>Passenger fees and services · margins{optionsActive ? " (option A)" : ""}</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Line</th>
+                  <th style={{ textAlign: "right" }}>Cost / selling</th>
+                  <th>Company margin</th>
+                  <th>Curator mark-up</th>
+                  <th style={{ textAlign: "right" }}>Client</th>
+                </tr>
+              </thead>
+              <tbody>
+                {engine.fees.map((f) => (
+                  <tr key={f.key}>
+                    <td>{f.label}</td>
+                    <td style={{ textAlign: "right" }}>{money(f.cost)}</td>
+                    <td>{marginCell(`line:${f.key}`, "cm", f.cm, f.cost, f.cmOverridden)}</td>
+                    <td>{hasCuratorOnQuote || f.mk > 0 ? marginCell(`line:${f.key}`, "mk", f.mk, r2(f.cost + f.cm), f.mkOverridden) : "—"}</td>
+                    <td style={{ textAlign: "right" }}>
+                      {money(f.cost)}
+                      <div className="mu">at cost · margins in the leg {f.leg} charter</div>
+                    </td>
+                  </tr>
+                ))}
+                {engine.services.map((x) => (
+                  <tr key={x.key}>
+                    <td>
+                      {x.label}
+                      {x.extra !== 0 && <div className="mu">company extra {money(x.extra)}</div>}
+                    </td>
+                    <td style={{ textAlign: "right" }}>{money(x.selling)}</td>
+                    <td>{servicesApplyMargins ? marginCell(`line:${x.key}`, "cm", x.cm, x.selling, x.cmOverridden) : <span className="mu">—</span>}</td>
+                    <td>
+                      {servicesApplyMargins && (hasCuratorOnQuote || x.mk > 0) ? (
+                        marginCell(`line:${x.key}`, "mk", x.mk, r2(x.selling + x.cm), x.mkOverridden)
+                      ) : (
+                        <span className="mu">—</span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: "right" }}>{money(x.client)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="mu" style={{ marginTop: 8 }}>
+              Every fee line carries both margins, added into its leg’s charter price; the fee prints at cost. Services carry the trip margins only when “Apply trip
+              margins to services” is on (step 5).
             </div>
+          </div>
+        )}
+
+        <div className="card">
+          <div
+            role="switch"
+            aria-checked={taxExempt}
+            onClick={() => canOverride && setTaxExempt(!taxExempt)}
+            style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", background: "#f8f9fb", border: "1px solid var(--line)", borderRadius: 10, cursor: canOverride ? "pointer" : "default" }}
+          >
+            <span style={{ width: 38, height: 22, borderRadius: 999, background: taxExempt ? "var(--ink)" : "#cfd5dc", position: "relative", flex: "none" }}>
+              <span style={{ position: "absolute", top: 3, left: taxExempt ? 19 : 3, width: 16, height: 16, borderRadius: "50%", background: "#fff", transition: ".15s" }} />
+            </span>
+            <div>
+              <b>Exempt this quote from all taxes</b>
+              <div className="mu">
+                {taxExempt ? "On · every tax line € 0.00 · logged with your name when saved" : "Off · taxes from the tax table, line by line"}
+                {canOverride ? "" : " · Super admin, Account manager or Finance can change this"}
+              </div>
+            </div>
+          </div>
+          {taxExempt && (
+            <div style={{ marginTop: 10 }}>
+              <label className="f">Wording printed on the agreement and invoice (Settings → Taxes)</label>
+              <select className="in" style={{ maxWidth: 560 }} value={exemptWording} disabled={!canOverride} onChange={(e) => setTaxExemptWording(e.target.value)}>
+                {exemptWordings.map((w) => (
+                  <option key={w} value={w}>
+                    {w}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+      </>
+    );
+  };
+
+  // Step 5 · Services pricing: buying and selling per service, the company extra, and the trip-margins switch
+  const renderServicesPricing = () => {
+    if (!engine.services.length) return null;
+    return (
+      <div className="card">
+        <h2>Services · buying and selling</h2>
+        <div
+          role="switch"
+          aria-checked={servicesApplyMargins}
+          onClick={() => setServicesApplyMargins(!servicesApplyMargins)}
+          style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", background: "#f8f9fb", border: "1px solid var(--line)", borderRadius: 10, cursor: "pointer" }}
+        >
+          <span style={{ width: 38, height: 22, borderRadius: 999, background: servicesApplyMargins ? "var(--ink)" : "#cfd5dc", position: "relative", flex: "none" }}>
+            <span style={{ position: "absolute", top: 3, left: servicesApplyMargins ? 19 : 3, width: 16, height: 16, borderRadius: "50%", background: "#fff", transition: ".15s" }} />
+          </span>
+          <div>
+            <b>Apply trip margins to services</b>
+            <div className="mu">
+              {servicesApplyMargins
+                ? `On · company ${marginTier.pct} % and Curator ${agentMarginTierPct} % are added on top of each selling price`
+                : "Off · client pays the selling price; the company keeps the difference you keyed in"}
+            </div>
+          </div>
+        </div>
+        <table style={{ marginTop: 12 }}>
+          <thead>
+            <tr>
+              <th>Leg</th>
+              <th>Service</th>
+              <th style={{ textAlign: "right" }}>Buying</th>
+              <th style={{ textAlign: "right" }}>Selling</th>
+              {canSeeMargins && <th style={{ textAlign: "right" }}>Company extra</th>}
+              {canSeeMargins && servicesApplyMargins && <th style={{ textAlign: "right" }}>Company margin</th>}
+              {canSeeMargins && servicesApplyMargins && <th style={{ textAlign: "right" }}>Curator mark-up</th>}
+              <th style={{ textAlign: "right" }}>Client price</th>
+            </tr>
+          </thead>
+          <tbody>
+            {engine.services.map((x) => (
+              <tr key={x.key}>
+                <td>{x.leg}</td>
+                <td>{x.label}</td>
+                <td style={{ textAlign: "right" }}>
+                  <input
+                    className="in"
+                    inputMode="decimal"
+                    style={{ width: 110, textAlign: "right", padding: "4px 8px" }}
+                    defaultValue={x.cost}
+                    key={`${x.key}-${x.cost}`}
+                    onBlur={(e) => {
+                      const v = Number(e.target.value.replace(/[^0-9.]/g, ""));
+                      setServiceBuying((m) => ({ ...m, [x.key]: isNaN(v) ? x.selling : r2(v) }));
+                    }}
+                    onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                  />
+                </td>
+                <td style={{ textAlign: "right" }}>
+                  {money(x.selling)}
+                  {x.selling < x.cost && <div className="mu" style={{ color: "var(--red)" }}>below buying</div>}
+                </td>
+                {canSeeMargins && <td style={{ textAlign: "right" }}>{x.extra ? money(x.extra) : "—"}</td>}
+                {canSeeMargins && servicesApplyMargins && <td style={{ textAlign: "right" }}>{money(x.cm)}</td>}
+                {canSeeMargins && servicesApplyMargins && <td style={{ textAlign: "right" }}>{money(x.mk)}</td>}
+                <td style={{ textAlign: "right" }}>
+                  <b>{money(x.client)}</b>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td />
+              <td>
+                <b>Services total</b>
+              </td>
+              <td style={{ textAlign: "right" }}>{money(engine.svcBuying)}</td>
+              <td style={{ textAlign: "right" }}>{money(engine.svcSelling)}</td>
+              {canSeeMargins && <td style={{ textAlign: "right" }}>{money(engine.svcExtra)}</td>}
+              {canSeeMargins && servicesApplyMargins && <td style={{ textAlign: "right" }}>{money(engine.svcCm)}</td>}
+              {canSeeMargins && servicesApplyMargins && <td style={{ textAlign: "right" }}>{money(engine.svcMk)}</td>}
+              <td style={{ textAlign: "right" }}>
+                <b>{money(engine.svcClient)}</b>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+        <div className="mu" style={{ marginTop: 8 }}>
+          The selling price is the price typed for each service above. Buying starts equal to selling; type the real buying price and the difference is the
+          company extra (company only, never the Curator’s).
+        </div>
+      </div>
+    );
+  };
+
+  // Step 7 · what the Curator sees: desk price and their mark-up per item (information only)
+  const renderCuratorBreakdown = () => {
+    if (!hasCuratorOnQuote) return null;
+    return (
+      <div className="card">
+        <h2>What {curatorName ? curatorName.split(" ")[0] : "the Curator"} sees · mark-up breakdown</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th style={{ textAlign: "right" }}>Desk price</th>
+              <th style={{ textAlign: "right" }}>Your mark-up</th>
+            </tr>
+          </thead>
+          <tbody>
+            {engine.breakdown.map((b) => (
+              <tr key={b.item}>
+                <td>{b.item}</td>
+                <td style={{ textAlign: "right" }}>{money(b.desk)}</td>
+                <td style={{ textAlign: "right" }}>
+                  {b.markup === null ? (
+                    <span className="mu">No mark-up · priced by the desk</span>
+                  ) : (
+                    <>
+                      {money(b.markup)} <span className="mu">({pctOf(b.markup, b.desk)} %)</span>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+            <tr>
+              <td>
+                <b>Total</b>
+              </td>
+              <td />
+              <td style={{ textAlign: "right" }}>
+                <b>{money(engine.curator)}</b>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="mu" style={{ marginTop: 6 }}>
+          Desk price = client price before the Curator’s mark-up. Taxes are outside the breakdown.{optionsActive ? " Shown for option A." : ""}
+        </div>
+      </div>
+    );
+  };
+
+  // ===== Step 7 · Review and send (prototype) =====
+  const renderReviewStage = () => {
+    const booking = buildQuoteBooking(null, "send");
+    const doc = previewDoc === "quote" ? <QuotationDoc booking={booking} /> : <CharterAgreementDoc booking={booking} />;
+    const curatorTarget = sourceRequest?.agentName || curatorName;
+    const clientEmail = activeAccount?.email || "";
+    const clientPhone = (activeAccount as any)?.phone || "";
+    const q = ((settings as any)?.quotes || {}) as { singleValidityHours?: number; optionsValidityHours?: number };
+    const hours = optionsActive ? Number(q.optionsValidityHours) || 24 : Number(q.singleValidityHours) || 48;
+    const onOff = (on: boolean, set: (v: boolean) => void, onText: string, offText: string) => (
+      <span className="link" role="switch" aria-checked={on} onClick={() => set(!on)}>
+        {on ? onText : offText}
+      </span>
+    );
+    const sendBits = [
+      curatorTarget ? (sendToCurator ? "Curator" : "Curator off") : "",
+      isBookingRevision ? "" : sendToClient ? "client email on" : "client email off",
+      sendWhatsApp ? "WhatsApp on" : ""
+    ].filter(Boolean);
+    return (
+      <div className="card">
+        <h2>7 · Review and send</h2>
+        <div className="grid2">
+          <div>
+            <div className="row">
+              <span>Validity</span>
+              <span>
+                {isBookingRevision ? "Booking revision · no validity" : `${hours} hours (${optionsActive ? "options" : "single quote"} default, Settings → Quotes)`}
+              </span>
+            </div>
+            {optionsActive && (
+              <div className="row">
+                <span>Recommended option</span>
+                <span>
+                  <select className="in" style={{ width: 120 }} value={recommendedOption} onChange={(e) => setRecommendedOption(e.target.value as OptionLetter | "")}>
+                    {optionRows.map((o) => (
+                      <option key={o.letter} value={o.letter}>
+                        {o.letter}
+                      </option>
+                    ))}
+                    <option value="">None</option>
+                  </select>
+                </span>
+              </div>
+            )}
+            <div className="row">
+              <span>Show price per leg</span>
+              <span>{onOff(docOptionsValue.showPricePerLeg, (v) => setDocPricePerLeg(v), "On", "Off")}</span>
+            </div>
+            <div className="row">
+              <span>Service prices on the services page</span>
+              <span>{onOff(docServicePrices, setDocServicePrices, "Shown, small print", "Hidden")}</span>
+            </div>
+            <div className="row" style={{ alignItems: "flex-start" }}>
+              <span>Send to</span>
+              <span style={{ textAlign: "right" }}>
+                {sendBits.join(" · ") || "Nobody · saved only"}
+                <div className="mu" style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 4 }}>
+                  {curatorTarget && (
+                    <label style={{ display: "inline-flex", gap: 4, alignItems: "center", cursor: "pointer" }}>
+                      <input type="checkbox" checked={sendToCurator} onChange={(e) => setSendToCurator(e.target.checked)} />
+                      {curatorTarget}
+                    </label>
+                  )}
+                  {!isBookingRevision && (
+                    <label style={{ display: "inline-flex", gap: 4, alignItems: "center", cursor: "pointer" }} title={clientEmail || "No email on the account"}>
+                      <input type="checkbox" checked={sendToClient} onChange={(e) => setSendToClient(e.target.checked)} />
+                      Client email
+                    </label>
+                  )}
+                  <label style={{ display: "inline-flex", gap: 4, alignItems: "center", cursor: "pointer" }} title={clientPhone || "No phone on the account"}>
+                    <input type="checkbox" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} />
+                    WhatsApp
+                  </label>
+                </div>
+              </span>
+            </div>
+          </div>
+          <div style={{ textAlign: "center", alignSelf: "center" }}>
+            <span className="link" onClick={() => setPreviewOpen(true)}>
+              Open PDF preview ({optionsActive ? "summary, one page per option, services" : "quote and agreement, as they print"})
+            </span>
           </div>
         </div>
 
         {/* Full-size copy used for the PDF (off screen) */}
         <div aria-hidden style={{ position: "fixed", left: -12000, top: 0, width: 820 }}>
-          <div id="qb-pdf-export">{previewDoc === "quote" ? <QuotationDoc booking={booking} /> : <CharterAgreementDoc booking={booking} />}</div>
+          <div id="qb-pdf-export">{doc}</div>
         </div>
 
         {previewOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 overflow-y-auto" onClick={() => setPreviewOpen(false)}>
-            <div className="max-w-[860px] mx-auto my-8 px-4" onClick={(e) => e.stopPropagation()}>
-              <div className="flex justify-end mb-2">
-                <button type="button" onClick={() => setPreviewOpen(false)} className="bg-white rounded-lg px-3 py-1.5 text-sm font-semibold shadow">
-                  Close
-                </button>
+          <div style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,.6)", overflowY: "auto" }} onClick={() => setPreviewOpen(false)}>
+            <div style={{ maxWidth: 860, margin: "32px auto", padding: "0 16px" }} onClick={(e) => e.stopPropagation()}>
+              <div className="card" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "10px 14px" }}>
+                <div className="seg">
+                  {(["quote", "agreement"] as const).map((d) => (
+                    <button key={d} type="button" className={previewDoc === d ? "on" : ""} onClick={() => setPreviewDoc(d)}>
+                      {d === "quote" ? "Quote" : "Charter agreement"}
+                    </button>
+                  ))}
+                </div>
+                <label className="mu" style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+                  <input type="checkbox" checked={docServicesOneLine} onChange={(e) => setDocServicesOneLine(e.target.checked)} />
+                  Services as one line on page 1
+                </label>
+                <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                  <button type="button" className="btn" onClick={() => setPreviewOpen(false)}>
+                    Back
+                  </button>
+                  <button type="button" className="btn p" disabled={downloading} onClick={() => handleDownloadPdf(booking)}>
+                    {downloading ? "Making the PDF…" : "Download"}
+                  </button>
+                </span>
               </div>
               {doc}
             </div>
@@ -5280,6 +5812,82 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               </div>
             </div>
 
+            {/* Passengers per leg (client change 8): what is sold and priced on each leg */}
+            {displayLegs.length > 1 && (
+              <div className="card" style={{ background: "#fafbfc", marginTop: 12 }}>
+                <h3>Passengers per leg</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Leg</th>
+                      <th>Route</th>
+                      <th>Passengers</th>
+                      <th>Same as leg 1</th>
+                      <th>Seats</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {displayLegs.map((l: any, i) => {
+                      const same = i > 0 && !(Number(legPaxOverride[i]) > 0);
+                      const seats = Number(l.seats || l.aircraft?.passengers || 0);
+                      const n = legPaxOf(i);
+                      return (
+                        <tr key={i}>
+                          <td>
+                            <b>{i + 1}</b>
+                          </td>
+                          <td>
+                            {l.origin?.icao || "—"} → {l.destination?.icao || "—"}
+                            <div className="mu">{l.flightDate || ""}</div>
+                          </td>
+                          <td>
+                            {i === 0 ? (
+                              <span>{n} <span className="mu">(passengers field)</span></span>
+                            ) : same ? (
+                              <span className="s">{n}</span>
+                            ) : (
+                              <input
+                                className="in"
+                                type="number"
+                                min={1}
+                                max={19}
+                                style={{ width: 80 }}
+                                value={legPaxOverride[i]}
+                                onChange={(e) => setLegPaxOverride((m) => ({ ...m, [i]: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                              />
+                            )}
+                          </td>
+                          <td>
+                            {i > 0 && (
+                              <label className="mu" style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+                                <input
+                                  type="checkbox"
+                                  checked={same}
+                                  onChange={(e) =>
+                                    setLegPaxOverride((m) => {
+                                      const next = { ...m };
+                                      if (e.target.checked) delete next[i];
+                                      else next[i] = Math.max(1, Number(paxCount) || 1);
+                                      return next;
+                                    })
+                                  }
+                                />
+                                same
+                              </label>
+                            )}
+                          </td>
+                          <td>{seats ? n > seats ? <span className="pill bad">{n} &gt; {seats}</span> : <span className="pill ok">{n} of {seats}</span> : <span className="mu">—</span>}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <div className="mu" style={{ marginTop: 6 }}>
+                  Per-passenger fees take each leg’s count. A leg above the aircraft’s seats blocks sending. A count filled from the request stays editable; the change is logged.
+                </div>
+              </div>
+            )}
+
             {/* Travelling with pets toggle */}
             <div className="pt-2">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--ink)] cursor-pointer select-none">
@@ -5679,6 +6287,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       </div>
                     </div>
 
+                    {idx === 0 && (
+                      <label className="flex items-center gap-2 text-[13px] text-[var(--ink)]" title="Documents print: the aircraft flown may differ in interior and year of manufacture, within the same type and category">
+                        <input type="checkbox" checked={floatingFleet} onChange={(e) => setFloatingFleet(e.target.checked)} />
+                        Floating fleet <span className="text-[12px] text-gray-500">· the aircraft may differ in interior and year, same type and category</span>
+                      </label>
+                    )}
                     {/* Row 3: Seats, Smoking, Lavatory */}
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
                       <div>
@@ -7150,20 +7764,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
           </div>
 
+                  {renderServicesPricing()}
         </div>
 
         {/* ===== STEP 06 · PRICE ===== */}
         <div id="qb-step-06" data-qb-step="06" className={`space-y-4 scroll-mt-6 ${stageCls(6)}`}>
-          {renderLegStrip(`${paxCount} pax · ${tripType === "round_trip" ? "Round trip" : tripType === "multi_leg" ? "Multi-leg" : "One way"}`)}
-          {optionsActive && (
-            <OptionsPriceTable
-              rows={optionRows}
-              recommended={recommendedOption}
-              setRecommended={setRecommendedOption}
-              money={money}
-              hasCurator={Boolean(curatorName)}
-            />
-          )}
+          {renderPriceStage()}
+          <details className="card" open={quoteWarnings.some((w) => w.stage === 6) || undefined}>
+            <summary className="s" style={{ cursor: "pointer" }}>
+              Passenger fees, currency, tax lines{canSeeMargins ? " and margins in detail" : ""}
+            </summary>
+            <div style={{ marginTop: 14 }} className="space-y-4">
           <div className="grid grid-cols-1 gap-6">
             <div className="space-y-6 min-w-0">
           {/* SECTION 6: BUYING PRICES, PASSENGER FEES & MARGINS (Image 1 Screen Design) */}
@@ -7173,7 +7784,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 6
               </span>
               <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                Buying prices (from step 3)
+                Buying prices, passenger fees and margins in detail
               </h3>
             </div>
 
@@ -7368,7 +7979,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             </div>
 
             {/* 3. Margins on the whole trip */}
-            <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-3.5">
+            {canSeeMargins && (
+<div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-3.5">
               <span className="font-bold text-sm text-gray-900 font-display block border-b border-gray-100 pb-2">
                 Margins on the whole trip
               </span>
@@ -7498,6 +8110,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 </div>
               </div>
             </div>
+            )}
 
             {/* 4. Services on the quote (client prices) */}
             <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-2.5">
@@ -7761,22 +8374,35 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </div>
         </div>
           </div>
+              {renderTaxesCard()}
+            </div>
+          </details>
         </div>
       </div>
 
-          {stage === 6 && renderTaxesCard()}
           {stage === 7 && renderReviewStage()}
+          {stage === 7 && renderCuratorBreakdown()}
 
-          {stage < 7 && (
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <button type="button" className="btn" onClick={() => goToStage(stage - 1)} disabled={stage === 1}>
-                Back
-              </button>
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <button type="button" className="btn" onClick={() => goToStage(stage - 1)} disabled={stage === 1}>
+              Back
+            </button>
+            {stage < 7 ? (
               <button type="button" className="btn p" onClick={() => goToStage(stage + 1)}>
                 Continue to {stage + 1} · {stage + 1 === 3 && optionsOn ? "Aircraft and options" : QB_STAGES[stage]?.label}
               </button>
-            </div>
-          )}
+            ) : (
+              <button
+                type="button"
+                className="btn p"
+                disabled={saving || !documentsAddUp}
+                title={documentsAddUp ? undefined : "The document lines do not add up to the total"}
+                onClick={() => handleCompleteQuotation("send")}
+              >
+                {saving ? "Saving…" : isBookingRevision ? "Save booking revision" : "Send quote"}
+              </button>
+            )}
+          </div>
         </div>
         {renderRightPanel()}
       </div>

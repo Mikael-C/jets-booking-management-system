@@ -49,6 +49,13 @@ const startServer = async () => {
       logger.warn('Auto-seed check notice: ' + seedErr.message);
     }
 
+    // Passengers per leg: reminders at 72 h and 24 h before a leg with missing details (hourly)
+    try {
+      require('./services/passengerReminders').startPassengerReminders();
+    } catch (e) {
+      logger.warn(`Passenger reminders not started: ${e.message}`);
+    }
+
     const server = app.listen(PORT, '0.0.0.0', () => {
       logger.info(`🚀 Orbelo Backend running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
       logger.info(`🔗 Health: http://localhost:${PORT}/health`);

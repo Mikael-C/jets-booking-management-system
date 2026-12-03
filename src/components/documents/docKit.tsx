@@ -185,3 +185,18 @@ export function useLedger(bookingId?: string) {
   }, [bookingId]);
   return { ledger, state };
 }
+
+/** Aircraft photos on a document: every stored photo, in a grid (no empty boxes). */
+export function DocPhotos({ photos, height = 110 }: { photos: { src: string; label: string }[]; height?: number }) {
+  if (!photos.length) return null;
+  const cols = photos.length <= 2 ? photos.length : photos.length === 3 ? 3 : 2;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 8 }}>
+      {photos.map((p) => (
+        <div key={p.src} className="rounded-[6px] border border-[#D1D5DB] bg-[#F3F4F6] overflow-hidden" style={{ height: photos.length > 3 ? Math.round(height * 0.8) : height }}>
+          <img src={p.src} alt={p.label} className="w-full h-full object-cover" />
+        </div>
+      ))}
+    </div>
+  );
+}

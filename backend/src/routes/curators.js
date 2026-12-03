@@ -389,6 +389,19 @@ const directView = async (r) => {
   };
 };
 
+// What the direct client sees (prototype "Open client view"): the quote link for an options quote, else the signing page
+async function clientViewPath(r) {
+  const ids = [r.id, r.requestNumber, r._id && String(r._id)].filter(Boolean).map(String);
+  const b = await Booking.findOne({ sourceAgentRequestId: { $in: ids }, signToken: { $exists: true, $ne: '' }, isDeleted: { $ne: true } })
+    .sort({ quoteVersion: -1, createdAt: -1 })
+    .select('tripId tripNumber quoteId quoteVersion options signToken')
+    .lean();
+  if (!b) return null;
+  if (Array.isArray(b.options) && b.options.length > 1) return `/q/${encodeURIComponent(b.signToken)}`;
+  const { agreementNumber } = require('../services/agreementLinks');
+  return `/sign/${encodeURIComponent(agreementNumber(b))}?k=${b.signToken}`;
+}
+
 router.get('/direct/:id', async (req, res) => {
   if (req.user.role === 'agent') return res.status(403).json({ success: false, message: 'Not available' });
   if (!(await seesDirect(req.user))) return res.status(403).json({ success: false, code: 'NOT_ON_ROTA', message: 'You are not on the duty rota for direct clients.' });
@@ -396,7 +409,9 @@ router.get('/direct/:id', async (req, res) => {
   if (!r) return res.status(404).json({ success: false, message: 'Request not found' });
   const every = await allCuratorEmails();
   if (r.agentEmail && every.includes(String(r.agentEmail).toLowerCase())) return res.status(409).json({ success: false, code: 'HAS_CURATOR', message: 'This request belongs to a Curator.' });
-  res.json({ success: true, data: await directView(r.toObject()) });
+  const view = await directView(r.toObject());
+  view.clientViewPath = await clientViewPath(r).catch(() => null);
+  res.json({ success: true, data: view });
 });
 
 router.put('/direct/:id', async (req, res) => {

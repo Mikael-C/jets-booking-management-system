@@ -21,6 +21,9 @@ type Flight = {
   registration: string;
   flightNumber: string;
   follow: string;
+  pax?: number;
+  names?: string[];
+  pets?: number;
 };
 type Trip = {
   trip: string;
@@ -98,16 +101,31 @@ export default function ClientTripPage({ params }: { params: { token: string } }
   const [error, setError] = useState("");
   const [open, setOpen] = useState<number | null>(null);
   const [saved, setSaved] = useState("");
+  // Signed-in preview (desk or Curator): /t/<trip>?preview=desk|curator[&prices=0|1] — read-only
+  const [preview, setPreview] = useState<"" | "desk" | "curator" | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const p = q.get("preview");
+    setPreview(p === "desk" || p === "curator" ? p : "");
+  }, []);
 
   const load = useCallback(async () => {
+    if (preview === null) return;
     try {
-      const res = await api.publicTrip.get(params.token);
+      const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("prices") : null;
+      const prices = q === null ? undefined : q === "1";
+      const res =
+        preview === "desk"
+          ? await api.clientLinks.preview(params.token, prices)
+          : preview === "curator"
+            ? await api.curator.clientPreview(params.token, prices)
+            : await api.publicTrip.get(params.token);
       setTrip(res.data);
       setError("");
     } catch (e: any) {
       setError(e?.message || "This trip page could not be opened.");
     }
-  }, [params.token]);
+  }, [params.token, preview]);
   useEffect(() => {
     load();
   }, [load]);
@@ -124,6 +142,7 @@ export default function ClientTripPage({ params }: { params: { token: string } }
 
   return page(
     <>
+      {preview && <div className="note">Preview · the page your client opens from the link. Nothing here is saved or sent.</div>}
       <div style={{ background: "#16202b", color: "#fff", borderRadius: 16, padding: "18px 20px" }}>
         <div style={{ letterSpacing: ".14em", fontSize: 12, opacity: 0.8 }}>ORBELO · YOUR TRIP</div>
         <div style={{ fontSize: 24, fontWeight: 600, marginTop: 6 }}>{routeTitle}</div>
@@ -152,16 +171,13 @@ export default function ClientTripPage({ params }: { params: { token: string } }
               {f.aircraft || ""}
             </div>
             <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: 22, fontWeight: 600 }}>{f.arrives || "—"}</div>
+              <div className="s" style={{ fontSize: 14 }}>{f.arrives ? `${f.arrives} est.` : "—"}</div>
               <div className="s">{f.to.code}</div>
             </div>
           </div>
-          {f.beAtTerminal && (
-            <div className="row">
-              <span className="s">Be at the terminal</span>
-              <b>{f.beAtTerminal}</b>
-            </div>
-          )}
+          <div className="row">
+            <span>Please be at the terminal 30 minutes before departure.</span>
+          </div>
           <div className="row">
             <span className="s">Terminal</span>
             <span style={{ textAlign: "right" }}>
@@ -188,8 +204,26 @@ export default function ClientTripPage({ params }: { params: { token: string } }
               </a>
             </div>
           )}
+          {Number(f.pax) > 0 && (
+            <>
+              <div className="s" style={{ marginTop: 8, fontWeight: 500 }}>Passengers · {f.pax}</div>
+              {(f.names || []).slice(0, f.pax).map((n, i) => (
+                <div className="row" key={i}>
+                  <span>{n}</span>
+                </div>
+              ))}
+              {Array.from({ length: Math.max(0, Number(f.pax) - (f.names || []).length) }, (_, i) => (
+                <div className="row" key={`tbc-${i}`}>
+                  <span className="mu">
+                    <i>Name to follow</i>
+                  </span>
+                </div>
+              ))}
+              {Number(f.pets) > 0 && <div className="mu">{f.pets} pet{Number(f.pets) === 1 ? "" : "s"} on this flight</div>}
+            </>
+          )}
           <div className="mu" style={{ marginTop: 6 }}>
-            Local times at each airport.
+            Local times at each airport. Arrival times are estimated.
           </div>
         </div>
       ))}
@@ -220,7 +254,7 @@ export default function ClientTripPage({ params }: { params: { token: string } }
               ) : (
                 <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                   <span className="pill warn">Passport needed</span>
-                  <button type="button" className="btn sm" onClick={() => setOpen(open === p.index ? null : p.index)}>
+                  <button type="button" className="btn sm" disabled={Boolean(preview)} onClick={() => setOpen(open === p.index ? null : p.index)}>
                     Add passport details
                   </button>
                 </span>

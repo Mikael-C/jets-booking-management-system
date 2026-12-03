@@ -20,6 +20,7 @@ import CharterAgreementDoc from "@/components/documents/CharterAgreementDoc";
 import AgreementSigningBar from "@/components/documents/AgreementSigningBar";
 import { downloadDocumentAsPdf } from "@/lib/pdfExporter";
 import { agreementNo, quoteNo } from "@/lib/documentData";
+import SignedCopyReview from "@/components/documents/SignedCopyReview";
 import {
   FileText,
   Plane,
@@ -69,6 +70,7 @@ export default function QuoteDetailPage() {
   const [isSending, setIsSending] = useState(false);
   // Charter agreement pop-up (Advance to Charter Agreement): read it, send it to the Curator, confirm the signed copy
   const [agreementOpen, setAgreementOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [sendingAgreement, setSendingAgreement] = useState(false);
   const [downloadingAgreement, setDownloadingAgreement] = useState(false);
 
@@ -375,7 +377,7 @@ export default function QuoteDetailPage() {
               </button>
             </>
           ) : signedCopyWaiting && isSuperAdminOrAdmin ? (
-            <button type="button" className="btn p" onClick={handleAdvanceToContract}>
+            <button type="button" className="btn p" onClick={() => setReviewOpen(true)}>
               Review signed agreement
             </button>
           ) : agreementSent ? (
@@ -502,6 +504,20 @@ export default function QuoteDetailPage() {
           </div>
         )}
       </div>
+      {reviewOpen && wet?.uploadedAt && (
+        <SignedCopyReview
+          bookingId={quote.id}
+          agreementRef={agreementNo(quote)}
+          wet={wet}
+          canConfirm={role === "super_admin" || role === "admin"}
+          onClose={() => setReviewOpen(false)}
+          onDone={() => {
+            setReviewOpen(false);
+            refreshBookings().catch(() => undefined);
+          }}
+        />
+      )}
+
       {agreementOpen && (
         <div className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-sm overflow-y-auto" onMouseDown={() => setAgreementOpen(false)}>
           <div className="max-w-[880px] mx-auto my-8 px-4" onMouseDown={(e) => e.stopPropagation()}>

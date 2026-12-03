@@ -513,6 +513,27 @@ deskRouter.post('/:id/wet-signed/confirm', authorize('super_admin', 'admin'), as
   res.json({ success: true, data: result.data });
 });
 
+// The signed copy is not acceptable (wrong page, unreadable, unsigned): send it back to the Curator for a new upload.
+// The rejected copy stays on record (wetSignatureHistory) and the Curator is told why.
+deskRouter.post('/:id/wet-signed/reject', authorize('super_admin', 'admin'), async (req, res) => {
+  const doc = await findDesk(req.params.id);
+  if (!doc) return res.status(404).json({ success: false, message: 'Quote not found.' });
+  const wet = doc.get('wetSignature') || {};
+  if (!wet.uploadedAt || wet.confirmedAt) return res.status(409).json({ success: false, message: 'There is no signed copy waiting for review.' });
+  const reason = String((req.body && req.body.reason) || '').trim().slice(0, 500);
+  if (!reason) return res.status(400).json({ success: false, message: 'Say why the signed copy cannot be accepted.' });
+  const history = Array.isArray(doc.get('wetSignatureHistory')) ? doc.get('wetSignatureHistory') : [];
+  const { file, ...meta } = wet;
+  doc.set('wetSignatureHistory', [...history, { ...meta, rejectedAt: new Date(), rejectedBy: req.user.name || req.user.email, reason }].slice(-20));
+  doc.set('wetSignature', null);
+  doc.markModified('wetSignature');
+  await doc.save();
+  const ref = agreementNumber(doc);
+  await postToCurator(doc, { text: `The signed copy of ${ref} could not be accepted: ${reason} Please upload a new signed copy, or ask the client to sign online.`, user: req.user }).catch(() => {});
+  await createAuditEntry({ user: req.user, action: 'AGREEMENT_WET_REJECTED', entityType: 'booking', entityId: ref, details: reason, req });
+  res.json({ success: true, message: 'Sent back to the Curator.' });
+});
+
 deskRouter.get('/:id/files/:kind', authorize('super_admin', 'admin', 'operations', 'finance'), async (req, res) => {
   const doc = await findDesk(req.params.id);
   if (!doc) return res.status(404).json({ success: false, message: 'Not found.' });

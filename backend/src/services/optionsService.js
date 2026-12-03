@@ -33,7 +33,8 @@ function curatorView(o, { recommended } = {}) {
     sameAircraft: o.sameAircraft !== false,
     legs: o.sameAircraft === false ? (o.legs || []).map((l) => ({ legNo: l.legNo, aircraft: l.aircraftName || '', category: l.category || '' })) : [],
     clientTotal: r2(o.clientTotal),
-    curatorMarkup: r2(o.curatorMarkup),
+    // The Curator's whole mark-up on this option (charter, fees, services when switched on)
+    curatorMarkup: r2(o.curatorTotal !== undefined && o.curatorTotal !== null ? o.curatorTotal : o.curatorMarkup),
     currency: o.currency || 'EUR',
     recommended: Boolean(recommended),
     closed: Boolean(o.closed)
@@ -147,10 +148,24 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
     agentCommission: r2(o.curatorMarkup),
     subtotal: r2(o.charterPrice + extras),
     vatAmount: r2(o.taxes),
-    totalFlightPrice: r2(o.clientTotal)
+    totalFlightPrice: r2(o.clientTotal),
+    // Price engine (§11): the option's own totals and the Curator's breakdown
+    ...(o.curatorTotal !== undefined && o.curatorTotal !== null ? { curatorTotal: r2(o.curatorTotal) } : {}),
+    ...(o.companyTotal !== undefined && o.companyTotal !== null ? { companyTotal: r2(o.companyTotal) } : {}),
+    ...(Array.isArray(o.breakdown) ? { curatorBreakdown: o.breakdown } : {}),
+    charterDocPrice: r2(o.charterPrice)
   };
+  // Services printed at this option's client prices (they follow the option's tier when the margins switch is on)
+  if (o.serviceClient && typeof o.serviceClient === 'object' && Array.isArray(src.manualServices)) {
+    patch.manualServices = src.manualServices.map((x) => {
+      const v = o.serviceClient[x.id] !== undefined ? o.serviceClient[x.id] : o.serviceClient[`custom-${x.id}`];
+      return v !== undefined ? { ...x, price: r2(v) } : x;
+    });
+  }
   if (Array.isArray(o.taxLines)) patch.taxLines = o.taxLines;
   if (o.taxSummary) patch.taxSummary = o.taxSummary;
+  // Floating fleet line on the documents follows the chosen option (§20)
+  patch.floatingFleet = Boolean(o.floatingFleet);
   patch.operatorPendingApproval = false;
   // Per-leg charter prices on documents only for an option priced per leg (build pack R-075)
   patch.docOptions = { ...(src.docOptions || {}), showPricePerLeg: o.sameAircraft === false };

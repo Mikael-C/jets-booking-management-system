@@ -2,7 +2,6 @@
 import React, { useState } from "react";
 import { api, type ClientLinkState } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
-import { Card, GhostButton, GoldButton } from "./curatorUi";
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -53,48 +52,65 @@ export default function ClientTripPageCard({ tripId, initial }: { tripId: string
     }
   };
 
+  const host = link.url ? link.url.replace(/^https?:\/\//, "") : "";
   return (
-    <Card title="Client trip page">
-      <p className="text-[15px] text-[#A8B3C2] mt-0 mb-4">
-        A page for your client without login: flights, where to be and when, passengers and documents. Never the operator or your mark-up.
-      </p>
-      <label className="flex items-center gap-2 text-[15px] text-white mb-4 cursor-pointer">
-        <input type="checkbox" checked={showPrices} onChange={(e) => setShowPrices(e.target.checked)} disabled={busy} />
-        Show prices and payment status
-      </label>
-      {shared ? (
-        <div className="space-y-3">
-          <div className="text-[14px] text-[#6BD49E]">
-            Shared {day(link.authorisedAt)}
-            {link.showPrices ? " · with prices" : " · without prices"}
-            {link.expiresAt ? ` · until ${day(link.expiresAt)}` : ""}
-          </div>
-          <div className="flex gap-2">
-            <input readOnly value={link.url} className="flex-1 min-w-0 bg-[#0D1520] border border-[#263345] rounded-lg px-3 py-2 text-[13px] text-white font-mono" />
-            <GhostButton onClick={copy}>{copied ? "Copied" : "Copy"}</GhostButton>
-          </div>
-          <div className="flex gap-2">
-            {showPrices !== link.showPrices && (
-              <GoldButton onClick={share} disabled={busy}>
-                Update
-              </GoldButton>
-            )}
-            <GhostButton onClick={revoke} disabled={busy}>
-              Revoke
-            </GhostButton>
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ margin: 0 }}>Client trip page</h2>
+          <div className="mu" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {host || "Link made when you authorise it"} · opens in any browser, no login
           </div>
         </div>
-      ) : (
-        <div className="space-y-2">
-          {link.state === "revoked" && <div className="text-[14px] text-[#F0B54C]">Revoked {day(link.revokedAt)}. You can authorise a new link.</div>}
-          {link.state === "expired" && <div className="text-[14px] text-[#93A1B5]">Expired 7 days after the last flight.</div>}
-          {link.state !== "expired" && (
-            <GoldButton className="w-full" onClick={share} disabled={busy}>
+        {shared ? <span className="pill ok">Shared with client</span> : link.state === "revoked" ? <span className="pill bad">Revoked</span> : <span className="pill gr">{link.state === "expired" ? "Expired" : "Not shared"}</span>}
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <span>Curator authorisation</span>
+        <span>
+          {shared ? (
+            <>
+              Authorised by {link.authorisedBy || "you"}
+              {link.authorisedAt ? ` · ${day(link.authorisedAt)}` : ""} ·{" "}
+              <span className="link" onClick={copy}>
+                {copied ? "copied" : "copy link"}
+              </span>
+            </>
+          ) : link.state === "expired" ? (
+            "Expired 7 days after the last flight"
+          ) : (
+            <button type="button" className="btn p sm" disabled={busy} onClick={share}>
               {busy ? "Sending…" : "Authorise and send to client"}
-            </GoldButton>
+            </button>
           )}
-        </div>
-      )}
-    </Card>
+        </span>
+      </div>
+      <div className="row">
+        <span>Show prices and payment status</span>
+        <span>
+          <span className="link" onClick={() => !busy && setShowPrices(!showPrices)}>
+            {showPrices ? "Shown · hide" : "Hidden · show"}
+          </span>
+          {shared && showPrices !== link.showPrices && (
+            <button type="button" className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={share}>
+              Update
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="row">
+        <span>Link expires</span>
+        <span>{link.expiresAt ? day(link.expiresAt) : "7 days after the last flight"}</span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+        {shared && (
+          <button type="button" className="btn ghost" disabled={busy} onClick={revoke}>
+            Revoke
+          </button>
+        )}
+        <a className="btn" href={`/t/${encodeURIComponent(tripId)}?preview=curator&prices=${showPrices ? 1 : 0}`} target="_blank" rel="noopener noreferrer">
+          Preview client view
+        </a>
+      </div>
+    </div>
   );
 }

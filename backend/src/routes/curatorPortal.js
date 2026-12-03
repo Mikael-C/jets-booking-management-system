@@ -47,6 +47,8 @@ const O = require('../services/optionsService');
 const { getSettings } = require('../services/settingsService');
 const CL = require('../services/clientLinkService');
 const { payoutOf, STATUS_LABEL: PAYOUT_LABEL } = require('../services/payoutService');
+const { agreementNumber, ensureSignToken } = require('../services/agreementLinks');
+const LP = require('../services/legPassengers');
 
 const audit = (req, action, entityType, entityId, details) =>
   createAuditEntry({ user: req.user, action, entityType, entityId: String(entityId || ''), details, req }).catch(() => {});
@@ -901,6 +903,32 @@ router.get('/quotes/:id', async (req, res) => {
   const owner = q.authorisedOwnerName || (q.client && q.client.fullName) || (r && r.clientName) || '';
   const suitcases = Number((q.luggage && q.luggage.pieceCount) || q.luggageCount || (r && r.luggageCount)) || 0;
   const changes = Array.isArray(r && r.changeRequests) ? r.changeRequests.length : Array.isArray(q.changeRequests) ? q.changeRequests.length : 0;
+  // Charter agreement on the latest version: number, status, the client's signing link
+  const qa = g.latest;
+  let agreementView = null;
+  if (qa && qa.agreementSentAt) {
+    let token = qa.signToken;
+    if (!token && !g.booked) {
+      token = crypto.randomBytes(16).toString('hex');
+      await Booking.updateOne({ _id: qa._id, $or: [{ signToken: { $exists: false } }, { signToken: '' }, { signToken: null }] }, { $set: { signToken: token } }).catch(() => {});
+      const fresh = await Booking.findById(qa._id).select('signToken').lean().catch(() => null);
+      token = (fresh && fresh.signToken) || token;
+    }
+    const wetA = qa.wetSignature || {};
+    const lastRejected = Array.isArray(qa.wetSignatureHistory) && qa.wetSignatureHistory.length ? qa.wetSignatureHistory[qa.wetSignatureHistory.length - 1] : null;
+    agreementView = {
+      ref: agreementNumber(qa),
+      bookingId: qa.id || String(qa._id),
+      sentAt: qa.agreementSentAt,
+      state: g.booked ? 'signed' : wetA.uploadedAt && !wetA.confirmedAt ? 'signed_uploaded' : 'awaiting',
+      signPath: !g.booked && token ? `/sign/${encodeURIComponent(agreementNumber(qa))}?k=${token}` : null,
+      clientEmail: (qa.client && qa.client.email) || (r && r.clientEmail) || '',
+      signer: qa.authorisedOwnerName || (qa.client && qa.client.fullName) || (r && r.clientName) || '',
+      linkSentAt: qa.signLinkSentAt || null,
+      linkSentTo: qa.signLinkSentTo || '',
+      rejected: lastRejected && !wetA.uploadedAt ? { at: lastRejected.rejectedAt, reason: lastRejected.reason } : null
+    };
+  }
   const versions = g.versions
     .map((v, i) => {
       const prev = i > 0 ? g.versions[i - 1] : null;
@@ -939,6 +967,12 @@ router.get('/quotes/:id', async (req, res) => {
           departs: l.departureTimeLocal || l.departureTime || '',
           arrives: l.arrivalTimeLocal || l.arrivalTime || '',
           pax: Math.max(Number(l.paxCount) || 0, Array.isArray(l.passengers) ? l.passengers.length : 0) || P.paxOf(q),
+          // The desk changed this leg's passenger count from the request (client change 8)
+          requestedPax: (() => {
+            const rl = r && Array.isArray(r.legs) ? r.legs[i] : null;
+            const n = rl ? Number(rl.paxCount || rl.pax) || 0 : i === 0 || !(r && Array.isArray(r.legs) && r.legs.length) ? Number(r && r.paxCount) || 0 : 0;
+            return n || null;
+          })(),
           aircraft: (l.aircraftSpec && l.aircraftSpec.name) || l.aircraftType || ''
         };
       }),
@@ -955,6 +989,14 @@ router.get('/quotes/:id', async (req, res) => {
         services: P.servicesText(q).join(', ')
       },
       price: { net: c.net, marginPct: c.pct, margin: c.amount, client: c.clientPrice, currency: pricing.currency || 'EUR' },
+      // How the Curator's mark-up is built (desk price · your mark-up per item), once an option is chosen
+      breakdown: (() => {
+        const opts = Array.isArray(q.options) ? q.options : [];
+        const chosen = q.chosenOption || q.chosenOptionLetter || null;
+        if (opts.length > 1 && !chosen) return null;
+        const o = chosen ? opts.find((x) => x && x.letter === chosen) : null;
+        return (o && Array.isArray(o.breakdown) && o.breakdown) || (Array.isArray(pricing.curatorBreakdown) ? pricing.curatorBreakdown : null);
+      })(),
       // Options quote (build pack §6 F6): cards A–D with the client price and the Curator's own mark-up only
       kind: O.isOptionsQuote(q) ? 'options' : 'single',
       options: O.isOptionsQuote(q) ? q.options.map((o) => O.curatorView(o, { recommended: q.recommendedOption === o.letter })) : [],
@@ -970,8 +1012,12 @@ router.get('/quotes/:id', async (req, res) => {
         freeChangesLeft: Math.max(0, 2 - changes),
         // After a choice the desk rechecks the aircraft before sending the agreement
         recheck: (q.recheck && q.recheck.status) || (q.clientConfirmedAt && !q.agreementSentAt ? 'pending' : null),
-        agreementSent: Boolean(q.agreementSentAt)
-      }
+        agreementSent: Boolean(q.agreementSentAt),
+        // The client's online signing page (same private link the agreement email carries)
+        signPath: agreementView && agreementView.signPath
+      },
+      // The charter agreement the desk sent (client change: shown on the Curator quote page)
+      agreement: agreementView
     }
   });
 });
@@ -1082,6 +1128,46 @@ async function uploadSigned(req, res, g) {
   res.status(201).json({ success: true, data: { ref, uploadedAt: doc.wetSignature.uploadedAt } });
 }
 
+// Send the client the online signing link for the charter agreement (by email from OrbAero, copy to the Curator's thread)
+router.post('/quotes/:id/sign-link', async (req, res) => {
+  const { groups } = await loadMine(req);
+  const g = findGroup(groups, req.params.id);
+  if (!g) return res.status(404).json({ success: false, message: 'Quote not found' });
+  if (g.booked) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
+  const doc = await Booking.findById(g.latest._id);
+  if (!doc || !doc.agreementSentAt) return res.status(409).json({ success: false, message: 'The desk has not sent the charter agreement for this quote yet.' });
+  const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: 'Enter the client\'s email address.' });
+  const token = ensureSignToken(doc);
+  const origin = String((req.body && req.body.origin) || process.env.FRONTEND_URL || '').replace(/\/$/, '');
+  if (!/^https?:\/\//.test(origin)) return res.status(400).json({ success: false, message: 'The app address is missing; reload the page and try again.' });
+  const ref = agreementNumber(doc);
+  const url = `${origin}/sign/${encodeURIComponent(ref)}?k=${token}`;
+  const signer = doc.authorisedOwnerName || (doc.client && doc.client.fullName) || '';
+  const esc = (v) => String(v).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const note = String((req.body && req.body.note) || '').trim().slice(0, 1000);
+  const { sendEmail } = require('../services/emailService');
+  let sent;
+  try {
+    sent = await sendEmail({
+      to: email,
+      subject: `Your charter agreement ${ref} · sign online`,
+      text: `${signer ? `Dear ${signer},\n\n` : ''}${note ? `${note}\n\n` : ''}Your charter agreement ${ref} is ready. Read it and sign online here:\n${url}\n\nYou receive a one-time code by email to confirm your signature. Signing confirms the booking.\n\n${req.user.name || ''}`,
+      html: `${signer ? `<p>Dear ${esc(signer)},</p>` : ''}${note ? `<p>${esc(note).replace(/\n/g, '<br>')}</p>` : ''}<p>Your charter agreement <b>${esc(ref)}</b> is ready. Read it and sign online:</p><p><a href="${url}">${esc(url)}</a></p><p>You receive a one-time code by email to confirm your signature. Signing confirms the booking.</p><p>${esc(req.user.name || '')}</p>`
+    });
+  } catch (err) {
+    return res.status(502).json({ success: false, message: `The email could not be sent: ${(err && err.message) || 'mail service error'}. Copy the link and send it yourself.`, data: { url } });
+  }
+  if (sent && sent.success === false) return res.status(502).json({ success: false, message: `The email could not be sent: ${sent.message || sent.error || 'mail service error'}. Copy the link and send it yourself.`, data: { url } });
+  doc.set('signLinkSentAt', new Date());
+  doc.set('signLinkSentTo', email);
+  if (doc.client && !doc.client.email) doc.set('client.email', email);
+  await doc.save();
+  await postToCurator(doc, { text: `Signing link for ${ref} emailed to ${email}.`, user: req.user, fromCurator: true }).catch(() => {});
+  audit(req, 'curator_sign_link_sent', 'Quote', ref, { to: email });
+  res.json({ success: true, data: { url, sentTo: email, sentAt: doc.get('signLinkSentAt') } });
+});
+
 router.post('/quotes/:id/signed-agreement', async (req, res) => {
   const { groups } = await loadMine(req);
   return uploadSigned(req, res, findGroup(groups, req.params.id));
@@ -1181,6 +1267,58 @@ router.get('/earnings', async (req, res) => {
   });
 });
 
+/**
+ * Payout statement PO-{trip}: the desk price and your mark-up per item, and how they changed by version.
+ * Only booked versions count towards the payout; quotes before the booking are listed for reference.
+ */
+router.get('/earnings/:token/statement', async (req, res) => {
+  const { groups } = await loadMine(req);
+  const token = String(req.params.token || '').replace(/^(TRI|QUO|PO)-/i, '');
+  const g = groups.find((x) => x.token === token);
+  if (!g || !g.booked) return res.status(404).json({ success: false, message: 'No booked trip with that reference' });
+  const payout = payoutOf(g.booked, Date.now());
+  let prev = null;
+  const versions = g.versions
+    .filter((v) => P.isBooked(v) && !(v.isCancelled && v !== g.booked))
+    .map((v) => {
+      const c = P.commissionOf(v);
+      const pricing = v.pricing || {};
+      const desk = pricing.companyTotal !== undefined && pricing.companyTotal !== null ? P.round2(pricing.companyTotal) : P.round2(c.net);
+      const row = {
+        version: P.versionOf(v),
+        label: `-${P.pad3(P.versionNumber(v))}`,
+        at: v.revisedAt || v.updatedAt || v.createdAt || null,
+        reason: v.revisionReason || v.changeReason || '',
+        clientPrice: c.clientPrice,
+        deskPrice: desk,
+        markup: c.amount,
+        change: prev ? P.round2(c.amount - prev.amount) : null,
+        currency: c.currency,
+        breakdown: c.breakdown || []
+      };
+      prev = c;
+      return row;
+    });
+  const last = versions[versions.length - 1] || null;
+  res.json({
+    success: true,
+    data: {
+      number: `PO-${token}`,
+      trip: `TRI-${token}`,
+      token,
+      client: P.clientName ? P.clientName(g.booked) : '',
+      curator: req.user.name || req.user.email,
+      currency: (last && last.currency) || 'EUR',
+      amount: payout ? payout.amount : last ? last.markup : 0,
+      status: payout ? payout.status : 'not_due',
+      statusLabel: payout ? PAYOUT_LABEL[payout.status] || payout.status : '',
+      reason: payout ? payout.reason : '',
+      paidAt: payout ? payout.paidAt : null,
+      versions
+    }
+  });
+});
+
 /* ─────────────────────────── trips ─────────────────────────── */
 
 router.get('/trips', async (req, res) => {
@@ -1252,7 +1390,7 @@ router.get('/trips/:id', async (req, res) => {
   const b = doc.toObject();
   const ledger = computeLedger(b);
   const c = P.commissionOf(b);
-  const contactIds = ((P.liveLegs(b)[0] || {}).passengers || []).map((p) => String(p.contactId || '')).filter(Boolean);
+  const contactIds = [...new Set(P.liveLegs(b).flatMap((l) => (l.passengers || []).map((p) => String(p.contactId || ''))).filter(Boolean))];
   const contacts = contactIds.length ? await Contact.find({ $or: [{ id: { $in: contactIds } }, { _id: { $in: contactIds.filter((x) => /^[a-f0-9]{24}$/i.test(x)) } }] }).lean() : [];
   const passengers = P.passengersOf(b, contacts);
   const missing = passengers.filter((p) => !p.complete).length;
@@ -1341,7 +1479,17 @@ router.get('/trips/:id', async (req, res) => {
       canUploadProof: invoices.some((i) => i.open > 0 && i.status.text.startsWith('Open')) || invoices.some((i) => i.open > 0 && /Overdue|Part paid/.test(i.status.text)),
       passengers,
       documents,
-      commission: { pct: c.pct, amount: c.amount, currency, note: 'Paid 1 week after the flight' },
+      commission: { pct: c.pct, amount: c.amount, currency, note: 'Paid 1 week after the flight', breakdown: c.breakdown || null },
+      // Passengers per leg (client change 8): booked seats, who flies which leg, what is missing
+      paxLegs: LP.view(b, contacts),
+      // Flights card (prototype): one row per live leg, local times
+      legs: P.liveLegs(b).map((l) => ({
+        from: (l.origin && (l.origin.icao || l.origin.iata)) || '',
+        to: (l.destination && (l.destination.icao || l.destination.iata)) || '',
+        date: l.flightDate || '',
+        departs: l.departureTimeLocal || '',
+        arrives: l.arrivalTimeLocal || ''
+      })),
       // Client trip page card (build pack §7 F12): the Curator authorises it
       clientLink: P.isBooked(b) ? CL.linkState(b) : null
     }
@@ -1375,6 +1523,20 @@ router.post('/trips/:id/change', async (req, res) => {
 });
 
 /** Client trip page: authorise and send to the client, with or without prices (build pack §7 F12). */
+// Preview of the client trip page for the Curator, before or after authorising it
+router.get('/trips/:id/client-preview', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { doc } = found;
+  if (!P.isBooked(doc) || doc.isCancelled) return res.status(409).json({ success: false, message: 'The client trip page exists once the trip is booked.' });
+  const b = doc.toObject();
+  if (req.query.prices !== undefined) b.clientLink = { ...(b.clientLink || {}), showPrices: req.query.prices === '1' };
+  const settings = await getSettings().catch(() => ({}));
+  const me = await User.findOne({ email: myEmail(req) }).select('name email phone').lean();
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await CL.publicView(b, { company: settings.company || {}, curator: me }) });
+});
+
 router.post('/trips/:id/client-link', async (req, res) => {
   const found = await tripDoc(req, res);
   if (!found) return;
@@ -1476,6 +1638,27 @@ router.post('/trips/:id/proof', async (req, res) => {
   await tellDesk(req, request, `Transfer proof uploaded for ${inv.number} (TRI-${g.token}). Please confirm when the money arrives.`);
   audit(req, 'curator_payment_proof', 'Booking', doc.id || doc._id, { invoice: inv.number });
   res.status(201).json({ success: true, data: { invoiceNumber: inv.number } });
+});
+
+// Passengers per leg: names, details and ticks. Saved on the current version and logged (no new version);
+// seat counts change only through a revision by the desk.
+router.put('/trips/:id/passengers', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { g, doc, request } = found;
+  if (!P.isBooked(doc) || doc.isCancelled) return res.status(409).json({ success: false, message: 'Passengers are added once the trip is booked.' });
+  const legCount = (doc.legs || []).filter((l) => l && !l.isCancelled).length;
+  const people = LP.sanitise(req.body && req.body.people, legCount);
+  LP.apply(doc, people);
+  const what = String((req.body && req.body.what) || 'Passengers updated').slice(0, 200);
+  const acts = Array.isArray(doc.itineraryActivity) ? doc.itineraryActivity : [];
+  doc.itineraryActivity = [{ id: crypto.randomUUID(), at: new Date().toISOString(), by: `${req.user.name || req.user.email} (Curator)`, text: `${what} · logged, version stays` }, ...acts].slice(0, 200);
+  doc.markModified('itineraryActivity');
+  await doc.save();
+  audit(req, 'curator_passengers_updated', 'Booking', doc.id || doc._id, { trip: `TRI-${g.token}`, what });
+  const ids = [...new Set(P.liveLegs(doc.toObject()).flatMap((l) => (l.passengers || []).map((p) => String(p.contactId || ''))).filter(Boolean))];
+  const contacts = ids.length ? await Contact.find({ $or: [{ id: { $in: ids } }, { _id: { $in: ids.filter((x) => /^[a-f0-9]{24}$/i.test(x)) } }] }).lean().catch(() => []) : [];
+  res.json({ success: true, data: LP.view(doc.toObject(), contacts) });
 });
 
 router.post('/trips/:id/passports', async (req, res) => {

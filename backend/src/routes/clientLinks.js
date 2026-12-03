@@ -10,6 +10,8 @@ const Booking = require('../models/Booking');
 const CL = require('../services/clientLinkService');
 const { canSee } = require('../services/scopeService');
 const { createAuditEntry } = require('../services/auditService');
+const User = require('../models/User');
+const { getSettings } = require('../services/settingsService');
 
 async function bookedVersion(token) {
   const t = String(token || '').replace(/^TRI-/i, '').toUpperCase();
@@ -26,6 +28,20 @@ router.get('/:token', async (req, res) => {
   if (!doc) return res.json({ success: true, data: null });
   if (!(await canSee(req.user, doc))) return res.status(403).json({ success: false, message: 'Not your trip' });
   res.json({ success: true, data: { ...CL.linkState(doc, req.body && req.body.origin), hasCurator: Boolean(doc.agentEmail) } });
+});
+
+// Preview: the client trip page exactly as the client would see it, before or after sharing (signed-in desk only)
+router.get('/:token/preview', async (req, res) => {
+  if (!DESK.includes(req.user.role)) return res.status(403).json({ success: false, message: 'Not available' });
+  const doc = await bookedVersion(req.params.token);
+  if (!doc) return res.status(404).json({ success: false, message: 'The client trip page exists once the trip is booked.' });
+  if (!(await canSee(req.user, doc))) return res.status(403).json({ success: false, message: 'Not your trip' });
+  const b = doc.toObject();
+  if (req.query.prices !== undefined) b.clientLink = { ...(b.clientLink || {}), showPrices: req.query.prices === '1' };
+  const settings = await getSettings().catch(() => ({}));
+  const curator = b.agentEmail ? await User.findOne({ email: String(b.agentEmail).toLowerCase(), role: 'agent' }).select('name email phone').lean() : null;
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await CL.publicView(b, { company: settings.company || {}, curator }) });
 });
 
 router.post('/:token', async (req, res) => {

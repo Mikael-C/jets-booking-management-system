@@ -21,6 +21,8 @@ import {
   useOpenTripDocument
 } from "./curatorUi";
 import { DeskThreadModal, MessageDeskButton } from "./DeskThread";
+import CuratorAgreementCard, { type CuratorAgreement } from "./CuratorAgreementCard";
+import CuratorBreakdownTable, { type BreakdownRow } from "./CuratorBreakdownTable";
 
 interface QuoteData {
   id: string;
@@ -34,7 +36,7 @@ interface QuoteData {
   expires: string;
   isExpired: boolean;
   flight: { route: string; aircraft: string; luggage: string; departs: string; arrives: string; services: string };
-  legs?: { n: number; route: string; date: string; departs: string; arrives: string; pax: number; aircraft: string }[];
+  legs?: { n: number; route: string; date: string; departs: string; arrives: string; pax: number; requestedPax?: number | null; aircraft: string }[];
   price: { net: number; marginPct: number; margin: number; client: number; currency: string };
   kind?: "single" | "options";
   options?: {
@@ -65,7 +67,10 @@ interface QuoteData {
     freeChangesLeft: number;
     recheck?: "pending" | "available" | "not_available" | null;
     agreementSent?: boolean;
+    signPath?: string | null;
   };
+  agreement?: CuratorAgreement | null;
+  breakdown?: BreakdownRow[] | null;
 }
 
 const Field = ({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) => (
@@ -194,7 +199,15 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
       </div>
 
       <div className="status">
-        <span className="pill inf">{statusLine}</span>
+        <span className={`pill ${q.state.booked || q.state.agreementSent ? "ok" : "inf"}`}>{statusLine}</span>
+        {q.state.agreementSent && !q.state.booked && (
+          <span className="s">Send your client the signing link (Charter agreement, right). Signing confirms the booking.</span>
+        )}
+        {q.state.booked && q.state.tripHref && (
+          <Link className="btn p" style={{ marginLeft: "auto" }} href={q.state.tripHref}>
+            Open trip
+          </Link>
+        )}
         {!q.state.isLatest && (
           <span className="s">
             A newer version exists ·{" "}
@@ -271,6 +284,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
                       {[l.date, l.departs && l.arrives ? `${l.departs} → ${l.arrives} LT` : l.departs ? `${l.departs} LT` : "", `${l.pax} pax`]
                         .filter(Boolean)
                         .join(" · ")}
+                      {l.requestedPax && l.requestedPax !== l.pax ? <span className="pill warn" style={{ marginLeft: 6 }}>changed by the desk · requested {l.requestedPax}</span> : null}
                     </span>
                   </div>
                 ))}
@@ -280,6 +294,15 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
 
           {!isOptions && (
           <Card title="Price">
+            {q.breakdown && q.breakdown.length > 0 ? (
+              <>
+                <CuratorBreakdownTable rows={q.breakdown} currency={cur} total={q.price.margin} />
+                <div className="row" style={{ marginTop: 8 }}>
+                  <span>Client price</span>
+                  <b>{money(q.price.client, cur, 2)}</b>
+                </div>
+              </>
+            ) : (
             <div className="space-y-2.5 text-[17px]">
               <div className="flex justify-between">
                 <span className="text-white">Net price to you</span>
@@ -294,6 +317,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
                 <span className="font-bold text-[#C9A24A]">{money(q.price.client, cur, 2)}</span>
               </div>
             </div>
+            )}
             <p className="text-[15px] text-[#93A1B5] mt-4 mb-0">
               Operator name and company margin are never shown. The client PDF shows only the client price.
             </p>
@@ -315,6 +339,15 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
         </div>
 
         <div className="space-y-4">
+          {q.agreement && (
+            <CuratorAgreementCard
+              quoteId={q.id}
+              agreement={q.agreement}
+              opening={busy === "ca"}
+              onOpenPdf={() => open("ca", q.agreement!.bookingId || q.id, "charter_agreement")}
+              onChanged={reload}
+            />
+          )}
           <GhostButton className="w-full" disabled={busy !== null} onClick={() => open("pdf", q.id, "quotation")}>
             {busy ? "Opening…" : "Download client PDF"}
           </GhostButton>

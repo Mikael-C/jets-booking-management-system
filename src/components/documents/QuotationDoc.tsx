@@ -23,7 +23,8 @@ import {
   parseDocDate,
   placeOf,
   quoteNo,
-  representative
+  representative,
+  FLOATING_FLEET_TEXT
 } from "@/lib/documentData";
 import { AmountRow, DocPage, Label, Letterhead, PartyBlock, PhotoBox, Ph, RepBlock, Section, TitleBlock, mono, thCls, useDocSettings } from "./docKit";
 import ServiceDetailsPage from "./ServiceDetailsPage";
@@ -196,6 +197,7 @@ function SingleQuotationDoc({ booking }: QuotationDocProps) {
             );
           })}
         </div>
+        {(booking as any).floatingFleet && <p className="text-[11.5px] text-[#6B7280] mt-1 mb-1">{FLOATING_FLEET_TEXT}</p>}
         <p className="text-[11.5px] text-[#6B7280] mt-1 mb-6">
           Photos are representative until the aircraft is assigned. Each flight is operated by an approved AOC holder (the operating carrier); the
           registration and flight number of each leg are confirmed on the flight brief.
@@ -484,6 +486,7 @@ function OptionsQuotationDoc({ booking }: QuotationDocProps) {
                 </div>
               </div>
             </div>
+            {o.floatingFleet && <p className="text-[11.5px] text-[#6B7280] mt-6 mb-0">{FLOATING_FLEET_TEXT}</p>}
             <p className="text-[11.5px] text-[#6B7280] mt-6">
               Photos are representative until the aircraft is assigned. Each flight is operated by an approved AOC holder (the operating carrier).
             </p>

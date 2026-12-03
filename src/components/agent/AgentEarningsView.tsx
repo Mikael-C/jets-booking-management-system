@@ -4,6 +4,7 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { Ref as Oref } from "@/components/ui/proto";
 import { LoadState, money, useLoad, type Tone } from "./curatorUi";
+import PayoutStatementModal from "./PayoutStatementModal";
 
 type Data = {
   rows: { id: string; trip: string; token: string; client: string; amount: number; currency: string; lastFlight: string | null; status: string; statusLabel: string; reason: string; paidAt: string | null }[];
@@ -17,6 +18,7 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-
 /** Earnings (build pack §7 F13, §9): your mark-up per trip and where each payout stands. */
 export default function AgentEarningsView() {
   const { data, error, loading, reload } = useLoad<Data>(() => api.curator.earnings(), []);
+  const [statementFor, setStatementFor] = React.useState<string | null>(null);
   if (!data) return <LoadState loading={loading} error={error} onRetry={reload} />;
   const cur = data.currency;
   const pill = (r: Data["rows"][number]) =>
@@ -57,12 +59,13 @@ export default function AgentEarningsView() {
               <th>Condition</th>
               <th style={{ textAlign: "right" }}>Amount</th>
               <th>Status</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {data.rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="s">
+                <td colSpan={6} className="s">
                   No payouts yet.
                 </td>
               </tr>
@@ -79,6 +82,11 @@ export default function AgentEarningsView() {
                 <td className="s">{r.reason || `Last flight ${day(r.lastFlight)}`}</td>
                 <td style={{ textAlign: "right" }}>{money(r.amount, r.currency, 2)}</td>
                 <td>{pill(r)}</td>
+                <td>
+                  <button type="button" className="btn sm ghost" onClick={() => setStatementFor(r.token)}>
+                    Statement
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -87,6 +95,7 @@ export default function AgentEarningsView() {
           Paid by bank transfer after the MD authorises, under your signed Curator agreement. A payout is ready 7 days after the last flight once your client has paid in full.
         </div>
       </div>
+      {statementFor && <PayoutStatementModal token={statementFor} onClose={() => setStatementFor(null)} />}
     </div>
   );
 }

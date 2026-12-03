@@ -47,7 +47,7 @@ interface Ledger {
 
 interface Props {
   trip: Booking;
-  openDocument: (booking: Booking, docType: "invoice" | "credit_note" | "quotation" | "flight_brief") => void;
+  openDocument: (booking: Booking, docType: "invoice" | "credit_note" | "quotation" | "flight_brief" | "balance_statement") => void;
   /** Called after the ledger changes so the trip page refreshes its own copy of the booking. */
   onChanged?: (ledger: Ledger) => void;
 }
@@ -91,6 +91,8 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
 
   // Record payment form
   const [isPayOpen, setIsPayOpen] = useState(false);
+  const [isInvOpen, setIsInvOpen] = useState(false);
+  const [invForm, setInvForm] = useState({ line: "", amount: "" });
   const [payForm, setPayForm] = useState({ invoice: "", amount: "", method: "bank_transfer" as "bank_transfer" | "card", reference: "" });
 
   const apply = (l: Ledger) => {
@@ -214,6 +216,22 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
     }
   };
 
+  const createInvoice = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseMoney(invForm.amount);
+    if (!invForm.line.trim()) return setNotice({ text: "Say what the invoice is for.", tone: "error" });
+    if (!(amount > 0)) return setNotice({ text: "Type the invoice amount.", tone: "error" });
+    run(
+      "invoice",
+      () => api.registry.createInvoice(trip.id, { amount, line: invForm.line.trim(), purpose: invForm.line.trim() }) as Promise<{ data: Ledger }>,
+      `Invoice for ${money(amount, ledger?.currency)} issued.`,
+      () => {
+        setIsInvOpen(false);
+        setInvForm({ line: "", amount: "" });
+      }
+    );
+  };
+
   const recordPayment = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseMoney(payForm.amount);
@@ -251,14 +269,26 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        {kpi("Invoiced", totals.invoiced)}
-        {kpi("Credited", totals.credited)}
-        {kpi("Net due", totals.netDue)}
-        {kpi("Received", totals.received)}
-        {totals.openBalance < -0.005
-          ? kpi("Refund owed", -totals.openBalance, "text-rose-700")
-          : kpi("Open balance", totals.openBalance, totals.openBalance > 0.005 ? "text-amber-600" : "text-emerald-700")}
+      <div>
+        <div className="grid3">
+          <div className="stat">
+            <span className="s">Total</span>
+            <b>{money(totals.netDue, cur)}</b>
+          </div>
+          <div className="stat">
+            <span className="s">Paid</span>
+            <b>{money(totals.received, cur)}</b>
+          </div>
+          <div className="stat">
+            <span className="s">{totals.openBalance < -0.005 ? "Refund owed" : "Open"}</span>
+            <b style={{ color: totals.openBalance > 0.005 || totals.openBalance < -0.005 ? "var(--red)" : "var(--green)" }}>{money(Math.abs(totals.openBalance), cur)}</b>
+          </div>
+        </div>
+        {(totals.credited > 0.005 || Math.abs(totals.invoiced - totals.netDue) > 0.005) && (
+          <div className="mu" style={{ marginTop: 6 }}>
+            Invoiced {money(totals.invoiced, cur)} · credited {money(totals.credited, cur)}
+          </div>
+        )}
       </div>
 
       {notice && (
@@ -288,8 +318,14 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
         {/* Trip ledger */}
         <div className="bg-white border border-slate-200 rounded-xl p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <h3 className="text-[19px] font-bold text-slate-900 m-0">Trip ledger · latest first</h3>
-            <div className="flex items-center gap-2">
+            <h2 style={{ margin: 0 }}>Invoices and credit notes</h2>
+            <div className="acts">
+              <button type="button" className="btn" onClick={() => openDocument(trip, "balance_statement")} title="Every invoice, credit note and payment with a running balance">
+                Balance statement
+              </button>
+              <button type="button" className="btn" onClick={() => setIsInvOpen((v) => !v)}>
+                New invoice
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -297,7 +333,7 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
                   setIsPayOpen((v) => !v);
                 }}
                 disabled={openInvoices.length === 0}
-                className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 px-3.5 py-2 rounded-lg text-[15px] disabled:opacity-40"
+                className="btn p"
               >
                 Record payment
               </button>
@@ -311,12 +347,36 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
                     if (combined) openDocument(invoiceDocBooking(trip, { number: combined.number, amount: combined.amount }), "invoice");
                   })
                 }
-                className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 px-3.5 py-2 rounded-lg text-[15px] disabled:opacity-40"
+                className="btn sm ghost"
               >
                 {busy === "combine" ? "Combining…" : "Combine into one invoice"}
               </button>
             </div>
           </div>
+
+          {isInvOpen && (
+            <form onSubmit={createInvoice} className="card" style={{ background: "#fafbfc", marginBottom: 12 }}>
+              <div className="grid3">
+                <div style={{ gridColumn: "span 2" }}>
+                  <label className="f">What it is for</label>
+                  <input className="in" value={invForm.line} onChange={(e) => setInvForm({ ...invForm, line: e.target.value })} placeholder="e.g. Additional catering, leg 2" />
+                </div>
+                <div>
+                  <label className="f">Amount ({ledger.currency})</label>
+                  <input className="in" inputMode="decimal" value={invForm.amount} onChange={(e) => setInvForm({ ...invForm, amount: e.target.value })} placeholder="0.00" />
+                </div>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 10 }}>
+                <button type="button" className="btn" onClick={() => setIsInvOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn p" disabled={busy === "invoice"}>
+                  {busy === "invoice" ? "Issuing…" : "Issue invoice"}
+                </button>
+              </div>
+              <div className="mu" style={{ marginTop: 6 }}>Numbered after the last invoice on this trip; due 2 days before the first flight.</div>
+            </form>
+          )}
 
           {isPayOpen && (
             <form onSubmit={recordPayment} className="mb-4 bg-slate-50 border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">

@@ -139,3 +139,17 @@
 .ds .btn-secondary{background:#fff;color:var(--ink);border:1px solid #c9ced4;border-radius:8px;padding:7px 13px;font:inherit;font-size:14px;box-shadow:none}
 .ds .btn-secondary:hover{background:#f3f4f6}
 .ds h3.text-lg,.ds h2.text-lg,.ds h3.text-sm,.ds h2.text-sm{font-size:16px;font-weight:600;letter-spacing:0;text-transform:none}
+
+/* ── Bridge, Curator portal: parts first built for the old dark portal now sit on light cards ── */
+.ds.cp [class~="text-white"]:not([class*="bg-"]){color:var(--ink)}
+.ds.cp [class*="bg-[#0F1420]"] [class~="text-white"],.ds.cp [class*="bg-[#141A29]"] [class~="text-white"],.ds.cp .btn.p [class~="text-white"]{color:#fff}
+.ds.cp [class*="text-[#E8EDF3]"],.ds.cp [class*="text-[#D5DCE5]"]{color:var(--ink)}
+.ds.cp [class*="text-[#93A1B5]"],.ds.cp [class*="text-[#A8B3C2]"],.ds.cp [class*="text-[#C7D0DC]"],.ds.cp [class*="text-[#5F6E82]"]{color:var(--sub)}
+.ds.cp [class*="text-[#6BD49E]"]{color:var(--green)}
+.ds.cp [class*="text-[#F08C8C]"]{color:var(--red)}
+.ds.cp [class*="text-[#F0B54C]"],.ds.cp [class*="text-[#E0C17C]"]{color:var(--amber)}
+.ds.cp [class*="border-[#263345]"],.ds.cp [class*="border-[#2A3749]"],.ds.cp [class*="border-[#1C2436]"]{border-color:var(--line)}
+/* thread bubbles and inputs: desk = grey bubble, mine = blue bubble (prototype .them / .mine) */
+.ds.cp [class*="bg-[#16233A]"],.ds.cp [class*="bg-[#0D1520]"]{background-color:#f1f3f5;color:var(--ink)}
+.ds.cp [class*="bg-[#C9A24A]/15"]{background-color:#e4edf6;border-color:#cfdcec;color:var(--ink)}
+.ds.cp input[class*="bg-[#0D1520]"]{background-color:#fff;border-color:#c9ced4}

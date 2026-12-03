@@ -37,6 +37,8 @@ export interface QuoteOption {
   year?: number | null;
   seats?: number | null;
   lavatory?: boolean;
+  /** Floating fleet: the documents print the floating-fleet line for this option (§20) */
+  floatingFleet?: boolean;
   registration?: string;
   image?: string;
   buyingTotal: number;

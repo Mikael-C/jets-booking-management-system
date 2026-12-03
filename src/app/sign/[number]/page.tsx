@@ -88,13 +88,13 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
         onPointerMove={move}
         onPointerUp={up}
         onPointerLeave={up}
-        className="w-full h-[140px] rounded-lg border border-dashed border-slate-400 bg-white touch-none cursor-crosshair"
+        style={{ width: "100%", height: 110, borderRadius: 10, border: "1px dashed #cdbb93", background: "#fff", touchAction: "none", cursor: "crosshair", display: "block" }}
       />
-      <div className="flex justify-between text-[12px] text-slate-500 mt-1">
+      <div className="mu" style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
         <span>Sign in the box</span>
-        <button type="button" onClick={clear} className="underline">
+        <span className="link" onClick={clear}>
           Clear
-        </button>
+        </span>
       </div>
     </div>
   );
@@ -200,151 +200,177 @@ export default function SignAgreementPage({ params }: { params: { number: string
   const pricing = booking ? documentPricing(booking) : null;
   const links = booking ? agreementLinksFor(booking) : null;
   const v = info?.versions || ({} as any);
-  const box = "w-4 h-4 mt-0.5 accent-[#0B1320] shrink-0";
+  const [showDoc, setShowDoc] = useState(false);
+
+  // Summary for the card header (prototype: route · dates, aircraft, passengers, total)
+  const legs: any[] = (booking?.legs || []).filter((l: any) => !l?.isCancelled);
+  const place = (a: any) => String(a?.city || a?.name || a?.icao || "").split(",")[0];
+  const first = legs[0];
+  const last = legs[legs.length - 1];
+  const roundTrip = legs.length > 1 && first?.origin?.icao && first?.origin?.icao === last?.destination?.icao;
+  const route = first ? `${place(first.origin)} ${roundTrip ? "⇄" : "→"} ${place(roundTrip ? first.destination : last.destination)}` : "";
+  const dayOf = (d?: string) => (d ? new Date(`${d}T12:00:00`) : null);
+  const d1 = dayOf(first?.flightDate);
+  const d2 = dayOf(last?.flightDate);
+  const fmtDay = (d: Date | null, withMonth = true) => (d ? d.toLocaleDateString("en-GB", withMonth ? { day: "numeric", month: "short" } : { day: "numeric" }) : "");
+  const dates =
+    d1 && d2 && legs.length > 1 && d1.getTime() !== d2.getTime()
+      ? d1.getMonth() === d2.getMonth()
+        ? `${fmtDay(d1, false)}–${fmtDay(d2)}`
+        : `${fmtDay(d1)} – ${fmtDay(d2)}`
+      : fmtDay(d1);
+  const aircraft = String(booking?.aircraft?.name || first?.aircraftType || first?.aircraftSpec?.name || "");
+  const pax = Math.max(Number(booking?.paxCount) || 0, Number(first?.paxCount) || 0, Array.isArray(first?.passengers) ? first.passengers.length : 0);
+  const company = String(booking?.documentSnapshot?.company?.legalEntity || "OrbAero GmbH");
 
   return (
-    <div className="min-h-screen bg-[#F3F4F6] px-4 py-8">
-      <div className="max-w-[1240px] mx-auto">
-        <div className="flex items-center gap-2.5 mb-6">
-          <span className="w-8 h-8 rounded-lg bg-[#111827] flex items-center justify-center">
-            <span className="w-3 h-3 rounded-[3px] bg-[#C9A24A]" />
-          </span>
-          <span className="text-xl font-bold text-slate-900">ORBELO</span>
-          {info && <span className="text-slate-500 text-sm ml-2 font-mono">{info.number}</span>}
-        </div>
-
-        {state === "loading" && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-500 text-sm">Loading the agreement…</div>}
-        {state === "error" && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-rose-700 text-sm max-w-lg mx-auto">{error}</div>}
+    <div className="ds" style={{ background: "var(--cream)", minHeight: "100vh" }}>
+      <div className="sign">
+        {state === "loading" && <div className="card s">Loading the agreement…</div>}
+        {state === "error" && (
+          <div className="card" style={{ color: "var(--red)" }}>
+            {error}
+          </div>
+        )}
 
         {state === "ready" && info && (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
-            <div className="min-w-0 overflow-x-auto">
-              <CharterAgreementDoc booking={booking} />
+          <div className="card">
+            <div className="mu">
+              CHARTER AGREEMENT {info.number} · {company}
             </div>
+            <h1 style={{ margin: "6px 0" }}>{[route, dates].filter(Boolean).join(" · ") || info.number}</h1>
+            <div className="grid3" style={{ margin: "12px 0" }}>
+              <div className="stat">
+                <span className="s">Aircraft</span>
+                <b style={{ fontSize: 16, whiteSpace: "normal" }}>{aircraft || "—"}</b>
+              </div>
+              <div className="stat">
+                <span className="s">Passengers</span>
+                <b style={{ fontSize: 16 }}>{pax || "—"}</b>
+              </div>
+              <div className="stat">
+                <span className="s">Total</span>
+                <b style={{ fontSize: 16 }}>{pricing ? docMoney(pricing.total, pricing.currency) : "—"}</b>
+              </div>
+            </div>
+            <div className="row" style={{ borderTop: 0, paddingTop: 0 }}>
+              <span className="link" onClick={() => setShowDoc((x) => !x)}>
+                {showDoc ? "Hide the full agreement" : "Read the full agreement"}
+              </span>
+            </div>
+            {showDoc && (
+              <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: 10, margin: "6px 0 12px" }}>
+                <CharterAgreementDoc booking={booking} />
+              </div>
+            )}
 
-            <aside className="lg:sticky lg:top-6 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-              {result || info.signed ? (
-                <div className="space-y-2">
-                  <div className="text-lg font-bold text-emerald-800">Agreement signed</div>
-                  {result ? (
-                    <>
-                      <p className="text-sm text-slate-700 m-0">
-                        Thank you. {info.number} is signed and countersigned, and booking <strong>{result.tripNumber}</strong> is confirmed.
-                      </p>
-                      {result.invoice && (
-                        <p className="text-sm text-slate-700 m-0">
-                          Invoice {result.invoice.number} · {docMoney(result.invoice.amount, pricing?.currency)}
-                          {result.invoice.dueDate ? ` · due ${new Date(result.invoice.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}
-                        </p>
-                      )}
-                      <p className="text-sm text-slate-500 m-0">
-                        {result.emailed
-                          ? "The countersigned agreement and your signature certificate are on their way by email."
-                          : "Your representative will send you the countersigned agreement and your signature certificate."}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-sm text-slate-700 m-0">
-                      Signed by {info.signedBy}
-                      {info.signedAt ? ` on ${new Date(info.signedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.
-                    </p>
-                  )}
-                </div>
-              ) : info.booking?.isCancelled ? (
-                <div className="text-sm text-amber-800">This agreement has been replaced by a newer version. Please use the link in the latest email.</div>
-              ) : (
-                <>
-                  <div>
-                    <div className="text-lg font-bold text-slate-900">Sign the agreement</div>
-                    <div className="text-[13px] text-slate-500">Read the agreement, then confirm, sign and enter the code we email you.</div>
-                  </div>
-
-                  <div className="space-y-2.5 text-[13.5px] text-slate-800">
-                    <label className="flex gap-2.5 items-start cursor-pointer">
-                      <input type="checkbox" className={box} checked={checks.flights} onChange={(e) => setChecks({ ...checks, flights: e.target.checked })} />
-                      <span>
-                        I confirm the flights and the price{pricing ? ` of ${docMoney(pricing.total, pricing.currency)}` : ""}.
-                      </span>
-                    </label>
-                    <label className="flex gap-2.5 items-start cursor-pointer">
-                      <input type="checkbox" className={box} checked={checks.legal} onChange={(e) => setChecks({ ...checks, legal: e.target.checked })} />
-                      <span>
-                        I have read and accept{" "}
-                        <a className="text-blue-700 underline" href={links?.terms.href} target="_blank" rel="noopener noreferrer">
-                          C1 Brokerage Terms{v.C1 ? ` ${v.C1}` : ""}
+            {result || info.signed ? (
+              <div className="note" style={{ background: "#e3f1e6", borderColor: "#bfdcc6", color: "var(--green)", marginTop: 12 }}>
+                <b>Agreement signed.</b>{" "}
+                {result ? (
+                  <>
+                    {info.number} is signed and countersigned, and booking <b>{result.tripNumber}</b> is confirmed.
+                    {result.invoice && (
+                      <>
+                        {" "}
+                        Invoice {result.invoice.number} · {docMoney(result.invoice.amount, pricing?.currency)}
+                        {result.invoice.dueDate ? ` · due ${new Date(result.invoice.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.
+                      </>
+                    )}{" "}
+                    {result.emailed
+                      ? "The countersigned agreement and your signature certificate are on their way by email."
+                      : "Your representative will send you the countersigned agreement and your signature certificate."}
+                  </>
+                ) : (
+                  <>
+                    Signed by {info.signedBy}
+                    {info.signedAt ? ` on ${new Date(info.signedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.
+                  </>
+                )}
+              </div>
+            ) : info.booking?.isCancelled ? (
+              <div className="note" style={{ marginTop: 12 }}>
+                This agreement has been replaced by a newer version. Please use the link in the latest email.
+              </div>
+            ) : (
+              <>
+                {(
+                  [
+                    ["flights", <>I confirm the flights, aircraft, times and price{pricing ? ` of ${docMoney(pricing.total, pricing.currency)}` : ""}.</>],
+                    [
+                      "legal",
+                      <>
+                        I accept the{" "}
+                        <a className="link" href={links?.terms.href} target="_blank" rel="noopener noreferrer">
+                          Brokerage Terms{v.C1 ? ` ${v.C1}` : ""}
                         </a>
                         ,{" "}
-                        <a className="text-blue-700 underline" href={links?.cancellation.href} target="_blank" rel="noopener noreferrer">
-                          C3 Cancellation Policy{v.C3 ? ` ${v.C3}` : ""}
+                        <a className="link" href={links?.cancellation.href} target="_blank" rel="noopener noreferrer">
+                          Cancellation Policy{v.C3 ? ` ${v.C3}` : ""}
                         </a>{" "}
                         and{" "}
-                        <a className="text-blue-700 underline" href={links?.privacy.href} target="_blank" rel="noopener noreferrer">
-                          C5 Privacy Notice{v.C5 ? ` ${v.C5}` : ""}
+                        <a className="link" href={links?.privacy.href} target="_blank" rel="noopener noreferrer">
+                          Privacy Notice{v.C5 ? ` ${v.C5}` : ""}
                         </a>
                         .
-                      </span>
-                    </label>
-                    <label className="flex gap-2.5 items-start cursor-pointer">
-                      <input type="checkbox" className={box} checked={checks.passengers} onChange={(e) => setChecks({ ...checks, passengers: e.target.checked })} />
-                      <span>I will send the passenger details and travel documents 48 hours before departure.</span>
-                    </label>
-                    <label className="flex gap-2.5 items-start cursor-pointer">
-                      <input type="checkbox" className={box} checked={checks.authorised} onChange={(e) => setChecks({ ...checks, authorised: e.target.checked })} />
-                      <span>I am authorised to sign for {info.signer.company || "the client"}.</span>
-                    </label>
+                      </>
+                    ],
+                    ["passengers", <>I will send passenger names and passports at least 48 hours before departure.</>],
+                    ["authorised", <>I am authorised to sign for {info.signer.company || "the client"}.</>]
+                  ] as [keyof typeof checks, React.ReactNode][]
+                ).map(([k, text]) => (
+                  <label key={k} style={{ display: "flex", gap: 10, margin: "8px 0", cursor: "pointer" }}>
+                    <input type="checkbox" checked={checks[k]} onChange={(e) => setChecks({ ...checks, [k]: e.target.checked })} />
+                    <span>{text}</span>
+                  </label>
+                ))}
+
+                <div className="grid3" style={{ marginTop: 10 }}>
+                  <div>
+                    <label className="f">Full name</label>
+                    <input className="in" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
                   </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className="text-[12px] font-semibold text-slate-600">
-                      Name
-                      <input className="mt-1 w-full border border-slate-300 rounded-md px-2.5 py-2 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
-                    </label>
-                    <label className="text-[12px] font-semibold text-slate-600">
-                      Position
-                      <input className="mt-1 w-full border border-slate-300 rounded-md px-2.5 py-2 text-sm" value={position} onChange={(e) => setPosition(e.target.value)} />
-                    </label>
+                  <div>
+                    <label className="f">Position</label>
+                    <input className="in" value={position} onChange={(e) => setPosition(e.target.value)} placeholder="e.g. Director" />
                   </div>
-
-                  <SignaturePad onChange={setSignature} />
-
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={sendCode}
-                      disabled={sendingCode}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      {sendingCode ? "Sending…" : codeSentTo ? "Send a new code" : `Email me a code${info.signer.email ? ` (${info.signer.email})` : ""}`}
-                    </button>
-                    {codeSentTo && <div className="text-[12.5px] text-slate-500">Code sent to {codeSentTo}. It is valid for 15 minutes.</div>}
+                  <div>
+                    <label className="f">One-time code (sent by email)</label>
                     <input
+                      className="in"
                       inputMode="numeric"
                       maxLength={7}
                       placeholder="6-digit code"
                       value={code}
                       onChange={(e) => setCode(e.target.value.replace(/[^0-9 ]/g, ""))}
-                      className="w-full border border-slate-300 rounded-md px-3 py-2 text-center tracking-[0.4em] font-mono text-lg"
                     />
-                  </div>
-
-                  {error && <div className="text-[13px] text-rose-700">{error}</div>}
-
-                  <button
-                    type="button"
-                    onClick={sign}
-                    disabled={!ready || signing}
-                    className="w-full bg-[#0B1320] text-white rounded-lg px-4 py-3 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    {signing ? "Signing…" : "Sign the agreement"}
-                  </button>
-                  {!ready && (
-                    <div className="text-[12px] text-slate-500">
-                      The button unlocks when all four boxes are ticked, your name and position are filled in, you have signed and the code is entered.
+                    <div className="mu" style={{ marginTop: 4 }}>
+                      <span className="link" onClick={() => !sendingCode && sendCode()}>
+                        {sendingCode ? "Sending…" : codeSentTo ? "Send a new code" : `Email me a code${info.signer.email ? ` (${info.signer.email})` : ""}`}
+                      </span>
+                      {codeSentTo ? ` · sent to ${codeSentTo}, valid 15 minutes` : ""}
                     </div>
-                  )}
-                </>
-              )}
-            </aside>
+                  </div>
+                </div>
+
+                <div style={{ margin: "12px 0" }}>
+                  <SignaturePad onChange={setSignature} />
+                </div>
+
+                {error && (
+                  <p className="s" style={{ color: "var(--red)" }}>
+                    {error}
+                  </p>
+                )}
+
+                <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12 }}>
+                  {!ready && <span className="mu">Tick all four, fill in your name and position, sign and enter the code.</span>}
+                  <button type="button" className="btn p" onClick={sign} disabled={!ready || signing}>
+                    {signing ? "Signing…" : "Sign and confirm booking"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
 

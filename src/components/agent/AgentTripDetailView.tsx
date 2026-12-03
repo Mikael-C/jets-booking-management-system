@@ -28,6 +28,9 @@ import {
 } from "./curatorUi";
 import { DeskThread, DeskThreadModal, MessageDeskButton } from "./DeskThread";
 import ClientTripPageCard from "./ClientTripPageCard";
+import LegPassengersPanel from "@/components/trip/LegPassengersPanel";
+import CuratorBreakdownTable, { type BreakdownRow } from "./CuratorBreakdownTable";
+import { legInfo, type LegPerson, type LegRow } from "@/lib/legPassengers";
 import type { ClientLinkState } from "@/lib/api";
 import { downloadCuratorFile } from "./AgreementActions";
 
@@ -53,7 +56,9 @@ interface TripData {
     invoice?: { number: string; amount: number };
     creditNote?: any;
   }[];
-  commission: { pct: number; amount: number; currency: string; note: string };
+  commission: { pct: number; amount: number; currency: string; note: string; breakdown?: BreakdownRow[] | null };
+  legs?: { from: string; to: string; date: string; departs: string; arrives: string }[];
+  paxLegs?: { legs: LegRow[]; people: LegPerson[] };
   clientLink?: ClientLinkState | null;
   threadKey?: string;
 }
@@ -78,6 +83,7 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
   const [changing, setChanging] = useState(false);
   const [changeText, setChangeText] = useState("");
   const [sendingChange, setSendingChange] = useState(false);
+  const [paxLegsSaved, setPaxLegs] = useState<{ legs: LegRow[]; people: LegPerson[] } | null>(null);
 
   if (!t) {
     return (
@@ -89,6 +95,17 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
       </div>
     );
   }
+
+  // Passengers per leg: unnamed seats and missing details, for the status line
+  const paxLegs = paxLegsSaved || t.paxLegs || null;
+  const paxSummary = (() => {
+    if (!paxLegs || !paxLegs.legs.length) return t.badges.missingPassports > 0 ? `${t.badges.missingPassports} passport${t.badges.missingPassports === 1 ? "" : "s"} missing` : "";
+    const infos = paxLegs.legs.map((_, i) => legInfo(paxLegs.legs, paxLegs.people, i)).filter((x) => x.sev !== "flown");
+    const unnamed = infos.reduce((a, x) => a + x.unnamed, 0);
+    const incomplete = paxLegs.people.filter((p) => ["name", "dob", "nationality", "passport", "expiry"].some((k) => !String((p as any)[k] || "").trim())).length;
+    const bits = [unnamed ? `${unnamed} passenger name${unnamed === 1 ? "" : "s"} missing` : "", incomplete ? `${incomplete} passenger${incomplete === 1 ? "" : "s"} with missing details` : ""].filter(Boolean);
+    return bits.length ? `${bits.join(" · ")} · complete them at least 48 h before departure` : "";
+  })();
 
   const onFile = async (file?: File | null) => {
     if (!file) return;
@@ -186,7 +203,7 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
         <span className="s">
           {t.badges.cancelled
             ? "This trip was cancelled."
-            : [t.badges.open > 0 ? `${money(t.badges.open, t.currency)} open` : "", t.badges.missingPassports > 0 ? `${t.badges.missingPassports} passport${t.badges.missingPassports === 1 ? "" : "s"} missing · send them at least 48 h before departure` : ""]
+            : [t.badges.open > 0 ? `${money(t.badges.open, t.currency)} open` : "", paxSummary]
                 .filter(Boolean)
                 .join(" · ") || "Everything is in place."}
         </span>
@@ -207,19 +224,39 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
 
       <div className="grid2">
         <div className="space-y-6">
+          <Card title="Flights">
+            {(t.legs || []).length === 0 ? (
+              <p className="s" style={{ margin: 0 }}>
+                No flights on this trip.
+              </p>
+            ) : (
+              (t.legs || []).map((l, i) => (
+                <div key={i} className="row">
+                  <span>
+                    Leg {i + 1} · {l.from} → {l.to}
+                  </span>
+                  <span>
+                    {l.date ? new Date(`${l.date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "—"}
+                    {l.departs ? ` · ${l.departs}` : ""}
+                    {l.arrives ? ` → ${l.arrives}` : ""} LT
+                  </span>
+                </div>
+              ))
+            )}
+          </Card>
+
           <Card title="Payment">
             {t.invoices.length === 0 ? (
               <p className="text-[15px] text-[#93A1B5] m-0">No invoice yet. It appears here when the desk issues it.</p>
             ) : (
-              <div className="space-y-2.5">
+              <div>
                 {t.invoices.map((inv) => (
-                  <div key={inv.number} className="flex items-center justify-between gap-4">
-                    <span className="text-[17px] text-white">
-                      <DocRef value={invRef(inv.number)} mono={false} /> · {inv.label}
+                  <div key={inv.number} className="row">
+                    <span>
+                      <DocRef value={invRef(inv.number)} /> · {inv.label}
                     </span>
-                    <Badge tone={inv.status.tone} className="min-w-[180px] justify-start">
-                      {inv.status.text}
-                    </Badge>
+                    <span>{money(inv.amount, t.currency, 2)}</span>
+                    <Badge tone={inv.status.tone}>{inv.status.text}</Badge>
                   </div>
                 ))}
               </div>
@@ -227,80 +264,77 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
 
             {t.canUploadProof && (
               <div
-                className="mt-5 border-2 border-dashed border-[#2A3749] rounded-xl px-6 py-7 text-center"
+                style={{ textAlign: "right", marginTop: 8 }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
                   onFile(e.dataTransfer.files?.[0]);
                 }}
               >
-                <div className="text-[19px] font-bold text-white">Client paid? Upload the transfer proof</div>
-                <div className="text-[15px] text-[#93A1B5] mt-1">The desk confirms once the money arrives. Until then it shows amber.</div>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="application/pdf,image/*"
-                  className="hidden"
-                  onChange={(e) => onFile(e.target.files?.[0])}
-                />
-                <GhostButton className="mt-4" disabled={uploading} onClick={() => fileInput.current?.click()}>
-                  {uploading ? "Uploading…" : "Choose file"}
-                </GhostButton>
+                <input ref={fileInput} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+                <button type="button" className="btn" disabled={uploading} onClick={() => fileInput.current?.click()} title="The desk confirms once the money arrives">
+                  {uploading ? "Uploading…" : "Upload transfer proof"}
+                </button>
               </div>
             )}
             {notice && <div className={`mt-4 text-[14px] ${notice.tone === "ok" ? "text-[#6BD49E]" : "text-[#F08C8C]"}`}>{notice.text}</div>}
           </Card>
 
-          <Card title="Passengers">
-            {t.passengers.length === 0 ? (
-              <p className="text-[15px] text-[#93A1B5] m-0">No passengers on the manifest yet.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {t.passengers.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-4">
-                    <span className="text-[17px] text-white">{p.name}</span>
-                    {p.complete ? <Badge tone="green">Complete</Badge> : <Badge tone="amber">▲ Passport</Badge>}
-                  </div>
-                ))}
-              </div>
-            )}
-            {missing.length > 0 && (
-              <GhostButton className="mt-5" onClick={openPassports}>
-                Send passport details
-              </GhostButton>
-            )}
-          </Card>
-        </div>
+          {paxLegs && paxLegs.legs.length > 0 ? (
+            <LegPassengersPanel
+              legs={paxLegs.legs}
+              people={paxLegs.people}
+              canEdit={!t.badges.cancelled}
+              onSave={async (people, what) => {
+                try {
+                  const r = await api.curator.savePassengers(t.bookingId || t.token, people, what);
+                  setPaxLegs(r.data);
+                } catch (err: any) {
+                  toast(err?.message || "The passengers could not be saved.", "error");
+                  throw err;
+                }
+              }}
+            />
+          ) : (
+            <Card title="Passengers">
+              <p className="s" style={{ margin: 0 }}>
+                No passengers on the manifest yet.
+              </p>
+            </Card>
+          )}
 
-        <div className="space-y-6">
           <Card title="Documents">
-            <div className="space-y-2.5">
+            <div>
               {t.documents.map((d, i) => {
                 const key = `${d.docType}-${i}`;
                 return (
-                  <div key={key} className="flex items-center justify-between gap-4">
-                    <span className="text-[17px] text-white">
-                      {d.label} {d.ref && <DocRef value={d.ref} mono={false} className="text-[15px]" />}
+                  <div key={key} className="row">
+                    <span>
+                      {d.ref && <DocRef value={d.ref} />} <span style={{ marginLeft: 8 }}>{d.label}</span>
                     </span>
                     {d.ready ? (
                       <button
                         type="button"
+                        style={{ border: 0, background: "none", padding: 0, font: "inherit" }}
                         disabled={busy === key}
                         onClick={() =>
                           d.file ? downloadCuratorFile(d.bookingId, d.file) : d.docType && open(key, d.bookingId, d.docType, { invoice: d.invoice, creditNote: d.creditNote })
                         }
-                        className={`${goldLinkCls} disabled:opacity-50`}
+                        className="link"
                       >
                         {busy === key ? "…" : "PDF"}
                       </button>
                     ) : (
-                      <span className="text-[15px] text-[#93A1B5]">when ready</span>
+                      <span className="mu">when ready</span>
                     )}
                   </div>
                 );
               })}
             </div>
           </Card>
+        </div>
+
+        <div className="space-y-6">
 
           <Card title="Messages with the desk">
             <DeskThread threadKey={t.threadKey || `TRI-${t.token}`} height="max-h-[360px]" />
@@ -308,12 +342,16 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
 
           {t.clientLink && <ClientTripPageCard tripId={t.bookingId || t.token} initial={t.clientLink} />}
 
-          <Card title="Your mark-up">
-            <div className="flex items-center justify-between text-[17px] text-white">
-              <span>Mark-up on this trip</span>
-              <span>{money(t.commission.amount, t.commission.currency, 2)}</span>
-            </div>
-            <div className="text-[15px] text-[#93A1B5] mt-2">{t.commission.note}</div>
+          <Card title="Your commission">
+            {t.commission.breakdown && t.commission.breakdown.length > 0 ? (
+              <CuratorBreakdownTable rows={t.commission.breakdown} currency={t.commission.currency} total={t.commission.amount} />
+            ) : (
+              <div className="row">
+                <span>{t.commission.pct} % mark-up</span>
+                <b>{money(t.commission.amount, t.commission.currency, 2)}</b>
+              </div>
+            )}
+            <div className="mu">{t.commission.note}</div>
           </Card>
         </div>
       </div>

@@ -70,8 +70,7 @@ export default function UsersOwnersPanel() {
       <section className="space-y-3">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold text-slate-900 m-0">Users and roles</h3>
-            <p className="text-[13px] text-slate-500 m-0">Staff accounts. Add, deactivate or reset a password in User management.</p>
+            <h2 style={{ margin: 0 }}>Users, roles and owners</h2>
           </div>
           {superAdmin && (
             <button type="button" className={deskGhostBtn} onClick={() => setManaging((m) => !m)}>
@@ -84,45 +83,49 @@ export default function UsersOwnersPanel() {
             <UserManagementView />
           </div>
         )}
-        <div className="border border-slate-200 rounded-xl overflow-hidden">
-          <table className="w-full text-[13px]">
-            <thead className="bg-slate-50 border-b border-slate-200">
-              <tr>
-                <th className={deskTh}>Name</th>
-                <th className={deskTh}>Role</th>
-                <th className={deskTh}>Curators owned</th>
-                <th className={deskTh}>Away</th>
-                <th className={deskTh} />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {staff.map((s) => {
-                const upcoming = (s.absences || []).filter((a) => new Date(a.to).getTime() >= Date.now() - 86400000);
-                return (
-                  <tr key={s.id}>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{s.name}</div>
-                      <div className="text-[12px] text-slate-500">{s.email}</div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-900 whitespace-nowrap">{s.roleLabel}</td>
-                    <td className="px-4 py-3 text-slate-900">{s.role === "admin" || s.role === "super_admin" ? ownedCount(s.id) || "—" : "—"}</td>
-                    <td className="px-4 py-3 text-slate-900">
-                      {s.away && <span className="pill bg-amber-50 text-amber-800 mr-2">Away now</span>}
-                      {upcoming.length ? upcoming.map((a) => `${shortDate(a.from)} – ${shortDate(a.to)}`).join(", ") : !s.away && <span className="text-slate-400">—</span>}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {(superAdmin || s.id === meId) && (
-                        <button type="button" className="text-[13px] font-semibold text-blue-600 hover:underline" onClick={() => setAwayFor(s)}>
-                          Away periods
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Sees</th>
+              <th>Margins and overrides</th>
+              <th>Curators owned</th>
+            </tr>
+          </thead>
+          <tbody>
+            {staff.map((s) => {
+              const upcoming = (s.absences || []).filter((a) => new Date(a.to).getTime() >= Date.now() - 86400000);
+              const owned = curators.filter((c) => c.owner?.id === s.id).map((c) => String(c.name || "").split(" ")[0]);
+              return (
+                <tr key={s.id}>
+                  <td>
+                    {s.name}
+                    {(s.away || upcoming.length > 0 || superAdmin || s.id === meId) && (
+                      <div className="mu">
+                        {s.away ? <span className="pill warn">Away now</span> : null}{" "}
+                        {upcoming.length ? upcoming.map((a) => `${shortDate(a.from)} – ${shortDate(a.to)}`).join(", ") : ""}
+                        {(superAdmin || s.id === meId) && (
+                          <>
+                            {s.away || upcoming.length ? " · " : ""}
+                            <span className="link" onClick={() => setAwayFor(s)}>
+                              Away periods
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                  <td>{s.roleLabel}</td>
+                  <td>{s.role === "admin" ? "Own Curators" : "All"}</td>
+                  <td>{s.role === "operations" ? "No" : "Yes · logged"}</td>
+                  <td>{owned.length ? owned.join(", ") : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="s">Each Curator has an owner and a stand-in for absences. Operations always sees every live trip.</p>
       </section>
 
       <section className="space-y-3">

@@ -115,6 +115,17 @@ export default function AgentMessagesView() {
     }
   };
 
+  // Choosing what a message is about also filters the conversation to that request, quote or trip (General shows everything)
+  const pickAbout = (key: string) => {
+    setAbout(key);
+    setShow(key === "GEN" ? "all" : key);
+  };
+  const pickShow = (key: string) => {
+    setShow(key);
+    if (key !== "all") setAbout(key);
+  };
+  const shownTopic = show === "all" ? null : topics.find((t) => t.key === show);
+
   const topicLabel = (t: CuratorThreadTopic) => (t.key === "GEN" ? "General" : [t.tag, t.label].filter(Boolean).join(" · "));
 
   return (
@@ -123,7 +134,7 @@ export default function AgentMessagesView() {
         <h1>Inbox</h1>
         {data && topics.length > 1 && (
           <div className="acts">
-            <select className="in" style={{ width: "auto" }} value={show} onChange={(e) => setShow(e.target.value)}>
+            <select className="in" style={{ width: "auto" }} value={show} onChange={(e) => pickShow(e.target.value)}>
               <option value="all">Everything</option>
               {topics.map((t) => (
                 <option key={t.key} value={t.key}>
@@ -138,11 +149,23 @@ export default function AgentMessagesView() {
         <LoadState loading={loading} error={error} onRetry={reload} />
       ) : (
         <div className="card">
-          <p className="s" style={{ marginTop: 0 }}>
-            One conversation with the desk. Each message is tagged with its request, quote or trip.
-          </p>
+          {shownTopic ? (
+            <p className="s" style={{ marginTop: 0 }}>
+              Showing only <span className="tag">{shownTopic.tag || topicLabel(shownTopic)}</span>
+              {shownTopic.label ? ` · ${shownTopic.label}` : ""} ·{" "}
+              <span className="link" onClick={() => pickShow("all")}>
+                Show everything
+              </span>
+            </p>
+          ) : (
+            <p className="s" style={{ marginTop: 0 }}>
+              One conversation with the desk. Each message is tagged with its request, quote or trip. Pick one below to see only its messages.
+            </p>
+          )}
           <div style={{ maxHeight: 560, overflowY: "auto" }}>
-            {shown.length === 0 && <p className="s">No messages yet. Write to the desk below; choose what it is about, or General.</p>}
+            {shown.length === 0 && (
+              <p className="s">{shownTopic ? "No messages about this yet. Write to the desk below." : "No messages yet. Write to the desk below; choose what it is about, or General."}</p>
+            )}
             {shown.map((m) => (
               <div key={`${m.key}-${m.id}`} className={`bub ${m.system || m.fromDesk ? "them" : "mine"}`}>
                 <Tag tag={m.tag} href={m.href} />
@@ -155,7 +178,7 @@ export default function AgentMessagesView() {
             <div ref={endRef} />
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-            <select className="in" style={{ width: 170, flex: "none" }} value={about} onChange={(e) => setAbout(e.target.value)} title="What the message is about">
+            <select className="in" style={{ width: 220, flex: "none" }} value={about} onChange={(e) => pickAbout(e.target.value)} title="What the message is about · also filters the conversation">
               {topics.map((t) => (
                 <option key={t.key} value={t.key}>
                   {topicLabel(t)}

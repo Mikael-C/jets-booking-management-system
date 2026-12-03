@@ -46,7 +46,7 @@ import { api } from "@/lib/api";
 import { getQuoteIterationGroupKey } from "@/lib/quoteIterations";
 import { extractFeToken } from "@/lib/idGenerator";
 
-export type DocumentType = "quotation" | "invoice" | "flight_brief" | "charter_agreement" | "passenger_manifest" | "credit_note";
+export type DocumentType = "quotation" | "invoice" | "flight_brief" | "charter_agreement" | "passenger_manifest" | "credit_note" | "balance_statement";
 
 export interface UserProfile {
   id?: string;
@@ -3709,9 +3709,11 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
   // ─── User Profile & Password Methods ─────────────────────────────────────────
   const updateUserProfile = async (updates: Partial<UserProfile>): Promise<boolean> => {
     setCurrentUser((prev) => (prev ? { ...prev, ...updates } : null));
+    let saved = true;
     try {
       await api.profile.update(updates);
     } catch (err: any) {
+      saved = false;
       console.warn("Backend profile update sync notice:", err?.message);
     }
     if (currentUser?.email) {
@@ -3732,7 +3734,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       read: false
     };
     setNotifications((prev) => [notif, ...prev]);
-    return true;
+    return saved;
   };
 
   const changeUserPassword = async (

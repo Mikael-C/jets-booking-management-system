@@ -1,0 +1,268 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { PAX_FIELDS, legInfo, missingOf, whenLabel, type LegPerson, type LegRow } from "@/lib/legPassengers";
+
+const dot = (sev: string) => ({ ok: "#5d9a6c", warn: "#d9a23a", bad: "#c9473e", flown: "#aab1b8" })[sev] || "#aab1b8";
+const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
+
+/**
+ * Trip → Passengers (prototype passengers.html, tab 3): a Legs table (booked vs named, what is missing,
+ * brief ready or blocked) and "who flies which leg". Used by the desk and the Curator.
+ * Names, details and ticks are saved on the current version and logged; seat counts change in a revision.
+ */
+export default function LegPassengersPanel({
+  legs,
+  people: initial,
+  canEdit,
+  onSave,
+  showFlagsNote = true
+}: {
+  legs: LegRow[];
+  people: LegPerson[];
+  canEdit: boolean;
+  onSave?: (people: LegPerson[], what: string) => Promise<void> | void;
+  showFlagsNote?: boolean;
+}) {
+  const [people, setPeople] = useState<LegPerson[]>(initial);
+  const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [newName, setNewName] = useState("");
+  const [saving, setSaving] = useState(false);
+  React.useEffect(() => setPeople(initial), [initial]);
+
+  const infos = useMemo(() => legs.map((_, i) => legInfo(legs, people, i)), [legs, people]);
+
+  const commit = async (next: LegPerson[], what: string) => {
+    const prev = people;
+    setPeople(next);
+    if (!onSave) return;
+    setSaving(true);
+    try {
+      await onSave(next, what);
+    } catch {
+      setPeople(prev);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = (key: string, li: number) => {
+    const p = people.find((x) => x.key === key);
+    if (!p) return;
+    const on = !p.legs[li];
+    commit(
+      people.map((x) => (x.key === key ? { ...x, legs: x.legs.map((v, j) => (j === li ? on : v)) } : x)),
+      `${p.name || "Passenger"} ${on ? "added to" : "removed from"} leg ${li + 1}`
+    );
+  };
+  const setField = (key: string, field: keyof LegPerson, value: string) => {
+    const p = people.find((x) => x.key === key);
+    if (!p || String(p[field] || "") === value.trim()) return;
+    const label = PAX_FIELDS.find(([k]) => k === field)?.[1] || String(field);
+    commit(
+      people.map((x) => (x.key === key ? { ...x, [field]: value.trim() } : x)),
+      `${p.name || "Passenger"} · ${label} updated`
+    );
+  };
+  const add = () => {
+    const name = newName.trim();
+    if (!name) return;
+    const key = `new-${Date.now().toString(36)}`;
+    // A new passenger starts on every leg that still has an unnamed seat
+    const legsFlags = legs.map((_, i) => infos[i].unnamed > 0);
+    setNewName("");
+    setOpen(key);
+    commit([...people, { key, name, dob: "", nationality: "", passport: "", expiry: "", legs: legsFlags }], `${name} added to the trip`);
+  };
+
+  const unnamed = infos.map((x) => x.unnamed);
+  const cols = legs.length + 3;
+
+  return (
+    <>
+      <div className="card">
+        <h2>Legs</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Leg</th>
+              <th>Flight</th>
+              <th style={{ textAlign: "center" }}>Pax</th>
+              <th style={{ textAlign: "center" }}>Pets</th>
+              <th style={{ textAlign: "center" }}>Weapons</th>
+              <th>Missing</th>
+              <th>Brief</th>
+            </tr>
+          </thead>
+          <tbody>
+            {legs.map((l, i) => {
+              const x = infos[i];
+              return (
+                <tr key={l.index}>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: dot(x.sev), marginRight: 6 }} />
+                    <b>{i + 1}</b>
+                  </td>
+                  <td>
+                    {l.from} → {l.to}
+                    <div className="mu">{[day(l.date), l.departs, whenLabel(x.hoursToGo)].filter(Boolean).join(" · ")}</div>
+                  </td>
+                  <td style={{ textAlign: "center" }}>
+                    <b>{l.pax}</b>
+                    <div className="mu">{x.named} named</div>
+                  </td>
+                  <td style={{ textAlign: "center" }}>{l.pets}</td>
+                  <td style={{ textAlign: "center" }}>{l.weapons}</td>
+                  <td style={{ fontSize: 12 }}>
+                    {x.sev === "flown" ? (
+                      <span className="mu">—</span>
+                    ) : x.issues.length ? (
+                      <span style={{ color: x.sev === "bad" ? "var(--red)" : "var(--amber)" }}>{x.issues.join(" · ")}</span>
+                    ) : (
+                      <span className="mu">nothing</span>
+                    )}
+                  </td>
+                  <td>
+                    {x.sev === "ok" ? <span className="pill ok">Ready</span> : x.sev === "flown" ? <span className="pill gr">Flown</span> : <span className="pill bad">Blocked</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {showFlagsNote && (
+          <div className="mu" style={{ marginTop: 8 }}>
+            Amber: something is missing and the leg is more than 48 h away. Red: missing within 48 h, or more people ticked than booked.
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>Who flies which leg</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Missing</th>
+              {legs.map((l, i) => (
+                <th key={l.index} style={{ textAlign: "center" }}>
+                  L{i + 1}
+                  <div className="mu">
+                    {l.from}→{l.to}
+                  </div>
+                </th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td colSpan={cols} style={{ background: "var(--bg)", fontSize: 12, color: "var(--mute)", padding: "4px 10px" }}>
+                Passengers{canEdit ? " · click a row to complete details" : ""}
+              </td>
+            </tr>
+            {people.map((p) => {
+              const m = missingOf(p);
+              const isOpen = open === p.key;
+              return (
+                <React.Fragment key={p.key}>
+                  <tr className={canEdit ? "cl" : undefined} onClick={() => canEdit && setOpen(isOpen ? null : p.key)}>
+                    <td>{p.name || <i className="mu">No name</i>}</td>
+                    <td>{m.length ? <span style={{ color: "var(--red)", fontSize: 12 }}>{m.join(", ")}</span> : <span className="mu">complete</span>}</td>
+                    {legs.map((l, i) => (
+                      <td key={l.index} style={{ textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" checked={p.legs[i]} disabled={!canEdit || saving} onChange={() => toggle(p.key, i)} aria-label={`${p.name} on leg ${i + 1}`} />
+                      </td>
+                    ))}
+                    <td className="mu" style={{ textAlign: "center" }}>
+                      {canEdit ? (isOpen ? "▴" : "▾") : ""}
+                    </td>
+                  </tr>
+                  {isOpen && canEdit && (
+                    <tr>
+                      <td colSpan={cols} style={{ background: "#fbfcfd" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 8 }}>
+                          {PAX_FIELDS.map(([k, label]) => {
+                            const id = `${p.key}:${k}`;
+                            const value = draft[id] ?? String(p[k] || "");
+                            const date = k === "dob" || k === "expiry";
+                            return (
+                              <div key={k}>
+                                <div className="mu">{label}</div>
+                                <input
+                                  className="in"
+                                  type={date ? "date" : "text"}
+                                  style={!value ? { borderColor: "#e0a59f", background: "#fffafa" } : undefined}
+                                  value={value}
+                                  onChange={(e) => setDraft({ ...draft, [id]: e.target.value })}
+                                  onBlur={() => {
+                                    if (draft[id] === undefined) return;
+                                    setField(p.key, k, draft[id]);
+                                    const { [id]: _, ...rest } = draft;
+                                    setDraft(rest);
+                                  }}
+                                  onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            {unnamed.some(Boolean) && (
+              <tr>
+                <td style={{ color: "var(--mute)", fontStyle: "italic" }}>Not named yet</td>
+                <td>
+                  <span style={{ color: "var(--red)", fontSize: 12 }}>name</span>
+                </td>
+                {unnamed.map((v, i) => (
+                  <td key={i} style={{ textAlign: "center", color: "var(--mute)", fontStyle: "italic" }}>
+                    {v || ""}
+                  </td>
+                ))}
+                <td />
+              </tr>
+            )}
+            <tr>
+              <td colSpan={2} className="mu" style={{ fontSize: 12 }}>
+                Ticked / booked
+              </td>
+              {legs.map((l, i) => {
+                const t = people.filter((p) => p.legs[i]).length;
+                return (
+                  <td key={l.index} style={{ textAlign: "center", fontSize: 12, color: t > l.pax ? "var(--red)" : t < l.pax ? "var(--amber)" : "var(--mute)" }}>
+                    {t}/{l.pax}
+                  </td>
+                );
+              })}
+              <td />
+            </tr>
+          </tbody>
+        </table>
+        {canEdit && (
+          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+            <input
+              className="in"
+              style={{ maxWidth: 260 }}
+              placeholder="Add a passenger · full name"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+            />
+            <button type="button" className="btn" onClick={add} disabled={!newName.trim() || saving}>
+              Add
+            </button>
+            <span className="mu" style={{ alignSelf: "center" }}>
+              {saving ? "Saving…" : "Names and ticks are logged; no new version. Seat counts change in a revision."}
+            </span>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
