@@ -134,10 +134,10 @@ const QB_STEP_LABELS: Record<string, string> = {
 // The seven stages of the builder (design), and the steps each one holds
 const QB_STAGES: { n: number; label: string }[] = [
   { n: 1, label: "Client" },
-  { n: 2, label: "Legs and times" },
-  { n: 3, label: "Aircraft and operators" },
-  { n: 4, label: "Passengers and pets" },
-  { n: 5, label: "Services" },
+  { n: 2, label: "Legs and passengers" },
+  { n: 3, label: "Aircraft and options" },
+  { n: 4, label: "Services" },
+  { n: 5, label: "Passenger fees" },
   { n: 6, label: "Price" },
   { n: 7, label: "Review and send" }
 ];
@@ -272,13 +272,13 @@ const REVISION_EFFECTS: Record<string, { title: string; stage: number; recheck: 
   },
   services: {
     title: "Add or remove services",
-    stage: 5,
+    stage: 4,
     recheck: false,
     lines: ["New version of the trip", "Supplementary invoice INV-…-v-1 and/or credit note CN-…-v-1", "A credit is applied to open amounts first", "The Curator is told in the thread with the new tag", "The client trip page updates"]
   },
   fees: {
     title: "Passenger fees",
-    stage: 6,
+    stage: 5,
     recheck: false,
     lines: ["New version when the amount changes", "Supplementary invoice or credit note for the difference", "The Curator is told in the thread with the new tag"]
   }
@@ -1725,7 +1725,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       if (idx > 0 && n !== ns[0]) o[idx] = n;
     });
     setLegPaxOverride(o);
-    toast(`Passengers per leg set to ${ns.join(" / ")}. Check the fees in step 6, then save the revision.`);
+    toast(`Passengers per leg set to ${ns.join(" / ")}. Check the fees in step 5, then save the revision.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceTrip, searchParams]);
 
@@ -3463,7 +3463,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       return;
     }
     if (mode === "send" && seatProblemsA.length > 0) {
-      goToStage(4);
+      goToStage(2);
       toast(`${seatProblemsA[0]}. Lower the count or choose a larger aircraft.`, "error");
       return;
     }
@@ -3669,22 +3669,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       case 1:
         return [activeAccount?.name, leadPaxName && leadPaxName !== activeAccount?.name ? leadPaxName : ""].filter(Boolean).join(" · ") || "Pick the client";
       case 2:
-        return [routeWord, datesWord].filter(Boolean).join(" · ");
+        return [routeWord, datesWord, `${displayLegs.map((_: any, i: number) => legPaxOf(i)).join(" / ")} pax`, hasPets && pets.length ? `${pets.length} pet${pets.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
       case 3: {
         const acs = Array.from(new Set(displayLegs.map((l: any) => l.aircraft?.name).filter(Boolean)));
         const ops = Array.from(new Set(displayLegs.map((l: any) => legOperatorOf(l)?.tradingName || legOperatorOf(l)?.legalName).filter(Boolean)));
         return [acs.join(", "), ops.join(", ")].filter(Boolean).join(" · ");
       }
       case 4:
-        return [
-          `${paxCount} pax`,
-          luggagePieces ? `${luggagePieces} bag${luggagePieces === 1 ? "" : "s"}` : "",
-          hasPets && pets.length ? `${pets.length} pet${pets.length === 1 ? "" : "s"}` : ""
-        ]
-          .filter(Boolean)
-          .join(" · ");
-      case 5:
         return servicesWords.length ? servicesWords.join(", ") : "No services";
+      case 5:
+        return feeLines.length ? `${feeLines.length} fee${feeLines.length === 1 ? "" : "s"} · ${money(feeLines.reduce((x: number, f: any) => x + (Number(f.cost) || 0), 0))} at cost` : "No passenger fees";
       case 6:
         return `Total ${money(grandTotal)}`;
       default: {
@@ -3708,9 +3702,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       quoteWarnings.push({ stage: 3, text: `Leg ${i + 1}: ${op.tradingName || op.legalName} has documents pending.` });
   });
   if (!(effectiveOperatorFlightCost > 0)) quoteWarnings.push({ stage: 3, text: "No buying price entered yet." });
-  if (paxCount < 1) quoteWarnings.push({ stage: 4, text: "Add the number of passengers." });
-  if (hasPets && pets.some((p) => !(Number(p.weightKg) > 0))) quoteWarnings.push({ stage: 4, text: "A pet has no weight." });
-  if (groundCount > 0 && groundServicesTotal === 0) quoteWarnings.push({ stage: 5, text: "Ground transfers have no price (they print as Included)." });
+  if (paxCount < 1) quoteWarnings.push({ stage: 2, text: "Add the number of passengers." });
+  if (hasPets && pets.some((p) => !(Number(p.weightKg) > 0))) quoteWarnings.push({ stage: 2, text: "A pet has no weight." });
+  if (groundCount > 0 && groundServicesTotal === 0) quoteWarnings.push({ stage: 4, text: "Ground transfers have no price (they print as Included)." });
   if (!documentsAddUp) quoteWarnings.push({ stage: 6, text: "The document lines do not add up to the total." });
   if (taxRulesState === "error") quoteWarnings.push({ stage: 6, text: "The tax table could not be loaded." });
   Array.from(new Set(taxPending.flatMap((t) => t.pending))).forEach((code) =>
@@ -4205,7 +4199,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             </table>
             <div className="mu" style={{ marginTop: 8 }}>
               Every fee line carries both margins, added into its leg’s charter price; the fee prints at cost. Services carry the trip margins only when “Apply trip
-              margins to services” is on (step 5).
+              margins to services” is on (step 4).
             </div>
           </div>
         )}
@@ -5422,7 +5416,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
 
         {/* ===== STAGES 2 (legs), 3 (aircraft) and 4 (passengers) ===== */}
-        <div className={`grid grid-cols-1 gap-6 ${stage >= 2 && stage <= 4 ? "" : "hidden"}`}>
+        <div className={`grid grid-cols-1 gap-6 ${stage >= 2 && stage <= 3 ? "" : "hidden"}`}>
           <div className="space-y-6 min-w-0">
           {/* SECTION 2: ITINERARY */}
           <div id="qb-step-02" data-qb-step="02" className={`${stageCls(2)} scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
@@ -5760,7 +5754,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </div>
 
           {/* SECTION 3: PASSENGERS, LUGGAGE & PETS (Image 5 & 10) */}
-          <div id="qb-step-03" data-qb-step="03" className={`${stageCls(4)} scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
+          <div id="qb-step-03" data-qb-step="03" className={`${stageCls(2)} scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
             <div className="flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
               <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
                 4
@@ -6478,7 +6472,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             </div>
 
             <div className="text-[12px] text-gray-500 italic pt-1">
-              Passenger fees for this leg are added on the Price step (6).
+              Passenger fees for this leg are added on step 5.
             </div>
           </div>
 
@@ -6793,7 +6787,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         )}
 
         {/* ===== STAGE 5 · SERVICES ===== */}
-        <div className={`grid grid-cols-1 gap-6 ${stageCls(5)}`}>
+        <div className={`grid grid-cols-1 gap-6 ${stageCls(4)}`}>
           <div className="space-y-6 min-w-0">
           {/* SECTION 5: SERVICES · HELICOPTER TRANSFER (Image 6) */}
           <div id="qb-step-05" data-qb-step="05" className={`scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
@@ -7767,57 +7761,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                   {renderServicesPricing()}
         </div>
 
-        {/* ===== STEP 06 · PRICE ===== */}
-        <div id="qb-step-06" data-qb-step="06" className={`space-y-4 scroll-mt-6 ${stageCls(6)}`}>
-          {renderPriceStage()}
-          <details className="card" open={quoteWarnings.some((w) => w.stage === 6) || undefined}>
-            <summary className="s" style={{ cursor: "pointer" }}>
-              Passenger fees, currency, tax lines{canSeeMargins ? " and margins in detail" : ""}
-            </summary>
-            <div style={{ marginTop: 14 }} className="space-y-4">
-          <div className="grid grid-cols-1 gap-6">
-            <div className="space-y-6 min-w-0">
-          {/* SECTION 6: BUYING PRICES, PASSENGER FEES & MARGINS (Image 1 Screen Design) */}
-          <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-6">
-            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
-              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                6
-              </span>
-              <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                Buying prices, passenger fees and margins in detail
-              </h3>
-            </div>
-
-            {/* 1. Buying prices table per leg */}
-            <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-2.5 font-mono text-xs">
-              {displayLegs.map((leg, lIdx) => {
-                const op = allOperators.find((o) => o.id === leg.operatorId);
-                const opName = op?.tradingName || op?.legalName || "Operator not chosen";
-                const acName = leg.aircraft?.name || "Aircraft not chosen";
-                const price = leg.buyingPrice || Math.round(effectiveOperatorFlightCost / (displayLegs.length || 1));
-                return (
-                  <div key={leg.id || lIdx} className="flex items-center justify-between py-1 border-b border-gray-100 last:border-b-0">
-                    <span className="font-bold text-gray-900 w-16">Leg {lIdx + 1}</span>
-                    <span className="text-gray-600 font-sans font-medium text-xs flex-1 text-center sm:text-left px-2">
-                      {opName} · {acName}
-                    </span>
-                    <span className="font-bold text-gray-900 font-mono text-right">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                );
-              })}
-              <div className="flex items-center justify-between pt-2 border-t border-gray-200 font-bold">
-                <span className="text-gray-900 w-16">Trip</span>
-                <span className="text-gray-500 font-sans font-normal text-xs flex-1 text-center sm:text-left px-2">
-                  Sum of legs · sets the margin tier
-                </span>
-                <span className="text-gray-900 font-mono text-right">
-                  {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {effectiveOperatorFlightCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-            </div>
-
+        {/* ===== STAGE 5 · PASSENGER FEES (prototype step 5): at cost on documents, margins into the leg's charter ===== */}
+        <div id="qb-step-05f" data-qb-step="05f" className={`space-y-4 scroll-mt-6 ${stageCls(5)}`}>
+          <div className="card">
+            <h2 style={{ margin: 0 }}>5 · Passenger fees and taxes</h2>
+            <p className="s" style={{ margin: "6px 0 0" }}>
+              Each fee belongs to one leg and one side of it. Fees print at cost; their company margin and Curator mark-up are added into that leg&rsquo;s charter price, and each line can be overridden in % or € on the price step.
+            </p>
+          </div>
             {/* 2. Passenger fees section */}
             <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-3.5">
               <div className="flex items-center justify-between border-b border-gray-100 pb-2">
@@ -7976,6 +7927,59 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                   </p>
                 </div>
               )}
+            </div>
+
+        </div>
+
+        {/* ===== STEP 06 · PRICE ===== */}
+        <div id="qb-step-06" data-qb-step="06" className={`space-y-4 scroll-mt-6 ${stageCls(6)}`}>
+          {renderPriceStage()}
+          <details className="card" open={quoteWarnings.some((w) => w.stage === 6) || undefined}>
+            <summary className="s" style={{ cursor: "pointer" }}>
+              Currency, tax lines{canSeeMargins ? " and margins in detail" : ""}
+            </summary>
+            <div style={{ marginTop: 14 }} className="space-y-4">
+          <div className="grid grid-cols-1 gap-6">
+            <div className="space-y-6 min-w-0">
+          {/* SECTION 6: BUYING PRICES, PASSENGER FEES & MARGINS (Image 1 Screen Design) */}
+          <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-6">
+            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
+              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
+                6
+              </span>
+              <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
+                Buying prices and margins in detail
+              </h3>
+            </div>
+
+            {/* 1. Buying prices table per leg */}
+            <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-2.5 font-mono text-xs">
+              {displayLegs.map((leg, lIdx) => {
+                const op = allOperators.find((o) => o.id === leg.operatorId);
+                const opName = op?.tradingName || op?.legalName || "Operator not chosen";
+                const acName = leg.aircraft?.name || "Aircraft not chosen";
+                const price = leg.buyingPrice || Math.round(effectiveOperatorFlightCost / (displayLegs.length || 1));
+                return (
+                  <div key={leg.id || lIdx} className="flex items-center justify-between py-1 border-b border-gray-100 last:border-b-0">
+                    <span className="font-bold text-gray-900 w-16">Leg {lIdx + 1}</span>
+                    <span className="text-gray-600 font-sans font-medium text-xs flex-1 text-center sm:text-left px-2">
+                      {opName} · {acName}
+                    </span>
+                    <span className="font-bold text-gray-900 font-mono text-right">
+                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                );
+              })}
+              <div className="flex items-center justify-between pt-2 border-t border-gray-200 font-bold">
+                <span className="text-gray-900 w-16">Trip</span>
+                <span className="text-gray-500 font-sans font-normal text-xs flex-1 text-center sm:text-left px-2">
+                  Sum of legs · sets the margin tier
+                </span>
+                <span className="text-gray-900 font-mono text-right">
+                  {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {effectiveOperatorFlightCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
             </div>
 
             {/* 3. Margins on the whole trip */}
