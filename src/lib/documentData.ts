@@ -280,7 +280,9 @@ export function documentPricing(b: Booking, cardFeePercent = 3.5): DocPricing {
     const legNums = (f.legs || []).slice().sort((a, b) => a - b);
     const where =
       legNums.length === 1
-        ? `leg ${legNums[0]} ${cityOf((b.legs || [])[legNums[0] - 1]?.origin)} departure`.trim()
+        ? (f as any).side === "Arrival"
+          ? `leg ${legNums[0]} ${cityOf((b.legs || [])[legNums[0] - 1]?.destination)} arrival`.trim()
+          : `leg ${legNums[0]} ${cityOf((b.legs || [])[legNums[0] - 1]?.origin)} departure`.trim()
         : legNums.length === legs.length && legs.length > 1
           ? legs.length === 2
             ? "both legs"

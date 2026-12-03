@@ -23,7 +23,8 @@ import AirportSearchSelect from "@/components/common/AirportSearchSelect";
 import AircraftSearchSelect from "@/components/common/AircraftSearchSelect";
 import { OptionsEditor, type PricedOptionRow } from "@/components/quotes/QuoteOptionsPanel";
 import { Ref } from "@/components/ui/proto";
-import { priceOption, optionProblems, round2 as r2, type OptionLetter, type QuoteOption } from "@/lib/quoteOptions";
+import { priceOption, optionProblems, blankOption, OPTION_LETTERS, round2 as r2, type OptionLetter, type QuoteOption } from "@/lib/quoteOptions";
+import AirportInput from "@/components/quotes/AirportInput";
 import {
   Plane,
   Building2,
@@ -70,6 +71,8 @@ export interface MultiLegItem {
 
 export interface PetItem {
   id: string;
+  /** legs (0-based) the pet flies on; missing = every leg */
+  legs?: number[];
   name: string;
   species: string;
   breed: string;
@@ -79,6 +82,26 @@ export interface PetItem {
   documentNumber?: string;
   notes: string;
 }
+
+/** One passenger fee line (prototype step 5): one leg, one side of it, per passenger or flat, printed at cost */
+export interface FeeRow {
+  id: string;
+  leg: number;
+  side: "Departure" | "Arrival";
+  desc: string;
+  amount: number;
+  how: "pax" | "flat";
+}
+/** A weapon declared on board (prototype step 2), ticked per leg */
+export interface WeaponItem {
+  id: string;
+  type: string;
+  count: number;
+  clearance: "Not yet declared" | "Pending" | "Cleared";
+  permit: string;
+  legs?: number[];
+}
+const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 const newPetRow = (): PetItem => ({
   id: `pet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -816,7 +839,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   // ===== Seven stages (design): the existing steps grouped, one stage on screen at a time =====
   const [stage, setStage] = useState<number>(1);
   const [stagesSeen, setStagesSeen] = useState<number>(1);
-  const stageCls = (n: number) => (stage === n ? "" : "hidden");
+  // The older step blocks stay mounted (hidden) for the pieces the new cards open on demand
+  const stageCls = (_n: number) => "hidden";
   const goToStage = (n: number) => {
     const next = Math.max(1, Math.min(7, n));
     setStage(next);
@@ -1057,6 +1081,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     name: string;
     details: string;
     price: number;
+    /** 1-based leg the service belongs to (older versions: leg 1) */
+    leg?: number;
   }
   const [customServices, setCustomServices] = useState<CustomService[]>([]);
   const [isCustomDialogOpen, setIsCustomDialogOpen] = useState(false);
@@ -1072,7 +1098,31 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   const [carbonOffsetPrice, setCarbonOffsetPrice] = useState<number>(65);
 
   // 6. Margins, Passenger Fees & Payment (Step 06 - Screen 1 design)
-  const [passengerFeesItemised, setPassengerFeesItemised] = useState<boolean>(true);
+  const [, setPassengerFeesItemised] = useState<boolean>(true);
+  // Passenger fee lines (prototype step 5); the older single-fee fields below are kept only to read older versions
+  const [feeRows, setFeeRows] = useState<FeeRow[]>([]);
+  const passengerFeesItemised = feeRows.length > 0;
+  // Weapons on board, carry-on bags, the Curator and source of a quote built from scratch (prototype steps 1–2)
+  const [hasWeapons, setHasWeapons] = useState<boolean>(false);
+  const [weapons, setWeapons] = useState<WeaponItem[]>([]);
+  const [carryOnBags, setCarryOnBags] = useState<number>(0);
+  const [pickedCurator, setPickedCurator] = useState<{ email: string; name: string } | null>(null);
+  const [quoteSource, setQuoteSource] = useState<string>("Phone");
+  const [curatorChoices, setCuratorChoices] = useState<{ email: string; name: string }[]>([]);
+  // Curators to pick from on a quote built from scratch (step 1)
+  useEffect(() => {
+    if (sourceRequest || (sourceTrip as any)?.agentEmail) return;
+    let off = false;
+    api.curators
+      .list()
+      .then((r) => {
+        if (!off) setCuratorChoices((r.data || []).filter((x: any) => x && x.email && x.active !== false).map((x: any) => ({ email: String(x.email), name: String(x.name || x.email) })));
+      })
+      .catch(() => {});
+    return () => {
+      off = true;
+    };
+  }, [sourceRequest, sourceTrip]);
   // Zero-based indexes of the legs the passenger fee applies to. Follows the number of legs on the trip.
   const [passengerFeeLegs, setPassengerFeeLegs] = useState<number[]>([1]);
   const [passengerFeesDesc, setPassengerFeesDesc] = useState<string>("");
@@ -1519,7 +1569,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           travels: String(p.travels || "In cabin, in carrier"),
           documents: String(p.documents || "EU pet passport"),
           documentNumber: String(p.documentNumber || ""),
-          notes: String(p.notes || "")
+          notes: String(p.notes || ""),
+          legs: Array.isArray(p.legs) ? p.legs.map((x: any) => Number(x)).filter((x: number) => x >= 0) : undefined
         }))
       );
     }
@@ -1606,7 +1657,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           opts.carbonOffset = true;
           setCarbonOffsetPrice(price);
         } else if (id.startsWith("q-")) {
-          custom.push({ id: id.slice(2), name: String(x.title || "Service"), details: String(x.instructions || ""), price });
+          custom.push({ id: id.slice(2), name: String(x.title || "Service"), details: String(x.instructions || ""), price, leg: Number(x.legNumber) || 1 });
         }
       });
       if (!quoted.length) {
@@ -1652,6 +1703,65 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       } else if (t.pricing && !Number(t.pricing.passengerFees)) {
         setPassengerFeesItemised(false);
       }
+    }
+    // Fee lines: saved as lines; older versions saved one fee for a set of legs, read as one line per leg
+    {
+      const fromLegacy = (): FeeRow[] => {
+        if (s && has("passengerFeesItemised")) {
+          if (!s.passengerFeesItemised || !(Number(s.passengerFeesAmount) > 0)) return [];
+          const ls: number[] = Array.isArray(s.passengerFeeLegs) && s.passengerFeeLegs.length ? s.passengerFeeLegs : [0];
+          return ls.map((i) => ({
+            id: uid("fee"),
+            leg: Number(i) + 1,
+            side: "Departure" as const,
+            desc: String(s.passengerFeesDesc || ""),
+            amount: Number(s.passengerFeesAmount) || 0,
+            how: s.passengerFeesCharged === "flat" ? ("flat" as const) : ("pax" as const)
+          }));
+        }
+        const items: any[] = Array.isArray(t.passengerFeeItems) ? t.passengerFeeItems : [];
+        return items.flatMap((f: any) =>
+          (Array.isArray(f.legs) && f.legs.length ? f.legs : [1]).map((n: any) => ({
+            id: uid("fee"),
+            leg: Number(n) || 1,
+            side: f.side === "Arrival" ? ("Arrival" as const) : ("Departure" as const),
+            desc: String(f.description || ""),
+            amount: Number(f.amount) || 0,
+            how: f.charged === "flat" ? ("flat" as const) : ("pax" as const)
+          }))
+        );
+      };
+      setFeeRows(
+        s && Array.isArray(s.feeRows)
+          ? s.feeRows.map((r: any) => ({
+              id: String(r.id || uid("fee")),
+              leg: Number(r.leg) || 1,
+              side: r.side === "Arrival" ? "Arrival" : "Departure",
+              desc: String(r.desc || ""),
+              amount: Number(r.amount) || 0,
+              how: r.how === "flat" ? "flat" : "pax"
+            }))
+          : fromLegacy()
+      );
+    }
+    // Weapons, carry-on bags, the source and the Curator picked for a quote built from scratch
+    {
+      const fromLegs: WeaponItem[] = [];
+      (t.legs || []).forEach((l: any, li: number) => {
+        const items: any[] = Array.isArray(l?.weapons?.items) ? l.weapons.items : [];
+        items.forEach((w: any) => {
+          const id = String(w.id || uid("wpn"));
+          const found = fromLegs.find((x) => x.id === id);
+          if (found) found.legs = Array.from(new Set([...(found.legs || []), li]));
+          else fromLegs.push({ id, type: String(w.type || ""), count: Number(w.count) || 1, clearance: w.clearance === "Cleared" || w.clearance === "Pending" ? w.clearance : "Not yet declared", permit: String(w.permit || ""), legs: [li] });
+        });
+      });
+      const ws: WeaponItem[] = s && Array.isArray(s.weapons) ? s.weapons : fromLegs;
+      setWeapons(ws);
+      setHasWeapons(s && has("hasWeapons") ? Boolean(s.hasWeapons) : ws.length > 0);
+      if (s && has("carryOnBags")) setCarryOnBags(Number(s.carryOnBags) || 0);
+      if (s && has("quoteSource")) setQuoteSource(String(s.quoteSource || "Phone"));
+      if (s && s.pickedCurator && s.pickedCurator.email) setPickedCurator({ email: String(s.pickedCurator.email), name: String(s.pickedCurator.name || "") });
     }
 
     // Services pricing, line overrides and the tax exemption (kept through the booking and its revisions)
@@ -1888,8 +1998,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   }, [passengerFeesItemised, passengerFeesCharged, passengerFeesAmount, passengerFeesPax, paxCount]);
 
   const passengerFeeLegsSorted = useMemo(
-    () => [...passengerFeeLegs].filter((i) => i < displayLegs.length).sort((a, b) => a - b),
-    [passengerFeeLegs, displayLegs.length]
+    () => Array.from(new Set(feeRows.map((r) => r.leg - 1))).filter((i) => i >= 0 && i < displayLegs.length).sort((a, b) => a - b),
+    [feeRows, displayLegs.length]
   );
 
   const passengerFeeAppliesToAll = displayLegs.length > 1 && passengerFeeLegsSorted.length === displayLegs.length;
@@ -1929,24 +2039,30 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   const legPaxOf = useCallback((i: number) => (i > 0 && Number(legPaxOverride[i]) > 0 ? Number(legPaxOverride[i]) : Math.max(1, Number(paxCount) || 1)), [legPaxOverride, paxCount]);
   // A per-passenger fee takes its quantity from that leg's passenger count (client change 8: never typed)
-  const feeCostOfLeg = useCallback(
-    (i: number) => {
-      if (!passengerFeesItemised) return 0;
-      if (passengerFeesCharged !== "pax") return r2(passengerFeesAmount);
-      return r2(passengerFeesAmount * legPaxOf(i));
-    },
-    [passengerFeesItemised, passengerFeesCharged, passengerFeesAmount, legPaxOf]
+  const feeCostOfRow = useCallback(
+    (r: FeeRow) => r2(r.how === "pax" ? (Number(r.amount) || 0) * legPaxOf(r.leg - 1) : Number(r.amount) || 0),
+    [legPaxOf]
   );
-  const passengerFeesLineAtCost = useMemo(() => {
-    if (!passengerFeesItemised) return 0;
-    return r2(passengerFeeLegsSorted.reduce((a, i) => a + feeCostOfLeg(i), 0));
-  }, [passengerFeesItemised, passengerFeeLegsSorted, feeCostOfLeg]);
+  const liveFeeRows = useMemo(() => feeRows.filter((r) => r.leg >= 1 && r.leg <= displayLegs.length), [feeRows, displayLegs.length]);
+  const feeCostOfLeg = useCallback(
+    (i: number) => r2(liveFeeRows.filter((r) => r.leg === i + 1).reduce((a, r) => a + feeCostOfRow(r), 0)),
+    [liveFeeRows, feeCostOfRow]
+  );
+  const passengerFeesLineAtCost = useMemo(() => r2(liveFeeRows.reduce((a, r) => a + feeCostOfRow(r), 0)), [liveFeeRows, feeCostOfRow]);
+  const feeLabelOf = useCallback(
+    (r: FeeRow) => {
+      const l: any = displayLegs[r.leg - 1] || {};
+      const at = r.side === "Arrival" ? l.destination?.icao : l.origin?.icao;
+      return r.desc.trim() || `${r.side} charge${at ? ` ${at}` : ""}`;
+    },
+    [displayLegs]
+  );
   const feeLines: FeeLineIn[] = useMemo(
     () =>
-      passengerFeeLegsSorted
-        .map((i) => ({ key: `paxfee-${i + 1}`, leg: i + 1, label: `Passenger fees · leg ${i + 1}`, cost: feeCostOfLeg(i) }))
+      liveFeeRows
+        .map((r) => ({ key: `fee-${r.id}`, leg: r.leg, label: `${feeLabelOf(r)} · leg ${r.leg}`, cost: feeCostOfRow(r) }))
         .filter((f) => f.cost > 0),
-    [passengerFeeLegsSorted, feeCostOfLeg]
+    [liveFeeRows, feeCostOfRow, feeLabelOf]
   );
 
   // Total Cost Base: Direct Buying Prices + Passenger Fees at Cost
@@ -2031,7 +2147,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (serviceOptions.catering) svc("catering", "Catering", cateringPrice);
     if (serviceOptions.deicing) svc("deicing", "De-icing protection", deicingPrice);
     if (serviceOptions.carbonOffset) svc("carbon", "Carbon offset", carbonOffsetPrice);
-    customServices.forEach((c) => svc(`custom-${c.id}`, c.name, c.price));
+    customServices.forEach((c) => {
+      const li = Math.min(Math.max(1, Number(c.leg) || 1), Math.max(1, displayLegs.length));
+      const lg: any = legOf(li - 1) || first;
+      out.push({ key: `custom-${c.id}`, label: c.name, kind: "service", legNumber: li, from: countryOf(lg.origin), to: countryOf(lg.destination), country: countryOf(lg.origin), amount: c.price, date: lg.flightDate });
+    });
     return out;
   }, [
     displayLegs, paxCount, hasGroundTransport, groundTransfers, groundLegsEnabled, serviceOptions, destAirport, limousinePrice, hasHeliTransfer, heliTransfers,
@@ -2309,6 +2429,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           curatorTotal: e.curator,
           companyTotal: e.company,
           breakdown: e.breakdown,
+          engineResult: e,
           serviceClient: Object.fromEntries(e.services.map((x) => [x.key, x.client])),
           currency,
           taxLines: tl,
@@ -2733,7 +2854,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       .join(", ");
   }, [activeAccount]);
 
-  const curatorName = sourceRequest?.agentName || (sourceTrip as any)?.agentName || (activeAccount as any)?.agentName || searchParams.get("curatorName") || "";
+  const curatorName =
+    sourceRequest?.agentName || (sourceTrip as any)?.agentName || searchParams.get("curatorName") || pickedCurator?.name || (activeAccount as any)?.agentName || "";
 
   // Submission handler
   // The quote exactly as it is saved (also used for the live document preview on step 7)
@@ -3082,7 +3204,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       tripServices.push({ ...svcBase, id: "q-carbon", type: "custom", title: "Carbon offset", instructions: "Gold Standard certified climate credit", clientPrice: carbonOffsetPrice, status: "requested" });
     }
     customServices.forEach((cs) => {
-      tripServices.push({ ...svcBase, id: `q-${cs.id}`, type: "custom", title: cs.name, instructions: cs.details, clientPrice: cs.price, status: "requested" });
+      tripServices.push({ ...svcBase, id: `q-${cs.id}`, type: "custom", legNumber: Number(cs.leg) || 1, title: cs.name, instructions: cs.details, clientPrice: cs.price, status: "requested" } as any);
     });
 
     // A revision keeps the services added on the booking page after the quote (already billed separately)
@@ -3114,6 +3236,34 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         cabinPhoto: dl.cabinPhoto || ac?.imageInterior || ""
       };
       leg.aircraftType = ac?.name || leg.aircraftType;
+      // Pets and weapons per leg (prototype step 2 ticks): the brief, the manifest and the checks read these
+      const petsHere = hasPets ? pets.filter((pt) => !pt.legs || pt.legs.includes(i)) : [];
+      (leg as any).pets = petsHere.length
+        ? {
+            hasPets: true,
+            petCount: petsHere.length,
+            totalWeightKg: Math.round(petsHere.reduce((a, pt) => a + (Number(pt.weightKg) || 0), 0) * 10) / 10,
+            petType: Array.from(new Set(petsHere.map((pt) => pt.species))).join(", "),
+            breed: petsHere.map((pt) => pt.breed).filter(Boolean).join(", "),
+            details: petsHere.map((pt) => [pt.name, pt.species, pt.breed, pt.weightKg ? `${pt.weightKg} kg` : "", pt.travels].filter(Boolean).join(" · ")).join("; ")
+          }
+        : { hasPets: false, petCount: 0, totalWeightKg: 0 };
+      const weaponsHere = hasWeapons ? weapons.filter((w) => w.type.trim() && (!w.legs || w.legs.includes(i))) : [];
+      if (weaponsHere.length) {
+        (leg as any).weapons = {
+          ...((prev && prev.weapons) || {}),
+          onBoard: true,
+          type: weaponsHere.map((w) => `${w.count > 1 ? `${w.count} × ` : ""}${w.type.trim()}`).join(", "),
+          serialOrPermit: weaponsHere.map((w) => w.permit.trim()).filter(Boolean).join(", "),
+          details: weaponsHere.map((w) => [`${w.count > 1 ? `${w.count} × ` : ""}${w.type.trim()}`, w.clearance, w.permit.trim() ? `permit ${w.permit.trim()}` : ""].filter(Boolean).join(" · ")).join("; "),
+          clearances: ((prev && prev.weapons && prev.weapons.clearances) || []) as any[],
+          items: weaponsHere
+        };
+      } else if (prev && prev.weapons && prev.weapons.onBoard && !hasWeapons && !weapons.length) {
+        (leg as any).weapons = prev.weapons;
+      } else {
+        (leg as any).weapons = null;
+      }
       (leg as any).charterPrice = legPricingBreakdown[i]?.charterPrice;
       (leg as any).buyingPrice = legPricingBreakdown[i]?.buyingPrice;
       if (prev) {
@@ -3267,8 +3417,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       quoteVersion: nextVersionNum,
       // A revision stays with the Curator and the request it came from
       // "New quote" from a Curator channel carries the Curator in the address (?curator=email&curatorName=…)
-      agentName: sourceRequest?.agentName || (sourceTrip as any)?.agentName || searchParams.get("curatorName") || undefined,
-      agentEmail: sourceRequest?.agentEmail || (sourceTrip as any)?.agentEmail || searchParams.get("curator") || undefined,
+      agentName: sourceRequest?.agentName || (sourceTrip as any)?.agentName || searchParams.get("curatorName") || pickedCurator?.name || undefined,
+      agentEmail: sourceRequest?.agentEmail || (sourceTrip as any)?.agentEmail || searchParams.get("curator") || pickedCurator?.email || undefined,
+      ...({ quoteSource: sourceRequest ? "Curator request" : quoteSource, luggage: { suitcases: luggagePieces, carryOn: carryOnBags, oversize: oversizeItems } } as any),
       commissionPercentage: effectiveAgentMarginPct,
       adminMarginValue: effectiveCompanyMarginPct,
       // Documents print each service at its client price (selling, plus the trip margins when the switch is on)
@@ -3301,7 +3452,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             travels: p.travels,
             documents: p.documents,
             documentNumber: (p.documentNumber || "").trim(),
-            notes: p.notes.trim()
+            notes: p.notes.trim(),
+            legs: p.legs
           }))
         : [],
       petDetails: hasPets && pets.length > 0
@@ -3314,19 +3466,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             notes: pets.map((p) => [p.name, p.travels].filter(Boolean).join(" · ")).join("; ")
           }
         : { hasPets: false, petCount: 0, totalWeightKg: 0 },
-      passengerFeeItems:
-        passengerFeesItemised && passengerFeesLineAtCost > 0
-          ? [
-              {
-                description: passengerFeesDesc,
-                amount: passengerFeesAmount,
-                charged: passengerFeesCharged,
-                pax: passengerFeesPax,
-                legs: passengerFeeLegsSorted.map((i) => i + 1),
-                lineAtCost: passengerFeesLineAtCost
-              }
-            ]
-          : [],
+      passengerFeeItems: liveFeeRows
+        .map((r) => ({
+          description: feeLabelOf(r),
+          amount: Number(r.amount) || 0,
+          charged: r.how,
+          pax: legPaxOf(r.leg - 1),
+          legs: [r.leg],
+          side: r.side,
+          lineAtCost: feeCostOfRow(r)
+        }))
+        .filter((f) => f.lineAtCost > 0),
       createdAt: sourceTrip?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -3360,7 +3510,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (optionsActive && !isBookingRevision) {
       const { taxLines: _tlA, taxSummary: _tsA, ...a } = optionA as any;
       (newBooking as any).quoteKind = "options";
-      (newBooking as any).options = [{ ...a, taxLines: taxLinesComputed, taxSummary: taxSummaryComputed }, ...pricedExtraOptions];
+      (newBooking as any).options = [
+        { ...a, taxLines: taxLinesComputed, taxSummary: taxSummaryComputed },
+        ...pricedExtraOptions.map((o: any) => {
+          const { engineResult, ...rest } = o;
+          return rest;
+        })
+      ];
       (newBooking as any).recommendedOption = recommendedOption === "" ? "" : [optionA, ...extraOptions].some((o) => o.letter === recommendedOption) ? recommendedOption : "A";
     } else {
       (newBooking as any).quoteKind = "single";
@@ -3400,6 +3556,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       deicingPrice,
       carbonOffsetPrice,
       passengerFeesItemised,
+      feeRows,
+      hasWeapons,
+      weapons,
+      carryOnBags,
+      quoteSource,
+      pickedCurator,
       passengerFeeLegs,
       passengerFeesDesc,
       passengerFeesAmount,
@@ -3693,6 +3855,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   if (!accountPicked) quoteWarnings.push({ stage: 1, text: sourceRequest ? `No account matches ${sourceRequest.companyName || sourceRequest.clientName || "the client"} yet. Pick or create it.` : "Pick the client account." });
   if (!leadPaxName.trim()) quoteWarnings.push({ stage: 1, text: "The Authorised Owner is missing." });
   displayLegs.forEach((l: any, i) => {
+    if (!l.origin?.icao || !l.destination?.icao) quoteWarnings.push({ stage: 2, text: `Leg ${i + 1} needs both airports.` });
     if (!l.flightDate) quoteWarnings.push({ stage: 2, text: `Leg ${i + 1} has no date.` });
     if (l.origin?.icao && l.origin?.icao === l.destination?.icao) quoteWarnings.push({ stage: 2, text: `Leg ${i + 1} departs and arrives at the same airport.` });
     const seats = Number(l.seats || l.aircraft?.passengers || 0);
@@ -3703,7 +3866,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   });
   if (!(effectiveOperatorFlightCost > 0)) quoteWarnings.push({ stage: 3, text: "No buying price entered yet." });
   if (paxCount < 1) quoteWarnings.push({ stage: 2, text: "Add the number of passengers." });
-  if (hasPets && pets.some((p) => !(Number(p.weightKg) > 0))) quoteWarnings.push({ stage: 2, text: "A pet has no weight." });
+  if (hasPets && pets.some((p) => !(Number(p.weightKg) > 0))) quoteWarnings.push({ stage: 2, text: "Pet weight missing" });
+  if (hasWeapons && weapons.some((w) => !w.type.trim())) quoteWarnings.push({ stage: 2, text: "A weapon has no type" });
+  if (feeRows.some((r) => r.leg > displayLegs.length)) quoteWarnings.push({ stage: 5, text: "A passenger fee points to a leg that was removed" });
   if (groundCount > 0 && groundServicesTotal === 0) quoteWarnings.push({ stage: 4, text: "Ground transfers have no price (they print as Included)." });
   if (!documentsAddUp) quoteWarnings.push({ stage: 6, text: "The document lines do not add up to the total." });
   if (taxRulesState === "error") quoteWarnings.push({ stage: 6, text: "The tax table could not be loaded." });
@@ -4092,7 +4257,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       </>
     );
   };
-  const hasCuratorOnQuote = Boolean(curatorName || sourceRequest?.agentName || (sourceTrip as any)?.agentEmail);
+  const hasCuratorOnQuote = Boolean(curatorName || sourceRequest?.agentName || (sourceTrip as any)?.agentEmail || pickedCurator);
   const renderPriceStage = () => {
     const rows = optionsActive ? optionRows : optionRows.slice(0, 1);
     const lines = [...engine.fees, ...engine.services];
@@ -4502,6 +4667,2309 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       </div>
     );
   };
+
+
+  // ======================================================================================================
+  // Prototype builder (build pack §6 F4): one card per step, the steps on the left, the quote on the right.
+  // Every field below reads and writes the same state the quote is saved from.
+  // ======================================================================================================
+  const [ovUnit, setOvUnit] = useState<"€" | "%">("€");
+  const [openSvc, setOpenSvc] = useState<string | null>(null);
+  const [addSvcOpen, setAddSvcOpen] = useState(false);
+  const [openLegCard, setOpenLegCard] = useState<number>(0);
+  const [showTaxLines, setShowTaxLines] = useState(false);
+  const [legacyOpen, setLegacyOpen] = useState<"" | "operator">("");
+  const [dateDraft, setDateDraft] = useState<Record<number, string>>({});
+  const extraPhotoRef = React.useRef<HTMLInputElement>(null);
+  const photoTargetRef = React.useRef<"exterior" | "cabin" | "extra">("extra");
+
+  const pct1 = (amount: number, base: number) => (base ? (amount / base) * 100 : 0).toFixed(1);
+  const optionsHours = Number((settings as any)?.quotes?.optionsValidityHours) || 24;
+  const singleHours = Number((settings as any)?.quotes?.singleValidityHours) || 48;
+  const acNames = useMemo(() => fleetData.map((a) => a.name).sort((a, b) => a.localeCompare(b)), []);
+  const acByName = (name: string) => fleetData.find((a) => a.name === name);
+  const opChoices = useMemo(
+    () => allOperators.filter((o) => o.id !== NEW_OPERATOR_DRAFT_ID).map((o) => ({ id: o.id, name: o.tradingName || o.legalName || "" })).filter((o) => o.name),
+    [allOperators]
+  );
+
+  // ---- times and dates typed the quick way: 1800 → 18:00, "18 12" → 18 Dec (next time that date comes) ----
+  const fmtTime = (v: string) => {
+    let d = String(v || "").replace(/[^0-9]/g, "");
+    if (!d) return "";
+    if (d.length <= 2) d = d.padStart(2, "0") + "00";
+    if (d.length === 3) d = "0" + d;
+    d = d.slice(0, 4);
+    const h = Math.min(23, Number(d.slice(0, 2)));
+    const m = Math.min(59, Number(d.slice(2)));
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  };
+  const fmtLegDate = (iso?: string) => {
+    if (!iso) return "";
+    const d = new Date(`${iso}T00:00:00`);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  };
+  const parseLegDate = (text: string, prevIso?: string): string | null => {
+    const t = text.trim();
+    if (!t) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const nums = t.match(/\d+/g) || [];
+    const word = (t.toLowerCase().match(/[a-z]{3,}/g) || []).map((w) => w.slice(0, 3)).find((w) => months.includes(w));
+    let day = Number(nums[0]);
+    let month = word ? months.indexOf(word) + 1 : Number(nums[1]);
+    let year = word ? Number(nums[1]) : Number(nums[2]);
+    if (nums.length === 1 && nums[0].length === 4 && !word) {
+      day = Number(nums[0].slice(0, 2));
+      month = Number(nums[0].slice(2));
+    }
+    if (!(day >= 1 && day <= 31 && month >= 1 && month <= 12)) return null;
+    if (year && year < 100) year += 2000;
+    if (!year) {
+      const base = prevIso ? new Date(`${prevIso}T00:00:00`) : new Date();
+      const today = new Date();
+      year = (isNaN(base.getTime()) ? today : base).getFullYear();
+      const candidate = new Date(year, month - 1, day);
+      if (candidate.getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) year += 1;
+    }
+    const d = new Date(year, month - 1, day);
+    if (d.getMonth() !== month - 1) return null;
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  };
+
+  // ---- legs: one-way and round trips keep their own fields; anything else becomes a multi-leg trip ----
+  const legsAsMulti = (): MultiLegItem[] => displayLegs.map((l: any, i) => ({ ...l, id: l.id || `leg-${i + 1}` }));
+  const setLegRoute = (i: number, field: "origin" | "destination" | "flightDate" | "departureTime", value: any) => {
+    if (tripType === "multi_leg") {
+      setMultiLegs((prev) => {
+        const next = prev.map((l) => ({ ...l }));
+        if (!next[i]) return prev;
+        (next[i] as any)[field] = value;
+        // The next leg starts where this one ends
+        if (field === "destination" && next[i + 1] && !next[i + 1].origin?.icao) next[i + 1].origin = value;
+        return next;
+      });
+      return;
+    }
+    if (i === 0) {
+      if (field === "origin") setOriginAirport(value);
+      if (field === "destination") setDestAirport(value);
+      if (field === "flightDate") setFlightDate(value);
+      if (field === "departureTime") setDepartureTime(value);
+      return;
+    }
+    if (field === "flightDate") return setReturnFlightDate(value);
+    if (field === "departureTime") return setReturnDepartureTime(value);
+    // Another airport on the return leg: the trip is no longer a plain round trip
+    const list = legsAsMulti();
+    (list[i] as any)[field] = value;
+    setMultiLegs(list);
+    setTripType("multi_leg");
+  };
+  const switchTripType = (t: TripType) => {
+    if (t === tripType) return;
+    const cur = legsAsMulti();
+    if (t === "multi_leg") {
+      const list = cur.length >= 2 ? cur : [...cur, { ...cur[0], id: `leg-${Date.now()}`, origin: cur[0]?.destination, destination: cur[0]?.origin, flightDate: returnFlightDate || cur[0]?.flightDate, departureTime: returnDepartureTime || "" } as MultiLegItem];
+      setMultiLegs(list);
+      setTripType("multi_leg");
+      return;
+    }
+    if (tripType === "multi_leg" && cur[0]) {
+      setOriginAirport(cur[0].origin);
+      setDestAirport(cur[0].destination);
+      setFlightDate(cur[0].flightDate);
+      setDepartureTime(cur[0].departureTime);
+      if (t === "round_trip" && cur[1]) {
+        setReturnFlightDate(cur[1].flightDate);
+        setReturnDepartureTime(cur[1].departureTime);
+      }
+    }
+    setTripType(t);
+  };
+  const addLeg = () => {
+    const list = legsAsMulti();
+    const last: any = list[list.length - 1] || {};
+    list.push({
+      ...last,
+      id: `leg-${Date.now()}`,
+      origin: last.destination,
+      destination: null,
+      flightDate: last.flightDate || flightDate,
+      departureTime: "",
+      buyingPrice: 0
+    } as MultiLegItem);
+    setMultiLegs(list);
+    setTripType("multi_leg");
+  };
+  const removeLeg = (i: number) => {
+    if (displayLegs.length <= 1) return;
+    const list = legsAsMulti().filter((_, j) => j !== i);
+    setMultiLegs(list);
+    setTripType(list.length === 1 ? "multi_leg" : "multi_leg");
+    // Per-leg things that pointed past the end move or go
+    setFeeRows((rows) => rows.filter((r) => r.leg !== i + 1).map((r) => (r.leg > i + 1 ? { ...r, leg: r.leg - 1 } : r)));
+    setLegPaxOverride((m) => {
+      const out: Record<number, number> = {};
+      Object.entries(m).forEach(([k, v]) => {
+        const n = Number(k);
+        if (n < i) out[n] = v;
+        else if (n > i) out[n - 1] = v;
+      });
+      return out;
+    });
+  };
+  const legArrival = (l: any) => {
+    if (!l?.departureTime || !l?.origin?.icao || !l?.destination?.icao) return "";
+    try {
+      const t = legTiming({ origin: l.origin, destination: l.destination, departureTimeLocal: l.departureTime, flightDate: l.flightDate } as any, l.aircraft);
+      return t.arr ? `${t.arr}${t.dayOffset ? ` +${t.dayOffset}` : ""}` : "";
+    } catch {
+      return "";
+    }
+  };
+  const setLegPax = (i: number, n: number) => {
+    const v = Math.max(1, Math.min(99, Math.round(Number(n) || 1)));
+    if (i === 0) setPaxCount(v);
+    else setLegPaxOverride((m) => ({ ...m, [i]: v }));
+  };
+  const petsOnLeg = (i: number) => (hasPets ? pets.filter((p) => !p.legs || p.legs.includes(i)).length : 0);
+  const weaponsOnLeg = (i: number) => (hasWeapons ? weapons.filter((w) => !w.legs || w.legs.includes(i)).reduce((a, w) => a + (Number(w.count) || 1), 0) : 0);
+  const tickLeg = (legs: number[] | undefined, i: number) => {
+    const all = displayLegs.map((_, j) => j);
+    const cur = legs || all;
+    const next = cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i].sort((a, b) => a - b);
+    return next.length === all.length ? undefined : next;
+  };
+  const minSeats = (() => {
+    const seatsA = displayLegs.map((l: any) => Number(l.seats || l.aircraft?.passengers) || 0).filter(Boolean);
+    const others = optionsActive ? extraOptions.map((o) => Number(o.seats) || 0).filter(Boolean) : [];
+    const all = [...seatsA, ...others];
+    return all.length ? Math.min(...all) : 0;
+  })();
+
+  // ---- the override editor in the design: amount, € or %, OK; stored in € ----
+  const commitOv = (id: string) => {
+    if (!overrideEdit || overrideEdit.letter !== id) return;
+    const [target, field, baseText] = id.split("|");
+    const n = Number(String(overrideEdit.value).replace(/[^0-9.]/g, ""));
+    const base = Number(baseText) || 0;
+    const v = isNaN(n) || String(overrideEdit.value).trim() === "" ? null : r2(ovUnit === "%" ? (base * n) / 100 : n);
+    if (target.startsWith("line:")) setLineOverride(target.slice(5), field as OvField, v);
+    else setCharterOverride(target, field as OvField, v);
+    if (v !== null) toast(`Override ${curSym} ${v.toLocaleString("en-GB", { minimumFractionDigits: 2 })} set · logged with your name and time when the quote is saved.`);
+    setOverrideEdit(null);
+    setOvUnit("€");
+  };
+  const ovCell = (target: string, field: OvField, amount: number, base: number, overridden: boolean, inline = false) => {
+    const id = `${target}|${field}|${base}`;
+    if (overrideEdit?.letter === id)
+      return (
+        <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+          <input
+            className="in"
+            autoFocus
+            style={{ width: 84, textAlign: "right", padding: "5px 8px" }}
+            value={overrideEdit.value}
+            onChange={(e) => setOverrideEdit({ letter: id, value: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitOv(id);
+              if (e.key === "Escape") setOverrideEdit(null);
+            }}
+          />
+          <select className="in" style={{ width: 56, padding: "5px 4px" }} value={ovUnit} onChange={(e) => setOvUnit(e.target.value as "€" | "%")}>
+            <option value="€">{curSym}</option>
+            <option value="%">%</option>
+          </select>
+          <button type="button" className="btn sm" onClick={() => commitOv(id)}>
+            OK
+          </button>
+        </span>
+      );
+    const actions = canOverride ? (
+      overridden ? (
+        <span className="link" onClick={() => (target.startsWith("line:") ? setLineOverride(target.slice(5), field, null) : setCharterOverride(target, field, null))}>
+          reset
+        </span>
+      ) : (
+        <span
+          className="link"
+          onClick={() => {
+            setOvUnit("€");
+            setOverrideEdit({ letter: id, value: amount.toFixed(2) });
+          }}
+        >
+          override
+        </span>
+      )
+    ) : null;
+    if (inline)
+      return (
+        <span>
+          <b>{money(amount)}</b>
+          {overridden && (
+            <span className="pill warn" style={{ marginLeft: 6 }}>
+              override
+            </span>
+          )}
+          <div className="mu">
+            {pct1(amount, base)} %{actions ? <> · {actions}</> : null}
+          </div>
+        </span>
+      );
+    return (
+      <>
+        <span style={{ whiteSpace: "nowrap" }}>
+          <b>{money(amount)}</b>
+          {overridden && (
+            <span className="pill warn" style={{ marginLeft: 6 }}>
+              override
+            </span>
+          )}
+        </span>
+        <div className="mu" style={{ whiteSpace: "nowrap" }}>
+          {pct1(amount, base)} %{actions ? <> · {actions}</> : null}
+        </div>
+      </>
+    );
+  };
+
+  // ---- options: A is the quote's own aircraft; B–D are option records ----
+  const optLetters: string[] = ["A", ...extraOptions.map((o) => o.letter)];
+  const curOpt = optLetters.includes(activeOptionLetter) ? activeOptionLetter : "A";
+  const optB = (letter: string) => extraOptions.find((o) => o.letter === letter) || null;
+  const priceOf = (letter: string) => {
+    if (letter === "A") return { e: engine, taxes: taxTotal, total: grandTotal, same: sameAircraftOnAllLegs || displayLegs.length < 2 };
+    const o: any = pricedExtraOptions.find((x) => x.letter === letter);
+    return { e: (o?.engineResult || engine) as typeof engine, taxes: Number(o?.taxes) || 0, total: Number(o?.clientTotal) || 0, same: o ? o.sameAircraft !== false : true };
+  };
+  const patchOpt = (letter: string, patch: Partial<QuoteOption>) => setExtraOptions((list) => list.map((o) => (o.letter === letter ? { ...o, ...patch } : o)));
+  const patchOptLeg = (letter: string, i: number, patch: Partial<QuoteOption["legs"][number]>) =>
+    setExtraOptions((list) =>
+      list.map((o) => {
+        if (o.letter !== letter) return o;
+        const legs = displayLegs.map((_, j) => o.legs?.[j] || { legNo: j + 1, operatorName: "", aircraftName: "", buying: 0 });
+        legs[i] = { ...legs[i], ...patch };
+        return { ...o, legs };
+      })
+    );
+  const addOption = () => {
+    const used = optLetters;
+    const next = OPTION_LETTERS.find((l) => !used.includes(l));
+    if (!next) return;
+    if (!optionsOn) toggleOptions(true);
+    setExtraOptions((list) => [...list, blankOption(next, displayLegs.length)]);
+    setActiveOptionLetter(next);
+  };
+  const removeOption = (letter: string) => {
+    const left = extraOptions.filter((o) => o.letter !== letter).map((o, i) => ({ ...o, letter: OPTION_LETTERS[i + 1] }));
+    setExtraOptions(left);
+    setActiveOptionLetter("A");
+    if (!left.length) toggleOptions(false);
+  };
+  const setABuyingTotal = (v: number) => {
+    const n = displayLegs.length || 1;
+    const each = r2(v / n);
+    displayLegs.forEach((_, i) => updateLegField(i, "buyingPrice", i === n - 1 ? r2(v - each * (n - 1)) : each));
+    setOperatorFlightCost(v);
+  };
+  const setAOperator = (id: string, leg?: number) => {
+    if (leg === undefined) {
+      setSelectedOperatorId(id);
+      displayLegs.forEach((_, i) => updateLegField(i, "operatorId", id));
+    } else updateLegField(leg, "operatorId", id);
+  };
+  const setAAircraft = (name: string, leg?: number) => {
+    const ac = acByName(name);
+    if (!ac) return;
+    if (leg === undefined) {
+      setSelectedAircraft(ac);
+      displayLegs.forEach((_, i) => updateLegField(i, "aircraft", ac));
+    } else updateLegField(leg, "aircraft", ac);
+  };
+  const setADetail = (field: string, value: any, leg?: number) => {
+    if (leg === undefined) displayLegs.forEach((_, i) => updateLegField(i, field, value));
+    else updateLegField(leg, field, value);
+  };
+  const toggleSameA = () => {
+    const on = !sameAircraftOnAllLegs;
+    setSameAircraftOnAllLegs(on);
+    if (on) {
+      const l0: any = displayLegs[0] || {};
+      const total = effectiveOperatorFlightCost;
+      if (l0.operatorId) setAOperator(l0.operatorId);
+      if (l0.aircraft?.name) setAAircraft(l0.aircraft.name);
+      setABuyingTotal(total);
+    }
+  };
+  const toggleSameB = (o: QuoteOption) => {
+    if (o.sameAircraft === false) {
+      const total = r2((o.legs || []).reduce((a, l) => a + (Number(l.buying) || 0), 0));
+      const l0 = o.legs?.[0];
+      patchOpt(o.letter, { sameAircraft: true, buyingTotal: total || o.buyingTotal, operatorId: l0?.operatorId || o.operatorId, operatorName: l0?.operatorName || o.operatorName, aircraftName: l0?.aircraftName || o.aircraftName });
+    } else {
+      const n = displayLegs.length || 1;
+      const each = r2((Number(o.buyingTotal) || 0) / n);
+      patchOpt(o.letter, {
+        sameAircraft: false,
+        legs: displayLegs.map((_, j) => ({
+          legNo: j + 1,
+          operatorId: o.operatorId,
+          operatorName: o.operatorName,
+          aircraftName: o.aircraftName,
+          seats: o.seats,
+          year: o.year,
+          buying: j === n - 1 ? r2((Number(o.buyingTotal) || 0) - each * (n - 1)) : each
+        }))
+      });
+    }
+  };
+
+  // ---- aircraft photos: exterior and cabin are the standard two; extra photos print only when added ----
+  const readPhoto = (file: File, done: (url: string) => void) => {
+    if (!file.type.startsWith("image/")) {
+      toast("Choose an image file.", "error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const url = String(e.target?.result || "");
+      if (url) done(url);
+    };
+    reader.readAsDataURL(file);
+  };
+  const onPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    const target = photoTargetRef.current;
+    files.forEach((f, k) =>
+      readPhoto(f, (url) => {
+        if (target === "exterior" && k === 0) setCustomExteriorPhoto(url);
+        else if (target === "cabin" && k === 0) setCustomCabinPhoto(url);
+        else setUploadedPhotos((prev) => [...prev, { id: uid("photo"), url, name: f.name || "Photo", isOperator: true, timestamp: Date.now() }]);
+      })
+    );
+    e.target.value = "";
+  };
+  const pickPhoto = (target: "exterior" | "cabin" | "extra") => {
+    photoTargetRef.current = target;
+    extraPhotoRef.current?.click();
+  };
+  const photoTile = (src: string, label: string, onPick: () => void, onRemove?: () => void) => (
+    <div style={{ width: 120 }} key={label}>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onPick}
+        onKeyDown={(e) => e.key === "Enter" && onPick()}
+        title={src ? "Replace this photo" : "Choose a photo"}
+        style={{
+          height: 76,
+          borderRadius: 6,
+          background: src ? `#dfe4ea url("${src}") center/cover no-repeat` : "#fff",
+          border: `1px ${src ? "solid" : "dashed"} #c8cdd3`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 12,
+          color: "#7a838d",
+          cursor: "pointer"
+        }}
+      >
+        {src ? "" : "empty"}
+      </div>
+      <div className="mu" style={{ display: "flex", justifyContent: "space-between", marginTop: 3 }}>
+        <span>{label}</span>
+        {onRemove && (
+          <span className="link" onClick={onRemove}>
+            remove
+          </span>
+        )}
+      </div>
+    </div>
+  );
+
+  // ---- services: one row per priced service; the selling price writes back to where the service lives ----
+  const legKeyOf = (key: string) => (key.match(/leg-(\d+)/) || [])[1];
+  const svcMeta = (key: string): { what: string; det: string; editable: boolean } => {
+    const n = Number(legKeyOf(key) || 1);
+    const leg: any = displayLegs[n - 1] || {};
+    const city = (a: any) => a?.city || a?.name || a?.icao || "";
+    if (key.startsWith("ground-arr-")) {
+      const g = groundTransfers[`leg-${n}`];
+      return { what: `Ground transfer · arrival ${city(leg.destination)}`, det: [g?.arrivalVehicle, g?.passengers ? `${g.passengers} pax` : "", g?.arrivalDropoff ? `to ${g.arrivalDropoff}` : ""].filter(Boolean).join(" · "), editable: true };
+    }
+    if (key.startsWith("ground-dep-")) {
+      const g = groundTransfers[`leg-${n}`];
+      return { what: `Ground transfer · departure ${city(leg.origin)}`, det: [g?.departureVehicle, g?.passengers ? `${g.passengers} pax` : "", g?.departurePickup ? `from ${g.departurePickup}` : ""].filter(Boolean).join(" · "), editable: true };
+    }
+    if (key.startsWith("heli-leg-")) {
+      const h = heliTransfers[`leg-${n}`];
+      return {
+        what: `Helicopter transfer · ${[h?.depArrLocation || city(leg.destination), h?.destination].filter(Boolean).join(" → ")}`,
+        det: [h?.passengers ? `${h.passengers} pax` : "", h?.luggageDetails].filter(Boolean).join(" · "),
+        editable: true
+      };
+    }
+    if (key === "limo") return { what: "VIP limousine", det: "", editable: false };
+    if (key === "heli") return { what: "Helicopter transfer", det: "", editable: false };
+    if (key === "catering") return { what: "Catering", det: "", editable: false };
+    if (key === "deicing") return { what: "De-icing protection", det: "", editable: false };
+    if (key === "carbon") return { what: "Carbon offset", det: "", editable: false };
+    if (key.startsWith("custom-")) {
+      const cs = customServices.find((x) => `custom-${x.id}` === key);
+      return { what: cs?.name || "Service", det: cs?.details || "", editable: true };
+    }
+    return { what: key, det: "", editable: false };
+  };
+  const setSvcSelling = (key: string, v: number) => {
+    const k = `leg-${legKeyOf(key)}`;
+    if (key.startsWith("ground-arr-")) setGroundTransfers((m) => ({ ...m, [k]: { ...m[k], arrivalPrice: v } }));
+    else if (key.startsWith("ground-dep-")) setGroundTransfers((m) => ({ ...m, [k]: { ...m[k], departurePrice: v } }));
+    else if (key.startsWith("heli-leg-")) setHeliTransfers((m) => ({ ...m, [k]: { ...m[k], clientPrice: v } }));
+    else if (key === "limo") setLimousinePrice(v);
+    else if (key === "heli") setHelicopterPrice(v);
+    else if (key === "catering") setCateringPrice(v);
+    else if (key === "deicing") setDeicingPrice(v);
+    else if (key === "carbon") setCarbonOffsetPrice(v);
+    else if (key.startsWith("custom-")) setCustomServices((list) => list.map((x) => (`custom-${x.id}` === key ? { ...x, price: v } : x)));
+  };
+  const removeSvc = (key: string) => {
+    const k = `leg-${legKeyOf(key)}`;
+    if (key.startsWith("ground-")) {
+      const g: any = { ...(groundTransfers[k] || {}) };
+      if (key.startsWith("ground-arr-")) g.arrivalRequired = false;
+      else g.departureRequired = false;
+      const nextT = { ...groundTransfers, [k]: g };
+      const nextE = { ...groundLegsEnabled, [k]: Boolean(g.arrivalRequired || g.departureRequired) };
+      setGroundTransfers(nextT);
+      setGroundLegsEnabled(nextE);
+      if (!Object.values(nextE).some(Boolean)) {
+        setHasGroundTransport(false);
+        setServiceOptions((o: any) => ({ ...o, limousine: false }));
+      }
+    } else if (key.startsWith("heli-leg-")) {
+      const nextE = { ...heliLegsEnabled, [k]: false };
+      setHeliLegsEnabled(nextE);
+      if (!Object.values(nextE).some(Boolean)) {
+        setHasHeliTransfer(false);
+        setServiceOptions((o: any) => ({ ...o, helicopter: false }));
+      }
+    } else if (key === "limo") setServiceOptions((o: any) => ({ ...o, limousine: false }));
+    else if (key === "heli") setServiceOptions((o: any) => ({ ...o, helicopter: false }));
+    else if (key === "catering") setServiceOptions((o: any) => ({ ...o, catering: false }));
+    else if (key === "deicing") setServiceOptions((o: any) => ({ ...o, deicing: false }));
+    else if (key === "carbon") setServiceOptions((o: any) => ({ ...o, carbonOffset: false }));
+    else if (key.startsWith("custom-")) setCustomServices((list) => list.filter((x) => `custom-${x.id}` !== key));
+    setServiceBuying((m) => {
+      const out = { ...m };
+      delete out[key];
+      return out;
+    });
+    setLineOverrides((m) => {
+      const out = { ...m };
+      delete out[key];
+      return out;
+    });
+    if (openSvc === key) setOpenSvc(null);
+  };
+  const addSvc = (kind: string, legNo: number) => {
+    const k = `leg-${legNo}`;
+    const leg: any = displayLegs[legNo - 1] || {};
+    const paxHere = legPaxOf(legNo - 1);
+    if (kind === "ground-arr" || kind === "ground-dep") {
+      const g: any = groundTransfers[k] || {
+        arrivalRequired: false,
+        arrivalDropoff: "",
+        arrivalVehicle: "Sedan",
+        arrivalPrice: 0,
+        departureRequired: false,
+        departurePickup: "",
+        departureVehicle: "Sedan",
+        departurePrice: 0,
+        passengers: paxHere,
+        specialRequests: ""
+      };
+      setGroundTransfers((m) => ({ ...m, [k]: { ...g, ...(kind === "ground-arr" ? { arrivalRequired: true } : { departureRequired: true }) } }));
+      setGroundLegsEnabled((m) => ({ ...m, [k]: true }));
+      setHasGroundTransport(true);
+      setServiceOptions((o: any) => ({ ...o, limousine: true }));
+      setOpenSvc(`${kind}-${k}`);
+    } else if (kind === "heli") {
+      setHeliTransfers((m) => ({
+        ...m,
+        [k]: m[k] || {
+          transferType: "arrival",
+          passengers: paxHere,
+          prefType: "",
+          depArrLocation: leg.destination?.city || leg.destination?.name || "",
+          destination: "",
+          clientPrice: 0,
+          luggageDetails: "",
+          specialRequests: ""
+        }
+      }));
+      setHeliLegsEnabled((m) => ({ ...m, [k]: true }));
+      setHasHeliTransfer(true);
+      setServiceOptions((o: any) => ({ ...o, helicopter: true }));
+      setOpenSvc(`heli-${k}`);
+    } else if (kind === "catering" || kind === "deicing" || kind === "carbonOffset") {
+      setServiceOptions((o: any) => ({ ...o, [kind]: true }));
+    } else {
+      const id = uid("svc");
+      setCustomServices((list) => [...list, { id, name: "", details: "", price: 0, leg: legNo }]);
+      setOpenSvc(`custom-${id}`);
+    }
+    setAddSvcOpen(false);
+  };
+  const svcEditor = (key: string) => {
+    const k = `leg-${legKeyOf(key)}`;
+    const g: any = groundTransfers[k] || {};
+    const h: any = heliTransfers[k] || {};
+    const vehicles = ["Sedan", "SUV", "Van", "Luxury"];
+    if (key.startsWith("ground-arr-") || key.startsWith("ground-dep-")) {
+      const arr = key.startsWith("ground-arr-");
+      return (
+        <div className="grid3">
+          <div>
+            <label className="f">{arr ? "Drop-off" : "Pick-up"}</label>
+            <input
+              className="in"
+              value={arr ? g.arrivalDropoff || "" : g.departurePickup || ""}
+              placeholder={arr ? "Hotel or address" : "Hotel or address"}
+              onChange={(e) => setGroundTransfers((m) => ({ ...m, [k]: { ...m[k], [arr ? "arrivalDropoff" : "departurePickup"]: e.target.value } }))}
+            />
+          </div>
+          <div>
+            <label className="f">Vehicle</label>
+            <select
+              className="in"
+              value={arr ? g.arrivalVehicle || "Sedan" : g.departureVehicle || "Sedan"}
+              onChange={(e) => setGroundTransfers((m) => ({ ...m, [k]: { ...m[k], [arr ? "arrivalVehicle" : "departureVehicle"]: e.target.value as any } }))}
+            >
+              {vehicles.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="f">Passengers</label>
+            <input
+              className="in"
+              type="number"
+              min={1}
+              value={g.passengers || ""}
+              onChange={(e) => setGroundTransfers((m) => ({ ...m, [k]: { ...m[k], passengers: Math.max(1, parseInt(e.target.value) || 1) } }))}
+            />
+          </div>
+        </div>
+      );
+    }
+    if (key.startsWith("heli-leg-"))
+      return (
+        <div className="grid4">
+          <div>
+            <label className="f">From</label>
+            <input className="in" value={h.depArrLocation || ""} onChange={(e) => setHeliTransfers((m) => ({ ...m, [k]: { ...m[k], depArrLocation: e.target.value } }))} />
+          </div>
+          <div>
+            <label className="f">To</label>
+            <input className="in" value={h.destination || ""} placeholder="Heliport or place" onChange={(e) => setHeliTransfers((m) => ({ ...m, [k]: { ...m[k], destination: e.target.value } }))} />
+          </div>
+          <div>
+            <label className="f">Passengers</label>
+            <input
+              className="in"
+              type="number"
+              min={1}
+              value={h.passengers || ""}
+              onChange={(e) => setHeliTransfers((m) => ({ ...m, [k]: { ...m[k], passengers: Math.max(1, parseInt(e.target.value) || 1) } }))}
+            />
+          </div>
+          <div>
+            <label className="f">Luggage</label>
+            <input className="in" value={h.luggageDetails || ""} placeholder="e.g. luggage by road" onChange={(e) => setHeliTransfers((m) => ({ ...m, [k]: { ...m[k], luggageDetails: e.target.value } }))} />
+          </div>
+        </div>
+      );
+    if (key.startsWith("custom-")) {
+      const cs = customServices.find((x) => `custom-${x.id}` === key);
+      if (!cs) return null;
+      const upd = (patch: any) => setCustomServices((list) => list.map((x) => (x.id === cs.id ? { ...x, ...patch } : x)));
+      return (
+        <div className="grid3">
+          <div>
+            <label className="f">Service</label>
+            <input className="in" autoFocus={!cs.name} value={cs.name} placeholder="e.g. Catering · VIP menu" onChange={(e) => upd({ name: e.target.value })} />
+          </div>
+          <div>
+            <label className="f">Details</label>
+            <input className="in" value={cs.details} placeholder="e.g. 4 pax" onChange={(e) => upd({ details: e.target.value })} />
+          </div>
+          <div>
+            <label className="f">Leg</label>
+            <select className="in" value={Number(cs.leg) || 1} onChange={(e) => upd({ leg: Number(e.target.value) })}>
+              {displayLegs.map((l: any, j) => (
+                <option key={j} value={j + 1}>
+                  Leg {j + 1} · {l.origin?.icao || "?"} → {l.destination?.icao || "?"}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  // ---- step 1 · client ----
+  const fromCurator = Boolean(sourceRequest || (sourceTrip as any)?.agentEmail || searchParams.get("curator"));
+  const needsAssistant = sendDocsTo !== "owner" || signsAgreement === "assistant";
+  const renderP1 = () => (
+    <div className="card">
+      <h2>1 · Client</h2>
+      <div className="qbp-g2">
+        <div>
+          <label className="f">Account (who pays)</label>
+          <select
+            className="in"
+            value={activeAccount && accounts.some((a) => a.accountNumber === selectedAccountId || a.id === selectedAccountId) ? activeAccount.accountNumber || activeAccount.id : ""}
+            onChange={(e) => {
+              const acc = accounts.find((a) => (a.accountNumber || a.id) === e.target.value);
+              if (acc) handleSelectAccount(acc);
+            }}
+          >
+            <option value="" disabled>
+              {activeAccount?.name ? `${activeAccount.name} (not a saved account)` : "Choose the account"}
+            </option>
+            {accounts.map((a) => (
+              <option key={a.accountNumber || a.id} value={a.accountNumber || a.id}>
+                {a.name}
+                {a.accountNumber ? ` · ${a.accountNumber}` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="f">Authorised owner</label>
+          {accountPeople.length ? (
+            <select className="in" value={selectedOwnerPerson?.id || ""} onChange={(e) => handleSelectOwnerPerson(e.target.value)}>
+              {!selectedOwnerPerson && <option value="">Choose the owner</option>}
+              {accountPeople.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.fullName}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input className="in" value={leadPaxName} placeholder="Full name" onChange={(e) => setLeadPaxName(e.target.value)} />
+          )}
+        </div>
+        <div>
+          <label className="f">Send documents to</label>
+          <select
+            className="in"
+            value={sendDocsTo}
+            onChange={(e) => {
+              const v = e.target.value as "owner" | "assistant" | "both";
+              setSendDocsTo(v);
+              setIsHandledByPa(v !== "owner" || signsAgreement === "assistant");
+            }}
+          >
+            <option value="owner">Owner</option>
+            <option value="assistant">Assistant</option>
+            <option value="both">Owner and assistant</option>
+          </select>
+        </div>
+        <div>
+          <label className="f">Signs the agreement</label>
+          <select
+            className="in"
+            value={signsAgreement}
+            onChange={(e) => {
+              const v = e.target.value as "owner" | "assistant";
+              setSignsAgreement(v);
+              setIsHandledByPa(sendDocsTo !== "owner" || v === "assistant");
+            }}
+          >
+            <option value="owner">Owner</option>
+            <option value="assistant">Assistant</option>
+          </select>
+        </div>
+        {needsAssistant && (
+          <div>
+            <label className="f">Assistant</label>
+            {assistantCandidates.length ? (
+              <select className="in" value={paContactId || ""} onChange={(e) => handleSelectAssistant(e.target.value)}>
+                <option value="">Choose the assistant</option>
+                {assistantCandidates.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.role ? ` · ${a.role}` : ""}
+                  </option>
+                ))}
+                <option value="__manual__">Someone else…</option>
+              </select>
+            ) : null}
+            {(!assistantCandidates.length || paContactId === "__manual__") && (
+              <div className="qbp-g2" style={{ marginTop: assistantCandidates.length ? 8 : 0 }}>
+                <input className="in" value={paName} placeholder="Assistant name" onChange={(e) => setPaName(e.target.value)} />
+                <input className="in" value={paEmail} placeholder="Email" onChange={(e) => setPaEmail(e.target.value)} />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      {fromCurator ? (
+        <div className="mu" style={{ marginTop: 10 }}>
+          {curatorName ? `Curator ${curatorName}` : "Curator"}
+          {sourceRequest ? (
+            <>
+              {" "}
+              · from <Ref value={String(sourceRequest.requestNumber || sourceRequest.id)} />
+            </>
+          ) : null}
+        </div>
+      ) : (
+        <div className="qbp-g2" style={{ marginTop: 12 }}>
+          <div>
+            <label className="f">Curator</label>
+            <select
+              className="in"
+              value={pickedCurator?.email || ""}
+              onChange={(e) => {
+                const c = curatorChoices.find((x) => x.email === e.target.value) || null;
+                setPickedCurator(c);
+                setSendToCurator(Boolean(c));
+                if (c) setSendToClient(false);
+              }}
+            >
+              <option value="">None · direct client</option>
+              {pickedCurator && !curatorChoices.some((c) => c.email === pickedCurator.email) && <option value={pickedCurator.email}>{pickedCurator.name}</option>}
+              {curatorChoices.map((c) => (
+                <option key={c.email} value={c.email}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="f">Source</label>
+            <select className="in" value={quoteSource} onChange={(e) => setQuoteSource(e.target.value)}>
+              {["Phone", "Email", "Website", "WhatsApp", "Referral", "Walk-in"].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // ---- step 2 · legs and passengers ----
+  const renderP2 = () => {
+    const reqNotes = sourceRequest ? String((sourceRequest as any).notes || sourceRequest.specialRequests || "").trim() : "";
+    const species = ["Dog", "Cat", "Bird", "Falcon", "Other"];
+    const travels = ["In cabin, in carrier", "In cabin, on leash", "In hold"];
+    return (
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <h2 style={{ margin: 0 }}>2 · Legs and passengers</h2>
+          <div className="seg qbp-seg">
+            {(
+              [
+                ["one_way", "One way"],
+                ["round_trip", "Round trip"],
+                ["multi_leg", "Multi-leg"]
+              ] as [TripType, string][]
+            ).map(([t, label]) => (
+              <button key={t} type="button" className={tripType === t ? "on" : ""} onClick={() => switchTripType(t)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mu" style={{ marginTop: 6 }}>
+          {sourceRequest ? (
+            <>
+              Filled in from <Ref value={String(sourceRequest.requestNumber || sourceRequest.id)} />. Every field stays editable.
+              {reqNotes ? <div>Curator notes: {reqNotes}</div> : null}
+            </>
+          ) : (
+            "New quote without a request: start typing; arrival fills itself from the flight time."
+          )}
+        </div>
+        <table className="qbp-legs" style={{ marginTop: 10 }}>
+          <thead>
+            <tr>
+              <th style={{ width: 34 }}>Leg</th>
+              <th>From</th>
+              <th>To</th>
+              <th style={{ width: 112 }}>Date</th>
+              <th style={{ width: 92 }}>Departs</th>
+              <th style={{ width: 92 }}>Arrives</th>
+              <th style={{ width: 72 }}>Pax</th>
+              <th className="c" style={{ width: 48 }}>
+                Pets
+              </th>
+              <th className="c" style={{ width: 64 }}>
+                Weapons
+              </th>
+              {displayLegs.length > 1 && tripType === "multi_leg" ? <th style={{ width: 28 }} /> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {displayLegs.map((l: any, i) => {
+              const pax = legPaxOf(i);
+              const over = minSeats > 0 && pax > minSeats;
+              const pe = petsOnLeg(i);
+              const we = weaponsOnLeg(i);
+              return (
+                <tr key={l.id || i}>
+                  <td>{i + 1}</td>
+                  <td>
+                    <AirportInput value={l.origin} onPick={(a) => setLegRoute(i, "origin", a)} />
+                  </td>
+                  <td>
+                    <AirportInput value={l.destination} onPick={(a) => setLegRoute(i, "destination", a)} invalid={Boolean(l.origin?.icao && l.origin?.icao === l.destination?.icao)} />
+                  </td>
+                  <td>
+                    <input
+                      className="in"
+                      placeholder="dd mm"
+                      value={dateDraft[i] !== undefined ? dateDraft[i] : fmtLegDate(l.flightDate)}
+                      onFocus={() => setDateDraft((d) => ({ ...d, [i]: l.flightDate ? fmtLegDate(l.flightDate) : "" }))}
+                      onChange={(e) => setDateDraft((d) => ({ ...d, [i]: e.target.value }))}
+                      onBlur={(e) => {
+                        const iso = parseLegDate(e.target.value, l.flightDate);
+                        if (iso) setLegRoute(i, "flightDate", iso);
+                        else if (e.target.value.trim()) toast("Type the date as dd mm, e.g. 18 12.", "error");
+                        setDateDraft((d) => {
+                          const n = { ...d };
+                          delete n[i];
+                          return n;
+                        });
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="in"
+                      placeholder="hhmm"
+                      defaultValue={l.departureTime || ""}
+                      key={`dep-${i}-${l.departureTime || ""}`}
+                      onBlur={(e) => {
+                        const v = fmtTime(e.target.value);
+                        e.target.value = v;
+                        if (v !== (l.departureTime || "")) setLegRoute(i, "departureTime", v);
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                    />
+                  </td>
+                  <td>
+                    <input className="in" placeholder="auto" readOnly value={legArrival(l)} style={{ background: "#fff", color: "var(--ink)" }} title="Worked out from the departure time and the flight time" />
+                  </td>
+                  <td>
+                    <input
+                      className="in"
+                      type="number"
+                      min={1}
+                      value={pax}
+                      style={over ? { borderColor: "#c9473e" } : undefined}
+                      onChange={(e) => setLegPax(i, parseInt(e.target.value) || 1)}
+                    />
+                  </td>
+                  <td className="c">{pe || <span className="mu">0</span>}</td>
+                  <td className="c">{we || <span className="mu">0</span>}</td>
+                  {displayLegs.length > 1 && tripType === "multi_leg" ? (
+                    <td>
+                      <span className="link" title="Remove this leg" onClick={() => removeLeg(i)}>
+                        ✕
+                      </span>
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {minSeats > 0 && displayLegs.some((_, i) => legPaxOf(i) > minSeats) && (
+          <div className="mu" style={{ color: "var(--red)", marginTop: 4 }}>
+            A leg has more passengers than the smallest option’s seats ({minSeats}). That option cannot be sent.
+          </div>
+        )}
+        <div className="mu" style={{ marginTop: 4 }}>
+          Passengers are set per leg. Passenger fees “per pax” take the number of their leg. Pets and weapons count from the leg ticks below.
+        </div>
+        <div style={{ marginTop: 6 }}>
+          <span className="link" onClick={addLeg}>
+            + Add leg
+          </span>{" "}
+          <span className="mu">· times: type 1800 or 930, they become 18:00 and 09:30</span>
+        </div>
+
+        <h3 style={{ marginTop: 18 }}>Luggage</h3>
+        <div className="qbp-g4" style={{ marginTop: 8 }}>
+          <div>
+            <label className="f">Suitcases</label>
+            <input className="in" type="number" min={0} value={luggagePieces} onChange={(e) => setLuggagePieces(Math.max(0, parseInt(e.target.value) || 0))} />
+          </div>
+          <div>
+            <label className="f">Carry-on bags</label>
+            <input className="in" type="number" min={0} value={carryOnBags} onChange={(e) => setCarryOnBags(Math.max(0, parseInt(e.target.value) || 0))} />
+          </div>
+          <div style={{ gridColumn: "span 2" }}>
+            <label className="f">Oversize items</label>
+            <input className="in" value={oversizeItems} placeholder="Golf bag ×1, skis ×2" onChange={(e) => setOversizeItems(e.target.value)} />
+          </div>
+        </div>
+
+        <div
+          className="qbp-tg"
+          style={{ marginTop: 16 }}
+          role="switch"
+          aria-checked={hasPets}
+          onClick={() => {
+            const on = !hasPets;
+            setHasPets(on);
+            if (on && pets.length === 0) setPets([{ ...newPetRow(), weightKg: 0 }]);
+          }}
+        >
+          <span className={`qbp-sw ${hasPets ? "on" : ""}`} />
+          <b>Pets on board</b>
+          <span className="mu">{hasPets ? `${pets.length} pet(s)` : "None"}</span>
+        </div>
+        {hasPets && (
+          <>
+            <table style={{ marginTop: 6 }}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Species</th>
+                  <th>Breed</th>
+                  <th>Weight kg</th>
+                  <th>Travels</th>
+                  {displayLegs.map((_, k) => (
+                    <th key={k} className="c">
+                      L{k + 1}
+                    </th>
+                  ))}
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {pets.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <input className="in" value={p.name} placeholder="Name" onChange={(e) => setPets(pets.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)))} />
+                    </td>
+                    <td>
+                      <select className="in" value={p.species} onChange={(e) => setPets(pets.map((x) => (x.id === p.id ? { ...x, species: e.target.value } : x)))}>
+                        {Array.from(new Set([...species, p.species])).map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <input className="in" value={p.breed} placeholder="Breed" onChange={(e) => setPets(pets.map((x) => (x.id === p.id ? { ...x, breed: e.target.value } : x)))} />
+                    </td>
+                    <td>
+                      <input
+                        className="in"
+                        inputMode="decimal"
+                        value={p.weightKg ? String(p.weightKg) : ""}
+                        placeholder="kg"
+                        style={p.weightKg ? undefined : { borderColor: "#e0a73a" }}
+                        onChange={(e) => setPets(pets.map((x) => (x.id === p.id ? { ...x, weightKg: Math.max(0, Number(e.target.value.replace(/[^0-9.]/g, "")) || 0) } : x)))}
+                      />
+                    </td>
+                    <td>
+                      <select className="in" value={p.travels} onChange={(e) => setPets(pets.map((x) => (x.id === p.id ? { ...x, travels: e.target.value } : x)))}>
+                        {Array.from(new Set([...travels, p.travels])).map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </td>
+                    {displayLegs.map((_, k) => (
+                      <td key={k} className="c">
+                        <input type="checkbox" checked={!p.legs || p.legs.includes(k)} onChange={() => setPets(pets.map((x) => (x.id === p.id ? { ...x, legs: tickLeg(x.legs, k) } : x)))} />
+                      </td>
+                    ))}
+                    <td>
+                      <span
+                        className="link"
+                        onClick={() => {
+                          const left = pets.filter((x) => x.id !== p.id);
+                          setPets(left);
+                          if (!left.length) setHasPets(false);
+                        }}
+                      >
+                        Remove
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <span className="link" onClick={() => setPets([...pets, { ...newPetRow(), weightKg: 0 }])}>
+              + Add pet
+            </span>
+          </>
+        )}
+
+        <div
+          className="qbp-tg"
+          style={{ marginTop: 12 }}
+          role="switch"
+          aria-checked={hasWeapons}
+          onClick={() => {
+            const on = !hasWeapons;
+            setHasWeapons(on);
+            if (on && weapons.length === 0) setWeapons([{ id: uid("wpn"), type: "", count: 1, clearance: "Not yet declared", permit: "" }]);
+          }}
+        >
+          <span className={`qbp-sw ${hasWeapons ? "on" : ""}`} />
+          <b>Weapons on board</b>
+          <span className="mu">{hasWeapons ? `${weapons.length} declared` : "None"}</span>
+        </div>
+        {hasWeapons && (
+          <>
+            <table style={{ marginTop: 6 }}>
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th style={{ width: 80 }}>Count</th>
+                  <th>Clearance</th>
+                  <th>Permit</th>
+                  {displayLegs.map((_, k) => (
+                    <th key={k} className="c">
+                      L{k + 1}
+                    </th>
+                  ))}
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {weapons.map((w) => {
+                  const upd = (patch: Partial<WeaponItem>) => setWeapons(weapons.map((x) => (x.id === w.id ? { ...x, ...patch } : x)));
+                  return (
+                    <tr key={w.id}>
+                      <td>
+                        <input className="in" value={w.type} placeholder="Type" onChange={(e) => upd({ type: e.target.value })} />
+                      </td>
+                      <td>
+                        <input className="in" type="number" min={1} value={w.count} onChange={(e) => upd({ count: Math.max(1, parseInt(e.target.value) || 1) })} />
+                      </td>
+                      <td>
+                        <select className="in" value={w.clearance} onChange={(e) => upd({ clearance: e.target.value as WeaponItem["clearance"] })}>
+                          <option>Not yet declared</option>
+                          <option>Pending</option>
+                          <option>Cleared</option>
+                        </select>
+                      </td>
+                      <td>
+                        <input className="in" value={w.permit} placeholder="Permit no." onChange={(e) => upd({ permit: e.target.value })} />
+                      </td>
+                      {displayLegs.map((_, k) => (
+                        <td key={k} className="c">
+                          <input type="checkbox" checked={!w.legs || w.legs.includes(k)} onChange={() => upd({ legs: tickLeg(w.legs, k) })} />
+                        </td>
+                      ))}
+                      <td>
+                        <span
+                          className="link"
+                          onClick={() => {
+                            const left = weapons.filter((x) => x.id !== w.id);
+                            setWeapons(left);
+                            if (!left.length) setHasWeapons(false);
+                          }}
+                        >
+                          Remove
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <span className="link" onClick={() => setWeapons([...weapons, { id: uid("wpn"), type: "", count: 1, clearance: "Not yet declared", permit: "" }])}>
+              + Add weapon
+            </span>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  // ---- step 3 · aircraft and options ----
+  const opSelect = (value: string | undefined, onChange: (id: string, name: string) => void) => (
+    <select
+      className="in"
+      value={value && opChoices.some((o) => o.id === value) ? value : ""}
+      onChange={(e) => {
+        const o = opChoices.find((x) => x.id === e.target.value);
+        if (o) onChange(o.id, o.name);
+      }}
+    >
+      <option value="" disabled>
+        Choose the operator
+      </option>
+      {opChoices.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.name}
+        </option>
+      ))}
+    </select>
+  );
+  const acSelect = (value: string | undefined, onChange: (name: string) => void) => (
+    <select className="in" value={value && acNames.includes(value) ? value : ""} onChange={(e) => e.target.value && onChange(e.target.value)}>
+      <option value="" disabled>
+        {value && !acNames.includes(value) ? value : "Choose the aircraft"}
+      </option>
+      {acNames.map((n) => (
+        <option key={n}>{n}</option>
+      ))}
+    </select>
+  );
+  const moneyInput = (value: number, onCommit: (v: number) => void, key: string) => (
+    <input
+      className="in"
+      inputMode="decimal"
+      defaultValue={value ? String(value) : ""}
+      key={`${key}-${value}`}
+      placeholder="0"
+      onBlur={(e) => {
+        const v = r2(Number(e.target.value.replace(/[^0-9.]/g, "")) || 0);
+        if (v !== r2(value)) onCommit(v);
+      }}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+    />
+  );
+  const lavOf = (l: any) => (l?.lavatoryOnBoard === false ? "None" : l?.lavatoryType || "Enclosed");
+  const setLav = (v: string, leg?: number) => {
+    setADetail("lavatoryOnBoard", v !== "None", leg);
+    if (v !== "None") setADetail("lavatoryType", v, leg);
+  };
+  const renderOptionABody = () => {
+    const same = sameAircraftOnAllLegs || displayLegs.length < 2;
+    const l0: any = displayLegs[0] || {};
+    if (same)
+      return (
+        <div className="card" style={{ background: "#fafbfc" }}>
+          <h3>All legs · one aircraft, one operator</h3>
+          <div className="qbp-g3" style={{ marginTop: 10 }}>
+            <div>
+              <label className="f">Operator (internal only)</label>
+              {opSelect(l0.operatorId || selectedOperatorId, (id) => setAOperator(id))}
+            </div>
+            <div>
+              <label className="f">Aircraft</label>
+              {acSelect(l0.aircraft?.name || selectedAircraft?.name, (n) => setAAircraft(n))}
+            </div>
+            <div>
+              <label className="f">Buying price · whole trip, all-inclusive</label>
+              {moneyInput(effectiveOperatorFlightCost, setABuyingTotal, "buyA")}
+            </div>
+          </div>
+          <div className="mu" style={{ marginTop: 6 }}>
+            Operator not in the list?{" "}
+            <span className="link" onClick={() => setLegacyOpen(legacyOpen === "operator" ? "" : "operator")}>
+              {legacyOpen === "operator" ? "Close" : "Add a new operator"}
+            </span>
+          </div>
+          <details style={{ marginTop: 12 }} open>
+            <summary className="link">Aircraft details, photos and floating fleet</summary>
+            <div className="qbp-g4" style={{ marginTop: 10 }}>
+              <div>
+                <label className="f">Built</label>
+                <input className="in" value={l0.yearOfMake ?? ""} onChange={(e) => setADetail("yearOfMake", e.target.value.replace(/[^0-9]/g, "").slice(0, 4))} />
+              </div>
+              <div>
+                <label className="f">Refurbished</label>
+                <input className="in" value={l0.yearOfRefurbishment ?? ""} onChange={(e) => setADetail("yearOfRefurbishment", e.target.value.replace(/[^0-9]/g, "").slice(0, 4))} />
+              </div>
+              <div>
+                <label className="f">Seats</label>
+                <input
+                  className="in"
+                  value={l0.seats ?? l0.aircraft?.passengers ?? ""}
+                  onChange={(e) => setADetail("seats", Number(e.target.value.replace(/[^0-9]/g, "")) || undefined)}
+                />
+              </div>
+              <div>
+                <label className="f">Lavatory</label>
+                <select className="in" value={lavOf(l0)} onChange={(e) => setLav(e.target.value)}>
+                  <option>Enclosed</option>
+                  <option>Semi-private</option>
+                  <option>None</option>
+                </select>
+              </div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <label className="f">Photos printed on the quote, agreement and flight brief</label>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+                {photoTile(customExteriorPhoto || selectedAircraft?.imageExterior || "", "Exterior", () => pickPhoto("exterior"))}
+                {photoTile(customCabinPhoto || selectedAircraft?.imageInterior || "", "Cabin", () => pickPhoto("cabin"))}
+                {uploadedPhotos.map((p, i) =>
+                  photoTile(
+                    p.url,
+                    `Extra ${i + 1}`,
+                    () => pickPhoto("extra"),
+                    () => setUploadedPhotos((prev) => prev.filter((x) => x.id !== p.id))
+                  )
+                )}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className="link"
+                  onClick={() => pickPhoto("extra")}
+                  onKeyDown={(e) => e.key === "Enter" && pickPhoto("extra")}
+                  style={{ width: 120, height: 76, borderRadius: 6, border: "1px dashed #c8cdd3", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                >
+                  + Add photo
+                </div>
+              </div>
+              <div className="mu" style={{ marginTop: 6 }}>
+                Exterior and cabin are the standard two. Extra photos print only when added. Chosen from the operator’s file or uploaded.
+              </div>
+            </div>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, cursor: "pointer" }}>
+              <input type="checkbox" checked={floatingFleet} onChange={(e) => setFloatingFleet(e.target.checked)} /> <b>Floating fleet</b>{" "}
+              <span className="mu">· documents add: the aircraft may differ in interior and year of manufacture, at the operator’s choice</span>
+            </label>
+          </details>
+        </div>
+      );
+    return (
+      <>
+        {displayLegs.map((l: any, i) => (
+          <div className="qbp-leg" key={l.id || i}>
+            <div className="hd" onClick={() => setOpenLegCard(openLegCard === i ? -1 : i)}>
+              <b>Leg {i + 1}</b>
+              <span className="s">
+                {l.origin?.icao || "?"} → {l.destination?.icao || "?"}
+                {l.flightDate ? ` · ${fmtLegDate(l.flightDate)}` : ""}
+              </span>
+              <span>{l.aircraft?.name || "No aircraft"}</span>
+              <span className="mu">{opNameOf(l.operatorId) || "No operator"}</span>
+              <b style={{ marginLeft: "auto" }}>{money(l.buyingPrice || 0)}</b>
+              <span className="chev">{openLegCard === i ? "▴" : "▾"}</span>
+            </div>
+            {openLegCard === i && (
+              <div className="bd">
+                <div className="qbp-g3" style={{ marginTop: 10 }}>
+                  <div>
+                    <label className="f">Operator (internal only)</label>
+                    {opSelect(l.operatorId, (id) => setAOperator(id, i))}
+                  </div>
+                  <div>
+                    <label className="f">Aircraft</label>
+                    {acSelect(l.aircraft?.name, (n) => setAAircraft(n, i))}
+                  </div>
+                  <div>
+                    <label className="f">Buying price · this leg</label>
+                    {moneyInput(l.buyingPrice || 0, (v) => updateLegField(i, "buyingPrice", v), `buyA${i}`)}
+                  </div>
+                </div>
+                <details style={{ marginTop: 10 }}>
+                  <summary className="link">Aircraft details and photos</summary>
+                  <div className="qbp-g4" style={{ marginTop: 10 }}>
+                    <div>
+                      <label className="f">Built</label>
+                      <input className="in" value={l.yearOfMake ?? ""} onChange={(e) => setADetail("yearOfMake", e.target.value.replace(/[^0-9]/g, "").slice(0, 4), i)} />
+                    </div>
+                    <div>
+                      <label className="f">Refurbished</label>
+                      <input className="in" value={l.yearOfRefurbishment ?? ""} onChange={(e) => setADetail("yearOfRefurbishment", e.target.value.replace(/[^0-9]/g, "").slice(0, 4), i)} />
+                    </div>
+                    <div>
+                      <label className="f">Seats</label>
+                      <input className="in" value={l.seats ?? l.aircraft?.passengers ?? ""} onChange={(e) => setADetail("seats", Number(e.target.value.replace(/[^0-9]/g, "")) || undefined, i)} />
+                    </div>
+                    <div>
+                      <label className="f">Lavatory</label>
+                      <select className="in" value={lavOf(l)} onChange={(e) => setLav(e.target.value, i)}>
+                        <option>Enclosed</option>
+                        <option>Semi-private</option>
+                        <option>None</option>
+                      </select>
+                    </div>
+                  </div>
+                  {i === 0 && (
+                    <>
+                      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>
+                        {photoTile(customExteriorPhoto || l.aircraft?.imageExterior || "", "Exterior", () => pickPhoto("exterior"))}
+                        {photoTile(customCabinPhoto || l.aircraft?.imageInterior || "", "Cabin", () => pickPhoto("cabin"))}
+                      </div>
+                      <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }}>
+                        <input type="checkbox" checked={floatingFleet} onChange={(e) => setFloatingFleet(e.target.checked)} /> <b>Floating fleet</b>
+                      </label>
+                    </>
+                  )}
+                </details>
+              </div>
+            )}
+          </div>
+        ))}
+        <div className="mu" style={{ marginTop: 8 }}>
+          Operator not in the list?{" "}
+          <span className="link" onClick={() => setLegacyOpen(legacyOpen === "operator" ? "" : "operator")}>
+            {legacyOpen === "operator" ? "Close" : "Add a new operator"}
+          </span>
+        </div>
+      </>
+    );
+  };
+  const renderOptionBBody = (o: QuoteOption) => {
+    if (o.sameAircraft !== false)
+      return (
+        <div className="card" style={{ background: "#fafbfc" }}>
+          <h3>All legs · one aircraft, one operator</h3>
+          <div className="qbp-g3" style={{ marginTop: 10 }}>
+            <div>
+              <label className="f">Operator (internal only)</label>
+              {opSelect(o.operatorId, (id, name) => patchOpt(o.letter, { operatorId: id, operatorName: name }))}
+            </div>
+            <div>
+              <label className="f">Aircraft</label>
+              {acSelect(o.aircraftName, (n) => {
+                const ac = acByName(n);
+                patchOpt(o.letter, { aircraftName: n, category: ac?.categoryLabel || o.category, seats: ac?.passengers ?? o.seats, image: (ac as any)?.imageExterior || o.image });
+              })}
+            </div>
+            <div>
+              <label className="f">Buying price · whole trip, all-inclusive</label>
+              {moneyInput(Number(o.buyingTotal) || 0, (v) => patchOpt(o.letter, { buyingTotal: v }), `buy${o.letter}`)}
+            </div>
+          </div>
+          <details style={{ marginTop: 12 }}>
+            <summary className="link">Aircraft details and floating fleet</summary>
+            <div className="qbp-g4" style={{ marginTop: 10 }}>
+              <div>
+                <label className="f">Built</label>
+                <input className="in" value={o.year ?? ""} onChange={(e) => patchOpt(o.letter, { year: Number(e.target.value.replace(/[^0-9]/g, "").slice(0, 4)) || null })} />
+              </div>
+              <div>
+                <label className="f">Seats</label>
+                <input className="in" value={o.seats ?? ""} onChange={(e) => patchOpt(o.letter, { seats: Number(e.target.value.replace(/[^0-9]/g, "")) || null })} />
+              </div>
+              <div>
+                <label className="f">Lavatory</label>
+                <select className="in" value={o.lavatory === false ? "None" : "Enclosed"} onChange={(e) => patchOpt(o.letter, { lavatory: e.target.value !== "None" })}>
+                  <option>Enclosed</option>
+                  <option>None</option>
+                </select>
+              </div>
+              <div>
+                <label className="f">Registration</label>
+                <input className="in" value={o.registration || ""} onChange={(e) => patchOpt(o.letter, { registration: e.target.value.toUpperCase() })} />
+              </div>
+            </div>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, cursor: "pointer" }}>
+              <input type="checkbox" checked={Boolean(o.floatingFleet)} onChange={(e) => patchOpt(o.letter, { floatingFleet: e.target.checked })} /> <b>Floating fleet</b>{" "}
+              <span className="mu">· documents add: the aircraft may differ in interior and year of manufacture, at the operator’s choice</span>
+            </label>
+          </details>
+        </div>
+      );
+    return (
+      <>
+        {displayLegs.map((l: any, i) => {
+          const ol = o.legs?.[i] || { legNo: i + 1, operatorName: "", aircraftName: "", buying: 0 };
+          return (
+            <div className="qbp-leg" key={i}>
+              <div className="hd" onClick={() => setOpenLegCard(openLegCard === i ? -1 : i)}>
+                <b>Leg {i + 1}</b>
+                <span className="s">
+                  {l.origin?.icao || "?"} → {l.destination?.icao || "?"}
+                  {l.flightDate ? ` · ${fmtLegDate(l.flightDate)}` : ""}
+                </span>
+                <span>{ol.aircraftName || "No aircraft"}</span>
+                <span className="mu">{ol.operatorName || "No operator"}</span>
+                <b style={{ marginLeft: "auto" }}>{money(Number(ol.buying) || 0)}</b>
+                <span className="chev">{openLegCard === i ? "▴" : "▾"}</span>
+              </div>
+              {openLegCard === i && (
+                <div className="bd">
+                  <div className="qbp-g3" style={{ marginTop: 10 }}>
+                    <div>
+                      <label className="f">Operator (internal only)</label>
+                      {opSelect(ol.operatorId, (id, name) => patchOptLeg(o.letter, i, { operatorId: id, operatorName: name }))}
+                    </div>
+                    <div>
+                      <label className="f">Aircraft</label>
+                      {acSelect(ol.aircraftName, (n) => {
+                        const ac = acByName(n);
+                        patchOptLeg(o.letter, i, { aircraftName: n, category: ac?.categoryLabel, seats: ac?.passengers ?? ol.seats });
+                      })}
+                    </div>
+                    <div>
+                      <label className="f">Buying price · this leg</label>
+                      {moneyInput(Number(ol.buying) || 0, (v) => patchOptLeg(o.letter, i, { buying: v }), `buy${o.letter}${i}`)}
+                    </div>
+                  </div>
+                  <details style={{ marginTop: 10 }}>
+                    <summary className="link">Aircraft details and photos</summary>
+                    <div className="qbp-g3" style={{ marginTop: 10 }}>
+                      <div>
+                        <label className="f">Built</label>
+                        <input className="in" value={ol.year ?? ""} onChange={(e) => patchOptLeg(o.letter, i, { year: Number(e.target.value.replace(/[^0-9]/g, "").slice(0, 4)) || null })} />
+                      </div>
+                      <div>
+                        <label className="f">Seats</label>
+                        <input className="in" value={ol.seats ?? ""} onChange={(e) => patchOptLeg(o.letter, i, { seats: Number(e.target.value.replace(/[^0-9]/g, "")) || null })} />
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </>
+    );
+  };
+  const renderP3 = () => {
+    const o = curOpt === "A" ? null : optB(curOpt);
+    const same = o ? o.sameAircraft !== false : sameAircraftOnAllLegs || displayLegs.length < 2;
+    return (
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <h2 style={{ margin: 0 }}>3 · Aircraft and options</h2>
+          <span className="mu">Up to 4 options · each covers every leg</span>
+        </div>
+        <div className="tabs" style={{ marginTop: 8 }}>
+          {optLetters.map((k) => (
+            <a key={k} className={k === curOpt ? "on" : ""} onClick={() => setActiveOptionLetter(k as OptionLetter)}>
+              Option {k} · {money(priceOf(k).total)}
+            </a>
+          ))}
+          {!isBookingRevision && optLetters.length < 4 && <a onClick={addOption}>+ Add option</a>}
+        </div>
+        <div
+          className="qbp-tg"
+          role="switch"
+          aria-checked={same}
+          onClick={() => (o ? toggleSameB(o) : displayLegs.length > 1 && toggleSameA())}
+          style={displayLegs.length < 2 ? { cursor: "default" } : undefined}
+        >
+          <span className={`qbp-sw ${same ? "on" : ""}`} />
+          <div>
+            <b>Same aircraft and operator on all legs</b>
+            <div className="mu">{same ? "One buying price for the whole trip" : "Each leg has its own operator, aircraft and price"}</div>
+          </div>
+        </div>
+        <div style={{ marginTop: 12 }}>{o ? renderOptionBBody(o) : renderOptionABody()}</div>
+        {o && (
+          <div style={{ marginTop: 10, textAlign: "right" }}>
+            <span className="link" style={{ color: "var(--red)" }} onClick={() => removeOption(o.letter)}>
+              Remove option {o.letter}
+            </span>
+          </div>
+        )}
+        <input ref={extraPhotoRef} type="file" accept="image/*" multiple hidden onChange={onPhotoPicked} />
+      </div>
+    );
+  };
+
+  // ---- step 4 · services ----
+  const renderP4 = () => {
+    const showMargins = servicesApplyMargins && canSeeMargins;
+    const addKinds: [string, string][] = [
+      ["ground-arr", "Ground transfer · arrival"],
+      ["ground-dep", "Ground transfer · departure"],
+      ["heli", "Helicopter transfer"],
+      ["catering", "Catering"],
+      ["deicing", "De-icing protection"],
+      ["carbonOffset", "Carbon offset"],
+      ["custom", "Other service"]
+    ];
+    return (
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", position: "relative" }}>
+          <h2 style={{ margin: 0 }}>4 · Services</h2>
+          <button type="button" className="btn sm" onClick={() => setAddSvcOpen(!addSvcOpen)}>
+            + Add service
+          </button>
+          {addSvcOpen && (
+            <div className="qbp-menu">
+              {displayLegs.map((l: any, j) => (
+                <div key={j}>
+                  <div className="mu" style={{ padding: "6px 10px 2px" }}>
+                    Leg {j + 1} · {l.origin?.icao || "?"} → {l.destination?.icao || "?"}
+                  </div>
+                  {addKinds
+                    .filter(([k]) => j === 0 || !["catering", "deicing", "carbonOffset"].includes(k))
+                    .map(([k, label]) => (
+                      <a key={k} onClick={() => addSvc(k, j + 1)}>
+                        {label}
+                      </a>
+                    ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="qbp-tg" style={{ marginTop: 12 }} role="switch" aria-checked={servicesApplyMargins} onClick={() => setServicesApplyMargins(!servicesApplyMargins)}>
+          <span className={`qbp-sw ${servicesApplyMargins ? "on" : ""}`} />
+          <div>
+            <b>Apply trip margins to services</b>
+            <div className="mu">
+              {servicesApplyMargins
+                ? `On · company ${marginTier.pct} % and Curator ${agentMarginTierPct} % added on top of each selling price`
+                : "Off · client pays the selling price; the company keeps the difference"}
+            </div>
+          </div>
+        </div>
+        {engine.services.length === 0 ? (
+          <div className="mu" style={{ marginTop: 12 }}>
+            No services yet. Use + Add service for ground transfers, a helicopter, catering or anything else.
+          </div>
+        ) : (
+          <table className="qbp-tight" style={{ marginTop: 10 }}>
+            <thead>
+              <tr>
+                <th>Leg</th>
+                <th>Service</th>
+                <th style={{ textAlign: "right" }}>Buying</th>
+                <th style={{ textAlign: "right" }}>Selling</th>
+                {canSeeMargins && (
+                  <th style={{ textAlign: "right" }}>
+                    Company
+                    <br />
+                    extra
+                  </th>
+                )}
+                {showMargins && (
+                  <>
+                    <th>
+                      Company
+                      <br />
+                      margin
+                    </th>
+                    <th>
+                      Curator
+                      <br />
+                      mark-up
+                    </th>
+                  </>
+                )}
+                <th style={{ textAlign: "right" }}>
+                  Client
+                  <br />
+                  price
+                </th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {engine.services.map((x) => {
+                const meta = svcMeta(x.key);
+                const open = openSvc === x.key;
+                return (
+                  <React.Fragment key={x.key}>
+                    <tr>
+                      <td>{x.leg}</td>
+                      <td style={{ minWidth: 130 }}>
+                        {meta.editable ? (
+                          <span className="qbp-svcname" onClick={() => setOpenSvc(open ? null : x.key)} title="Edit the details">
+                            {meta.what || "New service"}
+                          </span>
+                        ) : (
+                          meta.what
+                        )}
+                        {meta.det ? <div className="mu">{meta.det}</div> : null}
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        <input
+                          className="in qbp-num"
+                          inputMode="decimal"
+                          defaultValue={x.cost}
+                          key={`b-${x.key}-${x.cost}`}
+                          onBlur={(e) => {
+                            const v = r2(Number(e.target.value.replace(/[^0-9.]/g, "")) || 0);
+                            setServiceBuying((m) => ({ ...m, [x.key]: v }));
+                          }}
+                          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                        />
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        <input
+                          className="in qbp-num"
+                          inputMode="decimal"
+                          defaultValue={x.selling}
+                          key={`s-${x.key}-${x.selling}`}
+                          style={x.selling < x.cost ? { borderColor: "#e0675e" } : undefined}
+                          onBlur={(e) => {
+                            const v = r2(Number(e.target.value.replace(/[^0-9.]/g, "")) || 0);
+                            if (v !== x.selling) {
+                              // Selling starts at the buying price: keep the buying price where the desk typed it
+                              if (serviceBuying[x.key] === undefined) setServiceBuying((m) => ({ ...m, [x.key]: x.cost }));
+                              setSvcSelling(x.key, v);
+                            }
+                          }}
+                          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                        />
+                      </td>
+                      {canSeeMargins && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{x.extra ? money(x.extra) : "—"}</td>}
+                      {showMargins && (
+                        <>
+                          <td style={{ whiteSpace: "nowrap" }}>{ovCell(`line:${x.key}`, "cm", x.cm, x.selling, x.cmOverridden)}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>{hasCuratorOnQuote || x.mk > 0 ? ovCell(`line:${x.key}`, "mk", x.mk, r2(x.selling + x.cm), x.mkOverridden) : "—"}</td>
+                        </>
+                      )}
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <b>{money(x.client)}</b>
+                      </td>
+                      <td>
+                        <span className="link" title="Remove" onClick={() => removeSvc(x.key)}>
+                          ✕
+                        </span>
+                      </td>
+                    </tr>
+                    {open && (
+                      <tr>
+                        <td />
+                        <td colSpan={canSeeMargins ? (showMargins ? 8 : 6) : 5} style={{ background: "#fafbfc" }}>
+                          {svcEditor(x.key)}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        <div className="mu" style={{ marginTop: 8 }}>
+          Selling starts at the buying price; type a higher selling price to add company profit. The difference is always the company’s; the Curator earns on services only when the switch is on.
+        </div>
+      </div>
+    );
+  };
+
+  // ---- step 5 · passenger fees ----
+  const updFee = (id: string, patch: Partial<FeeRow>) => setFeeRows((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const renderP5 = () => {
+    const pFees = new Map(engine.fees.map((f) => [f.key, f]));
+    return (
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h2 style={{ margin: 0 }}>5 · Passenger fees and taxes</h2>
+          <button type="button" className="btn sm" onClick={() => setFeeRows((rows) => [...rows, { id: uid("fee"), leg: 1, side: "Arrival", desc: "", amount: 0, how: "pax" }])}>
+            + Add fee
+          </button>
+        </div>
+        <p className="s" style={{ margin: "6px 0 10px" }}>
+          Each fee belongs to one leg and one side of it. “Both” makes two lines with their own values. Fees print at cost; their company margin and Curator mark-up are added into that leg’s charter price.
+        </p>
+        <table style={{ tableLayout: "fixed" }}>
+          <thead>
+            <tr>
+              <th style={{ width: 96 }}>Leg</th>
+              <th style={{ width: 128 }}>Applies at</th>
+              <th>Description</th>
+              <th style={{ width: 86 }}>Amount {curSym}</th>
+              <th style={{ width: 104 }}>Charged</th>
+              <th style={{ width: 96, textAlign: "right" }}>At cost</th>
+              <th style={{ width: 70 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {feeRows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="mu">
+                  No passenger fees on this quote. Add one per leg and side.
+                </td>
+              </tr>
+            )}
+            {feeRows.map((r, idx) => {
+              const l: any = displayLegs[r.leg - 1];
+              const ap = l ? (r.side === "Departure" ? l.origin?.icao : l.destination?.icao) || "" : "";
+              const cost = l ? feeCostOfRow(r) : 0;
+              const pf = pFees.get(`fee-${r.id}`);
+              return (
+                <React.Fragment key={r.id}>
+                  <tr>
+                    <td>
+                      <select className="in" value={r.leg} onChange={(e) => updFee(r.id, { leg: Number(e.target.value) })}>
+                        {displayLegs.map((_, j) => (
+                          <option key={j} value={j + 1}>
+                            Leg {j + 1}
+                          </option>
+                        ))}
+                        {!l && <option value={r.leg}>Leg {r.leg} (removed)</option>}
+                      </select>
+                      <div className="mu">{l ? `${l.origin?.icao || "?"}→${l.destination?.icao || "?"}` : "leg removed"}</div>
+                    </td>
+                    <td>
+                      <select
+                        className="in"
+                        value={r.side}
+                        onChange={(e) => {
+                          if (e.target.value === "Both") {
+                            setFeeRows((rows) => {
+                              const out = rows.map((x) => (x.id === r.id ? { ...x, side: "Departure" as const } : x));
+                              out.splice(idx + 1, 0, { id: uid("fee"), leg: r.leg, side: "Arrival", desc: "", amount: 0, how: r.how });
+                              return out;
+                            });
+                          } else updFee(r.id, { side: e.target.value as FeeRow["side"] });
+                        }}
+                      >
+                        <option>Departure</option>
+                        <option>Arrival</option>
+                        <option value="Both">Both (adds a second line)</option>
+                      </select>
+                      <div className="mu">{ap ? `at ${ap}` : ""}</div>
+                    </td>
+                    <td>
+                      <input className="in" value={r.desc} placeholder={`${r.side} charge${ap ? ` ${ap}` : ""}`} onChange={(e) => updFee(r.id, { desc: e.target.value })} />
+                    </td>
+                    <td>
+                      <input
+                        className="in"
+                        inputMode="decimal"
+                        defaultValue={r.amount ? String(r.amount) : ""}
+                        key={`fa-${r.id}-${r.amount}`}
+                        placeholder="0"
+                        onBlur={(e) => {
+                          const v = r2(Number(e.target.value.replace(/[^0-9.]/g, "")) || 0);
+                          if (v !== r.amount) updFee(r.id, { amount: v });
+                        }}
+                        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                      />
+                    </td>
+                    <td>
+                      <select className="in" value={r.how} onChange={(e) => updFee(r.id, { how: e.target.value as FeeRow["how"] })}>
+                        <option value="pax">Per pax</option>
+                        <option value="flat">Flat</option>
+                      </select>
+                      <div className="mu">{r.how === "pax" ? `${l ? legPaxOf(r.leg - 1) : 0} pax` : "once"}</div>
+                    </td>
+                    <td style={{ textAlign: "right" }}>{money(cost)}</td>
+                    <td>
+                      <span
+                        className="link"
+                        onClick={() => {
+                          setFeeRows((rows) => rows.filter((x) => x.id !== r.id));
+                          setLineOverrides((m) => {
+                            const out = { ...m };
+                            delete out[`fee-${r.id}`];
+                            return out;
+                          });
+                        }}
+                      >
+                        Remove
+                      </span>
+                    </td>
+                  </tr>
+                  {canSeeMargins && (
+                    <tr>
+                      <td colSpan={7} className="qbp-sub">
+                        <span style={{ display: "inline-flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
+                          <span>Into leg {r.leg} charter</span>
+                          {pf ? (
+                            <>
+                              <span>Company margin {ovCell(`line:${pf.key}`, "cm", pf.cm, pf.cost, pf.cmOverridden, true)}</span>
+                              <span>
+                                Curator mark-up{" "}
+                                {hasCuratorOnQuote || pf.mk > 0 ? ovCell(`line:${pf.key}`, "mk", pf.mk, r2(pf.cost + pf.cm), pf.mkOverridden, true) : <b>{money(0)}</b>}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="mu">Margins appear once the fee has an amount.</span>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            <tr>
+              <td colSpan={5} style={{ textAlign: "right" }} className="s">
+                Passenger fees · at cost on documents
+              </td>
+              <td style={{ textAlign: "right" }}>
+                <b>{money(passengerFeesLineAtCost)}</b>
+              </td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  // ---- step 6 · price ----
+  const renderP6 = () => {
+    const letter = curOpt;
+    const { e, taxes, total, same } = priceOf(letter);
+    const b = e.charter.buying;
+    const cmO = charterOverrideOf(letter, "cm") !== null;
+    const mkO = charterOverrideOf(letter, "mk") !== null;
+    const tierTxt = `tier ${Math.round(e.tierPct * 10) / 10} % from buying`;
+    return (
+      <>
+        <div className="card">
+          <h2>6 · Price</h2>
+          <div className="tabs">
+            {optLetters.map((k) => (
+              <a key={k} className={k === letter ? "on" : ""} onClick={() => setActiveOptionLetter(k as OptionLetter)}>
+                {optLetters.length > 1 ? `Option ${k}` : "Quote"} · {money(priceOf(k).total)}
+              </a>
+            ))}
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th />
+                <th style={{ textAlign: "right" }}>Cost</th>
+                {canSeeMargins && (
+                  <>
+                    <th>Company</th>
+                    <th>Curator</th>
+                  </>
+                )}
+                <th style={{ textAlign: "right" }}>Client</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <b>Charter</b>
+                  <div className="mu">
+                    {same ? "one price, all legs" : "priced per leg"} · {tierTxt}
+                  </div>
+                </td>
+                <td style={{ textAlign: "right" }}>{money(b)}</td>
+                {canSeeMargins && (
+                  <>
+                    <td>{ovCell(letter, "cm", e.charter.cm, b, cmO)}</td>
+                    <td>{hasCuratorOnQuote || e.charter.mk > 0 ? ovCell(letter, "mk", e.charter.mk, r2(b + e.charter.cm), mkO) : <span className="mu">No Curator</span>}</td>
+                  </>
+                )}
+                <td style={{ textAlign: "right" }}>{money(r2(b + e.charter.cm + e.charter.mk))}</td>
+              </tr>
+              <tr>
+                <td>
+                  <b>Passenger fees</b>
+                  <div className="mu">margins go into the charter price</div>
+                </td>
+                <td style={{ textAlign: "right" }}>{money(e.feeCost)}</td>
+                {canSeeMargins && (
+                  <>
+                    <td>
+                      {money(e.feeCm)}
+                      {e.fees.length > 0 && (
+                        <div className="mu">
+                          <span className="link" onClick={() => goToStage(5)}>
+                            override per line
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                    <td>{money(e.feeMk)}</td>
+                  </>
+                )}
+                <td style={{ textAlign: "right" }}>{money(r2(e.feeCost + e.feeCm + e.feeMk))}</td>
+              </tr>
+              <tr>
+                <td>
+                  <b>Services</b>
+                  <div className="mu">{servicesApplyMargins ? "trip margins on" : "at your selling price"}</div>
+                </td>
+                <td style={{ textAlign: "right" }}>{money(e.svcBuying)}</td>
+                {canSeeMargins && (
+                  <>
+                    <td>
+                      {money(r2(e.svcExtra + e.svcCm))}
+                      {e.services.length > 0 && (
+                        <div className="mu">
+                          extra {money(e.svcExtra)}
+                          {servicesApplyMargins ? ` + margin ${money(e.svcCm)}` : ""}
+                        </div>
+                      )}
+                    </td>
+                    <td>{money(e.svcMk)}</td>
+                  </>
+                )}
+                <td style={{ textAlign: "right" }}>{money(e.svcClient)}</td>
+              </tr>
+              <tr>
+                <td>
+                  <b>Taxes</b>
+                  <div className="mu">
+                    {taxExempt ? (
+                      `exempt · ${exemptWording}`
+                    ) : (
+                      <>
+                        per leg, Settings → Taxes ·{" "}
+                        <span className="link" onClick={() => setShowTaxLines(!showTaxLines)}>
+                          {showTaxLines ? "hide tax lines" : "tax lines"}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </td>
+                <td />
+                {canSeeMargins && (
+                  <>
+                    <td />
+                    <td />
+                  </>
+                )}
+                <td style={{ textAlign: "right" }}>{taxRulesState === "ready" || taxExempt ? money(taxes) : "—"}</td>
+              </tr>
+              <tr>
+                <td>
+                  <b>Total</b>
+                </td>
+                <td style={{ textAlign: "right" }}>
+                  <b>{money(r2(b + e.feeCost + e.svcBuying))}</b>
+                </td>
+                {canSeeMargins && (
+                  <>
+                    <td>
+                      <b>{money(e.company)}</b>
+                    </td>
+                    <td>
+                      <b>{money(e.curator)}</b>
+                    </td>
+                  </>
+                )}
+                <td style={{ textAlign: "right" }}>
+                  <b>{money(total)}</b>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="mu" style={{ marginTop: 8 }}>
+            Overrides accept {curSym} or %. The app stores the {curSym} amount and shows it first; the % is a hint. Every override is logged with name and time.
+            {canSeeMargins ? "" : " Margins are hidden for your role."}
+          </div>
+          <div
+            className="qbp-tg"
+            style={{ marginTop: 14, cursor: canOverride ? "pointer" : "default" }}
+            role="switch"
+            aria-checked={taxExempt}
+            onClick={() => canOverride && setTaxExempt(!taxExempt)}
+          >
+            <span className={`qbp-sw ${taxExempt ? "on" : ""}`} />
+            <div>
+              <b>Exempt this quote from all taxes</b>
+              <div className="mu">
+                {taxExempt ? "On · all tax lines € 0.00 · logged" : "Off · taxes from the tax table, leg by leg"}
+                {canOverride ? "" : " · Super admin, Account manager or Finance can change this"}
+              </div>
+            </div>
+          </div>
+          {taxExempt && (
+            <div style={{ marginTop: 8 }}>
+              <label className="f">Wording on the agreement and invoice (from Settings)</label>
+              <select className="in" style={{ maxWidth: 520 }} value={exemptWording} disabled={!canOverride} onChange={(ev) => setTaxExemptWording(ev.target.value)}>
+                {exemptWordings.map((w) => (
+                  <option key={w}>{w}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="qbp-g3" style={{ marginTop: 12 }}>
+            <div>
+              <label className="f">Currency</label>
+              <select className="in" value={currency} onChange={(ev) => setCurrency(ev.target.value as typeof currency)}>
+                {["EUR", "USD", "GBP", "CHF"].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="f">{optionsActive ? "Valid for" : "Valid until"}</label>
+              {optionsActive ? (
+                <input className="in" readOnly value={`${optionsHours} hours (Settings)`} />
+              ) : (
+                <input className="in" value={validUntil} placeholder={`${singleHours} hours (Settings)`} onChange={(ev) => setValidUntil(ev.target.value)} />
+              )}
+            </div>
+            <div>
+              <label className="f">Charter on documents</label>
+              <input className="in" readOnly value={`${money(e.docCharter)} (incl. fee margins)`} />
+            </div>
+          </div>
+        </div>
+        {showTaxLines && !taxExempt && <div className="card">{renderTaxesCard()}</div>}
+        {hasCuratorOnQuote && canSeeMargins && (
+          <div className="card">
+            <h3>What the Curator sees{optLetters.length > 1 ? ` for option ${letter}` : ""}</h3>
+            <table className="qbp-tight">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th style={{ textAlign: "right" }}>Desk price</th>
+                  <th style={{ textAlign: "right" }}>Your mark-up</th>
+                </tr>
+              </thead>
+              <tbody>
+                {e.breakdown
+                  .filter((row) => row.item === "Charter" || row.desk > 0)
+                  .map((row) => (
+                    <tr key={row.item}>
+                      <td>{row.item === "Passenger fees" ? "Pax fees" : row.item}</td>
+                      <td style={{ textAlign: "right" }}>{money(row.desk)}</td>
+                      <td style={{ textAlign: "right" }}>{row.markup === null ? <span className="mu">None · desk price</span> : money(row.markup)}</td>
+                    </tr>
+                  ))}
+                <tr>
+                  <td>
+                    <b>Total</b>
+                  </td>
+                  <td />
+                  <td style={{ textAlign: "right" }}>
+                    <b>{money(e.curator)}</b>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div className="row">
+              <span>Client price</span>
+              <b>{money(total)}</b>
+            </div>
+            <div className="mu">Desk price = client price before the Curator’s mark-up. No company margin, buying price or company extra.</div>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  // ---- step 7 · review and send ----
+  const renderP7 = () => {
+    const booking = buildQuoteBooking(null, "send");
+    const doc = previewDoc === "quote" ? <QuotationDoc booking={booking} /> : <CharterAgreementDoc booking={booking} />;
+    const curatorTarget = sourceRequest?.agentName || curatorName;
+    const allSame = (sameAircraftOnAllLegs || displayLegs.length < 2) && extraOptions.every((o) => o.sameAircraft !== false);
+    const pages = optionsActive ? optionRows.length + 2 : 2;
+    const tick = (on: boolean) => (on ? "✓" : "×");
+    return (
+      <div className="card">
+        <h2>7 · Review and send</h2>
+        <div className="qbp-g2r">
+          <div>
+            {optionsActive && (
+              <div className="row">
+                <span>Recommended option</span>
+                <select className="in" style={{ width: 140 }} value={recommendedOption} onChange={(ev) => setRecommendedOption(ev.target.value as OptionLetter | "")}>
+                  {optionRows.map((o) => (
+                    <option key={o.letter} value={o.letter}>
+                      {o.letter}
+                    </option>
+                  ))}
+                  <option value="">None</option>
+                </select>
+              </div>
+            )}
+            <div className="row">
+              <span>Charter price per leg on documents</span>
+              {allSame && docPricePerLeg === null ? (
+                <span className="pill gr" style={{ cursor: "pointer" }} title="Click to print it anyway" onClick={() => setDocPricePerLeg(true)}>
+                  Not needed · same aircraft
+                </span>
+              ) : (
+                <span className={`pill ${docOptionsValue.showPricePerLeg ? "inf" : "gr"}`} style={{ cursor: "pointer" }} onClick={() => setDocPricePerLeg(!docOptionsValue.showPricePerLeg)}>
+                  {docOptionsValue.showPricePerLeg ? (allSame ? "Shown" : "Only for options priced per leg") : "Hidden"}
+                </span>
+              )}
+            </div>
+            <div className="row">
+              <span>Services</span>
+              <span className="qbp-toggle" onClick={() => setDocServicesOneLine(!docServicesOneLine)}>
+                {docServicesOneLine ? "One line; details on the services page" : "Itemised on page 1"}
+              </span>
+            </div>
+            <div className="row">
+              <span>Service prices on that page</span>
+              <span className="qbp-toggle" onClick={() => setDocServicePrices(!docServicePrices)}>
+                {docServicePrices ? "Shown, small print" : "Hidden"}
+              </span>
+            </div>
+            <div className="row">
+              <span>Send to</span>
+              <span>
+                {curatorTarget ? (
+                  <span className="qbp-toggle" title={curatorTarget} onClick={() => setSendToCurator(!sendToCurator)}>
+                    Curator {tick(sendToCurator)}
+                  </span>
+                ) : null}
+                {curatorTarget && !isBookingRevision ? " · " : ""}
+                {!isBookingRevision && (
+                  <span className="qbp-toggle" title={activeAccount?.email || "No email on the account"} onClick={() => setSendToClient(!sendToClient)}>
+                    client {tick(sendToClient)}
+                  </span>
+                )}
+                {" · "}
+                <span className="qbp-toggle" title={(activeAccount as any)?.phone || "No phone on the account"} onClick={() => setSendWhatsApp(!sendWhatsApp)}>
+                  WhatsApp {tick(sendWhatsApp)}
+                </span>
+              </span>
+            </div>
+          </div>
+          <div>
+            <div className="qbp-pdf" role="button" tabIndex={0} onClick={() => setPreviewOpen(true)} onKeyDown={(ev) => ev.key === "Enter" && setPreviewOpen(true)}>
+              <b>PDF · {pages} pages</b>
+              <div className="mu">
+                {optionsActive
+                  ? ["1 summary and comparison", ...optionRows.map((o) => `page for option ${o.letter}`), "services and terms"].join(" · ")
+                  : "1 aircraft, route and price · services and terms"}
+              </div>
+              <div className="mu" style={{ marginTop: 4 }}>
+                <span className="link">Open the preview</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        {!documentsAddUp && (
+          <div className="note" style={{ marginTop: 12 }}>
+            The document lines do not add up to the total. Check the price step before sending.
+          </div>
+        )}
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+          <button
+            type="button"
+            className="btn p"
+            disabled={saving || !documentsAddUp}
+            title={documentsAddUp ? undefined : "The document lines do not add up to the total"}
+            onClick={() => handleCompleteQuotation("send")}
+          >
+            {saving ? "Saving…" : isBookingRevision ? "Save booking revision" : "Send quote"}
+          </button>
+        </div>
+
+        {/* Full-size copy used for the PDF (off screen) */}
+        <div aria-hidden style={{ position: "fixed", left: -12000, top: 0, width: 820 }}>
+          <div id="qb-pdf-export">{doc}</div>
+        </div>
+        {previewOpen && (
+          <div style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,.6)", overflowY: "auto" }} onClick={() => setPreviewOpen(false)}>
+            <div style={{ maxWidth: 860, margin: "32px auto", padding: "0 16px" }} onClick={(ev) => ev.stopPropagation()}>
+              <div className="card" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "10px 14px" }}>
+                <div className="seg">
+                  {(["quote", "agreement"] as const).map((d) => (
+                    <button key={d} type="button" className={previewDoc === d ? "on" : ""} onClick={() => setPreviewDoc(d)}>
+                      {d === "quote" ? "Quote" : "Charter agreement"}
+                    </button>
+                  ))}
+                </div>
+                <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                  <button type="button" className="btn" onClick={() => setPreviewOpen(false)}>
+                    Back
+                  </button>
+                  <button type="button" className="btn p" disabled={downloading} onClick={() => handleDownloadPdf(booking)}>
+                    {downloading ? "Making the PDF…" : "Download"}
+                  </button>
+                </span>
+              </div>
+              {doc}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ---- the steps on the left, the quote and the checks on the right ----
+  const railSub = (n: number): string => {
+    switch (n) {
+      case 1:
+        return activeAccount?.name || "choose";
+      case 2: {
+        const started = displayLegs.some((l: any) => l.origin?.icao && l.destination?.icao);
+        if (!started) return "not started";
+        const stops = Array.from(new Set(displayLegs.flatMap((l: any) => [l.origin?.icao, l.destination?.icao]).filter(Boolean))).join(" · ");
+        return `${stops} · ${displayLegs.map((_, i) => legPaxOf(i)).join(" / ")} pax`;
+      }
+      case 3:
+        return `${optLetters.length} option(s)`;
+      case 4:
+        return engine.services.length ? `${engine.services.length} service(s)` : "none yet";
+      case 5:
+        return `${liveFeeRows.length} fees · ${money(passengerFeesLineAtCost)}`;
+      case 6:
+        return `from ${money(Math.min(...optLetters.map((k) => priceOf(k).total)))}`;
+      default:
+        return "";
+    }
+  };
+  const renderRail = () => (
+    <nav className="card qbp-rail">
+      {QB_STAGES.map(({ n, label }) => {
+        const active = n === stage;
+        const issues = quoteWarnings.filter((w) => w.stage === n).length;
+        const done = !active && n < stage;
+        const sub = railSub(n);
+        return (
+          <a key={n} role="button" tabIndex={0} className={`${active ? "on" : ""} ${done ? "dn" : ""}`} onClick={() => goToStage(n)} onKeyDown={(ev) => (ev.key === "Enter" || ev.key === " ") && goToStage(n)}>
+            <i className={issues && !active && n <= stagesSeen && !done ? "warn" : ""}>{done ? "✓" : n}</i>
+            <span>
+              {label}
+              {sub ? <small>{sub}</small> : null}
+            </span>
+          </a>
+        );
+      })}
+    </nav>
+  );
+  const renderQuotePanel = () => (
+    <aside>
+      <div className="card">
+        <div className="mu">{isBookingRevision ? "BOOKING REVISION" : "QUOTE"}</div>
+        <div style={{ fontSize: 18, margin: "2px 0" }}>
+          <Ref value={String(isBookingRevision ? versionLabel : formattedQuoteId)} />
+        </div>
+        <div className="mu">
+          {isBookingRevision ? "Revision of the booked trip" : optionsActive ? `Options quote · valid ${optionsHours} h after sending` : `Single quote · valid until ${validUntil || `${singleHours} h after sending`}`}
+        </div>
+        {optLetters.map((k) => (
+          <div className="row" key={k}>
+            <span>{optLetters.length > 1 ? `Option ${k}` : "Client total"}</span>
+            <b>{money(priceOf(k).total)}</b>
+          </div>
+        ))}
+        {canSeeMargins && (
+          <details style={{ marginTop: 8 }}>
+            <summary className="link" style={{ fontSize: 12 }}>
+              Internal figures
+            </summary>
+            {optLetters.map((k) => {
+              const { e } = priceOf(k);
+              return (
+                <div className="mu" style={{ marginTop: 6 }} key={k}>
+                  {optLetters.length > 1 ? <b>{k} · </b> : null}cost {money(r2(e.charter.buying + e.feeCost + e.svcBuying))} · company {money(e.company)} · Curator {money(e.curator)}
+                </div>
+              );
+            })}
+          </details>
+        )}
+      </div>
+      <div className="card">
+        <h3>Checks</h3>
+        {quoteWarnings.length === 0 ? (
+          <div className="mu" style={{ marginTop: 6 }}>
+            Nothing to fix
+          </div>
+        ) : (
+          quoteWarnings.map((w, i) => (
+            <div className="row" key={`${w.stage}-${i}`}>
+              <span className="s">{w.text}</span>
+              <span className="link" onClick={() => goToStage(w.stage)}>
+                Fix
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </aside>
+  );
+  const nextLabel = QB_STAGES[stage] ? QB_STAGES[stage].label : "";
 
   // Revising: wait for the version being revised instead of showing a blank builder
   if (effectiveReviseId && !sourceTrip) {
@@ -5053,21 +7521,28 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   return (
     <div className="space-y-5">
-      {/* Page header (prototype builder): title with the quote number, where it was built from, Cancel and Save draft */}
-      <div className="ph">
+      {/* Page header (prototype builder): breadcrumb, title with the quote number, where it was built from, Cancel and Save draft */}
+      <div className="ph qbp-ph">
         <div>
+          <div className="mu">{isBookingRevision ? "Bookings" : "Quotes"} / {effectiveReviseId ? (isBookingRevision ? "Revise booking" : "Revise quote") : "New quote"}</div>
           <h1>
             {effectiveReviseId ? (isBookingRevision ? "Revise booking" : "Revise quote") : "New quote"}{" "}
-            <Ref value={String(isBookingRevision ? versionLabel : formattedQuoteId)} style={{ fontSize: 18 }} />
+            <Ref value={String(isBookingRevision ? versionLabel : formattedQuoteId)} style={{ fontSize: 26 }} />
           </h1>
           <div className="s">
-            {[
-              sourceRequest ? `Built from ${sourceRequest.requestNumber || sourceRequest.id}` : effectiveReviseId ? "From the current version" : "New",
-              curatorName || sourceRequest?.agentName || "",
-              optionsActive ? "options quote" : "single quote"
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {sourceRequest ? (
+              <>
+                Built from <Ref value={String(sourceRequest.requestNumber || sourceRequest.id)} />
+                {[curatorName || sourceRequest.agentName || "", activeAccount?.name || sourceRequest.companyName || sourceRequest.clientName || ""]
+                  .filter(Boolean)
+                  .map((x) => ` · ${x}`)
+                  .join("")}
+              </>
+            ) : effectiveReviseId ? (
+              ["From the current version", curatorName, activeAccount?.name].filter(Boolean).join(" · ")
+            ) : (
+              "New quote · no request · choose the client and Curator (or none) in step 1"
+            )}
           </div>
         </div>
         <div className="acts">
@@ -5081,24 +7556,6 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           )}
         </div>
       </div>
-
-      {/* Built from the Curator's request */}
-      {sourceRequest && (
-        <div className="bg-[#EEF4FD] border border-[#C9DBF5] rounded-xl px-5 py-4 text-sm text-slate-800">
-          <div className="font-bold text-slate-900 inline-flex items-baseline gap-1">
-            Built from <IdMark id={sourceRequest.id} />
-          </div>
-          <p className="m-0 mt-1.5 leading-relaxed">
-            Everything {sourceRequest.agentName || "the Curator"} keyed in (client, legs and times, aircraft per leg, passengers,
-            luggage, pets, services and margin) is already filled in. Edit only what needs changing.
-          </p>
-          {((sourceRequest as any).notes || sourceRequest.specialRequests) && (
-            <p className="m-0 mt-1.5 leading-relaxed">
-              <span className="font-semibold">Curator notes:</span> {(sourceRequest as any).notes || sourceRequest.specialRequests}
-            </p>
-          )}
-        </div>
-      )}
 
       {/* Guided booking revision: what happens when you save (build pack §7 F9) */}
       {revisionEffect && (
@@ -5127,9 +7584,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       )}
 
       {/* Staged layout: steps on the left, the current stage, the running total on the right */}
-      <div style={{ display: "grid", gridTemplateColumns: "230px minmax(0,1fr) 260px", gap: 16, alignItems: "start" }}>
-        {renderStageList()}
-        <div className="min-w-0 space-y-5">
+      <div className="qbp-lay">
+        {renderRail()}
+        <div className="min-w-0 qbp-main">
+          {stage === 1 && renderP1()}
+          {stage === 2 && renderP2()}
+          {stage === 3 && renderP3()}
+          {stage === 4 && renderP4()}
+          {stage === 5 && renderP5()}
+          {stage === 6 && renderP6()}
+          {stage === 7 && renderP7()}
       {/* Builder rows */}
       <div className="space-y-6">
         {/* ===== STEP 01 · CLIENT, AUTHORISED OWNER AND ASSISTANT ===== */}
@@ -5416,7 +7880,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
 
         {/* ===== STAGES 2 (legs), 3 (aircraft) and 4 (passengers) ===== */}
-        <div className={`grid grid-cols-1 gap-6 ${stage >= 2 && stage <= 3 ? "" : "hidden"}`}>
+        <div className="hidden">
           <div className="space-y-6 min-w-0">
           {/* SECTION 2: ITINERARY */}
           <div id="qb-step-02" data-qb-step="02" className={`${stageCls(2)} scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
@@ -6481,7 +8945,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
 
         {/* ===== STEP 04a · OPERATOR SEARCH AND NEW OPERATOR ===== */}
-        <div id="qb-step-04a" data-qb-step="04a" className={`space-y-4 scroll-mt-6 ${stageCls(3)}`}>
+        <div id="qb-step-04a" data-qb-step="04a" className={`space-y-4 scroll-mt-6 ${legacyOpen === "operator" && stage === 3 ? "" : "hidden"}`}>
           {renderLegStrip(`${paxCount} pax · ${(displayLegs[0]?.aircraft as any)?.categoryLabel || selectedAircraft.categoryLabel || "Aircraft TBC"}`)}
 
           <div className="grid grid-cols-1 gap-6">
@@ -6769,8 +9233,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
 
         {/* ===== STEP 04 · OPTIONS A–D ===== */}
-        {!isBookingRevision && (
-          <div className={`mt-6 ${stageCls(3)}`}>
+        {false && (
+          <div className="hidden">
             <OptionsEditor
               enabled={optionsOn}
               onToggle={toggleOptions}
@@ -8384,31 +10848,18 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
       </div>
 
-          {stage === 7 && renderReviewStage()}
-          {stage === 7 && renderCuratorBreakdown()}
-
-          <div className="flex items-center justify-between gap-3 pt-1">
+          <div className="qbp-nav">
             <button type="button" className="btn" onClick={() => goToStage(stage - 1)} disabled={stage === 1}>
               Back
             </button>
-            {stage < 7 ? (
+            {stage < 7 && (
               <button type="button" className="btn p" onClick={() => goToStage(stage + 1)}>
-                Continue to {stage + 1} · {stage + 1 === 3 && optionsOn ? "Aircraft and options" : QB_STAGES[stage]?.label}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn p"
-                disabled={saving || !documentsAddUp}
-                title={documentsAddUp ? undefined : "The document lines do not add up to the total"}
-                onClick={() => handleCompleteQuotation("send")}
-              >
-                {saving ? "Saving…" : isBookingRevision ? "Save booking revision" : "Send quote"}
+                Continue · {nextLabel}
               </button>
             )}
           </div>
         </div>
-        {renderRightPanel()}
+        {renderQuotePanel()}
       </div>
     </div>
   );
