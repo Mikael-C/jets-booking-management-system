@@ -110,7 +110,19 @@
 .ds.cp header.cph a.lg{color:var(--ink);border-bottom:0;padding:0}
 .ds.cp header.cph .cp-search > div{width:180px !important}
 .ds.cp header.cph .cp-search input{width:180px !important}
-@media (max-width:1300px){.ds.cp header.cph{gap:14px;padding:12px 20px;flex-wrap:wrap}.ds.cp header.cph .cp-search{display:none}}
+/* Curator top bar: always one row. Logo, the menu (scrolls sideways if the window is very narrow), then the right-hand group */
+.ds.cp header.cph{flex-wrap:nowrap}
+.ds.cp header.cph>a.lg{flex-shrink:0;white-space:nowrap}
+.ds.cp header.cph .cp-nav{display:flex;align-items:center;gap:22px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.ds.cp header.cph .cp-nav::-webkit-scrollbar{display:none}
+.ds.cp header.cph .cp-nav a{white-space:nowrap;flex-shrink:0}
+.ds.cp header.cph .cp-right{margin-left:auto;display:flex;gap:12px;align-items:center;flex-shrink:0;white-space:nowrap}
+.ds.cp header.cph .cp-me{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-size:14px}
+.ds.cp header.cph .cp-first{display:none}
+@media (max-width:1760px){.ds.cp header.cph .cp-search{display:none}}
+@media (max-width:1600px){.ds.cp header.cph .cp-full{display:none}.ds.cp header.cph .cp-first{display:inline}}
+@media (max-width:1400px){.ds.cp header.cph{gap:14px;padding:12px 20px}.ds.cp header.cph .cp-nav{gap:14px}.ds.cp header.cph a,.ds.cp header.cph .cp-me{font-size:13px}.ds.cp header.cph .cp-right{gap:10px}}
+@media (max-width:1180px){.ds.cp header.cph{gap:10px;padding:10px 14px}.ds.cp header.cph .cp-nav{gap:11px}.ds.cp header.cph .cp-est{display:none}.ds.cp header.cph .lg{font-size:15px;gap:8px}}
 .ds.cp .wrap.curator-light{background:transparent;color:var(--ink)}
 .ds.cp .wrap{max-width:1120px;margin:0 auto;padding:26px 32px 60px}
 .ds .banner{background:#fbf0d9;border:1px solid #edd3a1;color:#5c4a1f;border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:14px}

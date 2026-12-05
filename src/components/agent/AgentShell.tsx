@@ -104,13 +104,15 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
             Curator
           </span>
         </Link>
-        {NAV.filter((item) => !(item as any).founding || String(me?.tier || "").toLowerCase() === "founding").map((item) => (
-          <Link key={item.href} href={item.href} className={isActive(item) ? "on" : ""}>
-            {item.label}
-            {badge(item)}
-          </Link>
-        ))}
-        <div style={{ marginLeft: "auto", display: "flex", gap: 12, alignItems: "center" }}>
+        <nav className="cp-nav">
+          {NAV.filter((item) => !(item as any).founding || String(me?.tier || "").toLowerCase() === "founding").map((item) => (
+            <Link key={item.href} href={item.href} className={isActive(item) ? "on" : ""}>
+              {item.label}
+              {badge(item)}
+            </Link>
+          ))}
+        </nav>
+        <div className="cp-right">
           <div className="cp-search">
             <GlobalSearch />
           </div>
@@ -118,15 +120,16 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
             Tokens <b>{me ? me.tokens : "–"}</b>
           </Link>
           <NotificationBell theme="dark" />
-          <Link href="/agent/estimate" className="link" style={{ borderBottom: "none", padding: 0 }}>
+          <Link href="/agent/estimate" className="link cp-est" style={{ borderBottom: "none", padding: 0 }}>
             Price estimate
           </Link>
           <Link href="/agent/requests/new" className="btn g" style={{ borderBottom: "none" }}>
             New request
           </Link>
           <div style={{ position: "relative" }}>
-            <button type="button" className="s" onClick={() => setShowUserMenu(!showUserMenu)} style={{ background: "none", border: 0, cursor: "pointer", padding: 0 }}>
-              {name}
+            <button type="button" className="s cp-me" title={name} onClick={() => setShowUserMenu(!showUserMenu)} style={{ background: "none", border: 0, cursor: "pointer", padding: 0 }}>
+              <span className="cp-full">{name}</span>
+              <span className="cp-first">{String(name || "").split(" ")[0]}</span>
             </button>
             {showUserMenu && (
               <div className="card" style={{ position: "absolute", right: 0, top: 28, width: 230, zIndex: 50, padding: 0, marginBottom: 0 }}>
