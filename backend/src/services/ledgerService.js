@@ -62,7 +62,10 @@ function normalizeNote(n, idx) {
     internalNote: n.internalNote || n.reason || '',
     cancellationFeePct: Number(n.cancellationFeePct) || 0,
     amount: round2(amount),
-    issuedAt: n.issuedAt || n.createdAt || toIsoFromGerman(n.issueDate || n.date) || null
+    issuedAt: n.issuedAt || n.createdAt || toIsoFromGerman(n.issueDate || n.date) || null,
+    // Sent to the Curator's trip page (older notes without the flag count as sent)
+    sharedWithCurator: n.sharedWithCurator !== false,
+    sharedAt: n.sharedAt || null
   };
 }
 

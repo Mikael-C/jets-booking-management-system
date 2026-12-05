@@ -559,6 +559,14 @@ router.post('/:id/share-with-curator', authorize('super_admin', 'admin', 'operat
   const ref = String((req.body && req.body.ref) || '').trim().slice(0, 60) || SHARE_LABEL[kind];
   const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
   recordSent(booking, { kind, ref, by, bookingId: booking.id || String(booking._id) });
+  // A credit note shows on the Curator's trip page once it is sent
+  if (kind === 'credit_note' && Array.isArray(booking.creditNotes)) {
+    booking.creditNotes = booking.creditNotes.map((n) => {
+      const v = n && typeof n.toObject === 'function' ? n.toObject() : n;
+      return v && (v.number === ref || v.creditNoteNumber === ref) ? { ...v, sharedWithCurator: true, sharedAt: new Date().toISOString() } : v;
+    });
+    booking.markModified('creditNotes');
+  }
   await booking.save();
   // Which document exactly: its reference, and for an invoice or credit note the amount (and due date)
   const detail = String((req.body && req.body.detail) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -635,6 +643,34 @@ router.post('/:id/choose-option', authorize('super_admin', 'admin', 'operations'
     details: `Option ${letter} confirmed by the desk (${how})${note ? ` · ${note}` : ''}`
   });
   res.json({ success: true, data: { option: letter, ref, id: nb.id || String(nb._id) } });
+});
+
+// POST /api/quotes/:id/decline · the client declined the quote (the desk records it, with a reason)
+router.post('/:id/decline', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
+  const doc = await findBooking(req.params.id);
+  if (!doc) return res.status(404).json({ success: false, message: 'Quote not found' });
+  if (isBookedStatus(doc)) return res.status(409).json({ success: false, message: 'This trip is booked; cancel the trip instead.' });
+  const reason = String((req.body && req.body.reason) || '').trim().slice(0, 80);
+  if (!reason) return res.status(400).json({ success: false, message: 'Choose the reason.' });
+  const note = String((req.body && req.body.note) || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
+  doc.declinedAt = new Date();
+  doc.declineReason = reason;
+  doc.declineNote = note;
+  doc.declinedBy = by;
+  doc.quoteStatus = 'declined';
+  await doc.save();
+  const token = String(doc.tripId || '').replace(/^TRI-/i, '');
+  const ref = `QUO-${token}-${String(Number(doc.quoteVersion) || 1).padStart(3, '0')}`;
+  if (doc.agentEmail) {
+    const text = `${ref} is closed as declined by the client (${reason})${note ? `: ${note}` : ''}.`;
+    await postToCurator(doc, { text, user: req.user }).catch(() => {});
+    curatorUser(doc.agentEmail)
+      .then((who) => who && notify(who, { event: 'quote_declined', ref, title: `Declined · ${ref}`, text, link: '/agent/quotes' }))
+      .catch(() => {});
+  }
+  await createAuditEntry({ user: req.user, action: 'QUOTE_DECLINED', entityType: 'Quote', entityId: ref, details: `${ref} declined · ${reason}${note ? ` · ${note}` : ''}` });
+  res.json({ success: true, data: { declinedAt: doc.declinedAt, reason } });
 });
 
 router.post('/:id/recheck', authorize('super_admin', 'admin', 'operations'), async (req, res) => {

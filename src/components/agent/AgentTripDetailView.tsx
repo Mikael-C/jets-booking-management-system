@@ -28,6 +28,7 @@ import {
 } from "./curatorUi";
 import { DeskThread, DeskThreadModal, MessageDeskButton } from "./DeskThread";
 import ClientTripPageCard from "./ClientTripPageCard";
+import CuratorCancelTripCard from "./CuratorCancelTripCard";
 import LegPassengersPanel from "@/components/trip/LegPassengersPanel";
 import CuratorBreakdownTable, { type BreakdownRow } from "./CuratorBreakdownTable";
 import { legInfo, type LegPerson, type LegRow } from "@/lib/legPassengers";
@@ -41,6 +42,10 @@ interface TripData {
   title: string;
   sub: string[];
   badges: { contract: "signed" | "awaiting"; open: number; missingPassports: number; cancelled: boolean };
+  cancellation?: {
+    request: { status: string; reason: string; note: string; at: string; answer?: string } | null;
+    cancelled: { at: string; reason: string; feePct: number; fee: number; refund: number } | null;
+  };
   currency: string;
   invoices: { number: string; label: string; amount: number; open: number; status: { text: string; tone: Tone } }[];
   canUploadProof: boolean;
@@ -84,6 +89,7 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
   const [changeText, setChangeText] = useState("");
   const [sendingChange, setSendingChange] = useState(false);
   const [paxLegsSaved, setPaxLegs] = useState<{ legs: LegRow[]; people: LegPerson[] } | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   if (!t) {
     return (
@@ -188,6 +194,11 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
               Ask for a change
             </button>
           )}
+          {!t.badges.cancelled && (
+            <button type="button" className="btn" onClick={() => setCancelling((x) => !x)}>
+              {t.cancellation?.request?.status === "requested" ? "Cancellation requested" : "Cancel trip…"}
+            </button>
+          )}
         </div>
       </div>
       <div className="status">
@@ -208,6 +219,21 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
                 .join(" · ") || "Everything is in place."}
         </span>
       </div>
+      {t.badges.cancelled && t.cancellation?.cancelled && (
+        <div className="note">
+          Cancelled · {t.cancellation.cancelled.reason} · fee {t.cancellation.cancelled.feePct} % ({money(t.cancellation.cancelled.fee, t.currency)})
+          {t.cancellation.cancelled.refund > 0.005 ? ` · ${money(t.cancellation.cancelled.refund, t.currency)} refunded to the client` : ""}
+        </div>
+      )}
+      {cancelling && !t.badges.cancelled && (
+        <CuratorCancelTripCard
+          bookingId={t.bookingId}
+          tripRef={refText(t.ref)}
+          request={t.cancellation?.request || null}
+          onClose={() => setCancelling(false)}
+          onDone={reload}
+        />
+      )}
       {changing && (
         <div className="card">
           <h2>Ask for a change · {refText(t.ref)}</h2>

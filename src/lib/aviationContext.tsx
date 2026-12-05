@@ -419,8 +419,9 @@ export const normalizeBooking = (b: any): Booking => {
           (leg?.flightTimeMinutes ? `${Math.floor(leg.flightTimeMinutes / 60)}h ${leg.flightTimeMinutes % 60}m` : "1h 15m")
         ),
         paxCount: Number(leg?.paxCount || 2),
-        flightNumber: String(leg?.flightNumber || "PEA501"),
-        aircraftRegistration: String(leg?.aircraftRegistration || aircraft.registration || "OE-FFB"),
+        // Registration and flight number come from the operator; empty until entered (never sample values)
+        flightNumber: /^PEA501$/i.test(String(leg?.flightNumber || "")) ? "" : String(leg?.flightNumber || ""),
+        aircraftRegistration: /^OE-FFB$/i.test(String(leg?.aircraftRegistration || "")) ? "" : String(leg?.aircraftRegistration || ""),
         aircraftType: leg?.aircraftType ? String(leg.aircraftType) : undefined,
         crew: Array.isArray(leg?.crew) ? leg.crew : [],
         passengers: Array.isArray(leg?.passengers) ? leg.passengers : [],
@@ -469,8 +470,8 @@ export const normalizeBooking = (b: any): Booking => {
         arrivalTimeLocal: "11:15",
         flightTimeFormatted: "1h 15m",
         paxCount: 2,
-        flightNumber: "PEA501",
-        aircraftRegistration: aircraft.registration || "OE-FFB",
+        flightNumber: "",
+        aircraftRegistration: "",
         crew: [],
         passengers: [],
         departureHandling: {
@@ -854,7 +855,8 @@ interface AviationContextType {
 
   // Operators
   operators: OperatorRecord[];
-  addOperator: (op: OperatorRecord) => void;
+  /** Adds an operator (saved on the backend); resolves with the saved record */
+  addOperator: (op: OperatorRecord) => Promise<OperatorRecord>;
   updateOperatorStatus: (opId: string, status: OperatorRecord["status"]) => void;
   updateOperatorChecklist: (opId: string, docId: string, status: "pass" | "fail" | "pending", notes?: string) => void;
 
@@ -2542,8 +2544,8 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
         arrivalTimeLocal: "12:15 h",
         flightTimeFormatted: formatFlightTime(flightMinutes),
         paxCount: req.paxCount || 2,
-        flightNumber: `OBL${randomSuffix}`,
-        aircraftRegistration: matchedAircraft.registration || "OE-FFB",
+        flightNumber: "",
+        aircraftRegistration: "",
         crew: [
           { role: "CMDR", name: "Capt. Audrain, Emmanuel", phone: "+43 664 8489 904" },
           { role: "F/O", name: "El Hassani Amrani, Hajar", phone: "+43 664 8489 928" }
@@ -2576,8 +2578,8 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
         arrivalTimeLocal: "17:15 h",
         flightTimeFormatted: formatFlightTime(flightMinutes),
         paxCount: req.paxCount || 2,
-        flightNumber: `OBL${randomSuffix}`,
-        aircraftRegistration: matchedAircraft.registration || "OE-FFB",
+        flightNumber: "",
+        aircraftRegistration: "",
         crew: [
           { role: "CMDR", name: "Capt. Audrain, Emmanuel", phone: "+43 664 8489 904" },
           { role: "F/O", name: "El Hassani Amrani, Hajar", phone: "+43 664 8489 928" }
@@ -3422,9 +3424,27 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     return persistedBooking;
   };
 
-  const addOperator = (op: OperatorRecord) => {
+  const addOperator = (op: OperatorRecord): Promise<OperatorRecord> => {
     setOperators((prev) => [op, ...prev]);
-    api.operators.create(op).catch((err) => console.log("Backend sync note:", err.message));
+    const saved = api.operators
+      .create(op)
+      .then((res: any) => {
+        // The backend's record (its id, checklist) replaces the local one; the same AOC returns the existing operator
+        const rec = res && (res.data || res);
+        if (rec && (rec._id || rec.id)) {
+          const merged = { ...op, ...rec, id: String(rec.id || rec._id) } as OperatorRecord;
+          setOperators((prev) => {
+            const others = prev.filter((o) => o.id !== op.id && o.id !== merged.id);
+            return [merged, ...others];
+          });
+          return merged;
+        }
+        return op;
+      })
+      .catch((err) => {
+        setOperators((prev) => prev.filter((o) => o.id !== op.id));
+        throw err;
+      });
     if (currentUser) {
       addAuditEntry({
         userEmail: currentUser.email,
@@ -3435,6 +3455,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
         details: `Added new operator: ${op.legalName} (${op.aocNumber})`
       });
     }
+    return saved;
   };
 
   const updateOperatorStatus = (opId: string, status: OperatorRecord["status"]) => {

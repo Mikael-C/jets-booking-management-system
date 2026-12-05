@@ -1,6 +1,6 @@
 "use client";
 import { Ref as Oref } from "@/components/ui/proto";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/Toaster";
@@ -20,9 +20,10 @@ import {
   useLoad,
   useOpenTripDocument
 } from "./curatorUi";
-import { DeskThreadModal, MessageDeskButton } from "./DeskThread";
+import { DeskThreadModal, MessageDeskButton, announceMessagesChanged } from "./DeskThread";
 import CuratorAgreementCard, { type CuratorAgreement } from "./CuratorAgreementCard";
 import CuratorBreakdownTable, { type BreakdownRow } from "./CuratorBreakdownTable";
+import { DECLINE_REASONS } from "@/lib/cancelReasons";
 
 interface QuoteData {
   id: string;
@@ -81,6 +82,7 @@ interface QuoteData {
     freeChangesLeft: number;
     recheck?: "pending" | "available" | "not_available" | null;
     agreementSent?: boolean;
+    declined?: { at: string; reason: string; note: string; by: string } | null;
     signPath?: string | null;
   };
   agreement?: CuratorAgreement | null;
@@ -126,11 +128,26 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
   const { data: q, error, loading, reload } = useLoad<QuoteData>(() => api.curator.quote(id), [id]);
   const { open, busy } = useOpenTripDocument();
   const [asking, setAsking] = useState(false);
+  // The client declines the quote: reason (required) and a note
+  const [declining, setDeclining] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
+  const [declineNote, setDeclineNote] = useState("");
   const [changeText, setChangeText] = useState("");
   const [working, setWorking] = useState<"change" | "confirm" | string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string; newRequest?: boolean } | null>(null);
   const [messaging, setMessaging] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
+  // Opening the quote reads the desk's messages about it, so the Requests count drops
+  const readKey = useRef("");
+  const threadKey = q ? String((q as any).id || (q as any).mongoId || "") : "";
+  useEffect(() => {
+    if (!threadKey || readKey.current === threadKey) return;
+    readKey.current = threadKey;
+    api.curator
+      .thread(threadKey)
+      .then(() => announceMessagesChanged())
+      .catch(() => undefined);
+  }, [threadKey]);
 
   if (!q) {
     return (
@@ -190,7 +207,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
     }
   };
 
-  const locked = q.state.booked || Boolean(q.state.confirmedAt) || q.isExpired || !q.state.isLatest;
+  const locked = q.state.booked || Boolean(q.state.confirmedAt) || q.isExpired || !q.state.isLatest || Boolean(q.state.declined);
   const isOptions = q.kind === "options" && (q.options || []).length > 1;
   // The option whose details show: the one clicked, else the chosen, recommended or first open one
   const optList = q.options || [];
@@ -220,7 +237,9 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
   };
 
   // One status line from the data (build pack §5)
-  const statusLine = q.state.booked
+  const statusLine = q.state.declined
+    ? `Declined · ${q.state.declined.reason}`
+    : q.state.booked
     ? "Booked"
     : q.state.agreementSent
       ? "Aircraft confirmed · send your client the signing link"
@@ -546,6 +565,59 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
             <GoldButton className="w-full" disabled={locked || working !== null} onClick={confirm}>
               {q.state.confirmedAt ? "Client confirmed ✓" : working === "confirm" ? "Sending…" : "Client agrees · confirm"}
             </GoldButton>
+          )}
+          {!q.state.booked && !q.state.declined && q.state.isLatest && !q.state.confirmedAt && (
+            <GhostButton className="w-full" disabled={working !== null} onClick={() => setDeclining((v) => !v)}>
+              Client declined
+            </GhostButton>
+          )}
+          {declining && !q.state.declined && (
+            <div className="rounded-xl border border-white/[0.1] p-4 space-y-3">
+              <div className="text-[15px] font-semibold text-white">The client declined {refText(q.ref)}</div>
+              <select className={fieldCls} value={declineReason} onChange={(e) => setDeclineReason(e.target.value)} data-plain>
+                <option value="">Choose the reason</option>
+                {DECLINE_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              <textarea
+                value={declineNote}
+                onChange={(e) => setDeclineNote(e.target.value)}
+                rows={3}
+                placeholder="Note (optional), e.g. went with a cheaper turboprop"
+                className={`${fieldCls} resize-none`}
+              />
+              <div className="flex justify-end gap-2">
+                <GhostButton onClick={() => setDeclining(false)}>Back</GhostButton>
+                <GoldButton
+                  disabled={working !== null || !declineReason}
+                  onClick={async () => {
+                    setWorking("decline");
+                    setMessage(null);
+                    try {
+                      await api.curator.declineQuote(q.id, { reason: declineReason, note: declineNote.trim() || undefined });
+                      setDeclining(false);
+                      setMessage({ tone: "ok", text: `Recorded: the client declined ${refText(q.ref)}. The desk was told.` });
+                      reload();
+                    } catch (e: any) {
+                      setMessage({ tone: "err", text: e?.message || "It could not be saved." });
+                    } finally {
+                      setWorking(null);
+                    }
+                  }}
+                >
+                  {working === "decline" ? "Saving…" : "Record decline"}
+                </GoldButton>
+              </div>
+            </div>
+          )}
+          {q.state.declined && (
+            <p className="text-[14px] text-[#93A1B5] m-0">
+              Declined · {q.state.declined.reason}
+              {q.state.declined.note ? ` · ${q.state.declined.note}` : ""}. Ask the desk for a new quote if your client changes their mind.
+            </p>
           )}
           <p className="text-[15px] text-[#93A1B5] leading-relaxed m-0">
             Confirming sends it to the desk, who recheck the aircraft is still available before the contract goes out. Nothing is final until the

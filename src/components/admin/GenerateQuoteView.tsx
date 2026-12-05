@@ -273,7 +273,7 @@ export default function GenerateQuoteView() {
       ],
       createdAt: new Date().toISOString()
     };
-    addOperator(newOp);
+    addOperator(newOp).catch((err) => console.warn("Operator not saved:", err?.message));
     setCustomOperators((prev) => [...prev, newOp]);
     setSelectedOperatorId(newId);
     setUnlistedOperatorName("");

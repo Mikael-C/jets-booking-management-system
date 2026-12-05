@@ -16,6 +16,7 @@ import { useChannelId } from "@/components/layout/ChannelBar";
 import QuoteMessagesCard from "@/components/quotes/QuoteMessagesCard";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
+import { DECLINE_REASONS } from "@/lib/cancelReasons";
 import CharterAgreementDoc from "@/components/documents/CharterAgreementDoc";
 import AgreementSigningBar from "@/components/documents/AgreementSigningBar";
 import { downloadDocumentAsPdf } from "@/lib/pdfExporter";
@@ -105,6 +106,17 @@ export default function QuoteDetailPage() {
     if (quoteRevisions.length === 0) return quote?.quoteVersion || 1;
     return Math.max(...quoteRevisions.map((r) => r.quoteVersion || 1));
   }, [quoteRevisions, quote]);
+
+  // State for the recheck, option confirmation and decline (above the early return: hooks keep their order)
+  const [rechecking, setRechecking] = useState<"" | "available" | "not_available">("");
+  const [confirmOpt, setConfirmOpt] = useState<string | null>(null);
+  const [declineOpen, setDeclineOpen] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
+  const [declineNote, setDeclineNote] = useState("");
+  const [declineBusy, setDeclineBusy] = useState(false);
+  const [confirmHow, setConfirmHow] = useState("By phone");
+  const [confirmNote, setConfirmNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
   if (!quote) {
     return (
@@ -205,12 +217,7 @@ export default function QuoteDetailPage() {
     }
   };
 
-  const [rechecking, setRechecking] = useState<"" | "available" | "not_available">("");
   // The desk confirms the option the client chose (direct clients have no portal to do it)
-  const [confirmOpt, setConfirmOpt] = useState<string | null>(null);
-  const [confirmHow, setConfirmHow] = useState("By phone");
-  const [confirmNote, setConfirmNote] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const confirmOption = async (letter: string) => {
     if (confirming) return;
     setConfirming(true);
@@ -301,7 +308,10 @@ export default function QuoteDetailPage() {
   const agreementSent = Boolean(q.agreementSentAt) && !isBooked;
   const tripToken = extractFeToken(quote.tripId || quote.tripNumber || quote.id) || "";
 
-  const statusPill = quote.isCancelled ? (
+  const declined = q.declinedAt ? { reason: String(q.declineReason || ""), note: String(q.declineNote || ""), by: String(q.declinedBy || "") } : null;
+  const statusPill = declined ? (
+    <span className="pill gr">Declined · {declined.reason || "by the client"}</span>
+  ) : quote.isCancelled ? (
     <span className="pill gr">Closed</span>
   ) : isBooked ? (
     <span className="pill ok">Booked</span>
@@ -389,6 +399,7 @@ export default function QuoteDetailPage() {
               { label: isSending ? "Sending…" : "Send quote to Curator", onClick: handleSendToCurator, hidden: !hasCurator || isBooked },
               { label: "Revise", onClick: handleReviseQuote, hidden: isBooked || (!awaitingRecheck && !agreementSent && recheck !== "not_available") },
               { label: "Charter agreement", onClick: handleAdvanceToContract, hidden: !isSuperAdminOrAdmin || isBooked || agreementBlocked },
+              { label: "Client declined…", onClick: () => setDeclineOpen(true), hidden: !isSuperAdminOrAdmin || isBooked || Boolean(declined) || quote.isCancelled },
               { label: "Versions", onClick: () => document.getElementById("quote-versions")?.scrollIntoView({ behavior: "smooth" }) }
             ]}
           />
@@ -424,6 +435,53 @@ export default function QuoteDetailPage() {
         <span className="s">{statusText}</span>
       </div>
       {sendSuccess && <div className="note">{sendSuccess}</div>}
+      {declined && (
+        <div className="note">
+          Declined{declined.by ? ` (recorded by ${declined.by})` : ""} · {declined.reason}
+          {declined.note ? ` · ${declined.note}` : ""}. Revise to send a new version if the client comes back.
+        </div>
+      )}
+      {declineOpen && !declined && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <h2>The client declined this quote</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 10 }}>
+            <select className="in" value={declineReason} onChange={(e) => setDeclineReason(e.target.value)} data-plain>
+              <option value="">Choose the reason</option>
+              {DECLINE_REASONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <input className="in" placeholder="Note (optional)" value={declineNote} onChange={(e) => setDeclineNote(e.target.value)} />
+          </div>
+          <div className="acts" style={{ marginTop: 10, justifyContent: "flex-end" }}>
+            <button type="button" className="btn" onClick={() => setDeclineOpen(false)}>
+              Back
+            </button>
+            <button
+              type="button"
+              className="btn p"
+              disabled={!declineReason || declineBusy}
+              onClick={async () => {
+                setDeclineBusy(true);
+                try {
+                  await api.quotes.decline(quote.id, { reason: declineReason, note: declineNote.trim() || undefined });
+                  toast(`Recorded as declined · ${declineReason}.${hasCurator ? " The Curator was told." : ""}`);
+                  setDeclineOpen(false);
+                  await refreshBookings().catch(() => undefined);
+                } catch (err: any) {
+                  toast(err?.message || "It could not be saved.", "error");
+                } finally {
+                  setDeclineBusy(false);
+                }
+              }}
+            >
+              {declineBusy ? "Saving…" : "Record decline"}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid2">
         <div>

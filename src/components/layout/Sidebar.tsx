@@ -13,8 +13,8 @@ function useBadges(pathname: string) {
   const [badges, setBadges] = useState<Badges>({});
   const last = React.useRef(0);
   const load = useCallback((force: unknown = true) => {
-    // Page changes refresh at most every 15 seconds; timers and events always do
-    if (force === false && Date.now() - last.current < 15000) return;
+    // Page changes refresh at most every 3 seconds; timers and events always do
+    if (force === false && Date.now() - last.current < 3000) return;
     last.current = Date.now();
     api
       .badges()

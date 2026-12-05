@@ -371,6 +371,24 @@ async function loadTrip(req, res) {
   return doc;
 }
 
+/**
+ * Tells the trip's Curator about a money document: a message on the trip thread and a bell notice.
+ * Invoices go to the Curator's trip page as soon as they are made; credit notes only when the desk sends them.
+ */
+async function tellCurator(doc, req, { title, text }) {
+  if (!doc || !doc.agentEmail) return;
+  try {
+    const { postToCurator } = require('../services/curatorThread');
+    const { notify, curatorUser } = require('../services/notificationService');
+    await postToCurator(doc, { text, user: req.user }).catch(() => {});
+    const who = await curatorUser(doc.agentEmail).catch(() => null);
+    if (who) await notify(who, { event: 'document_shared', ref: String(doc.tripId || ''), title, text, link: '/agent/trips', priority: 'medium' }).catch(() => {});
+  } catch {
+    // the notice is best effort; the document itself is saved
+  }
+}
+const moneyText = (n, cur) => `${cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur === 'GBP' ? '£' : `${cur || ''} `}${Number(n || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 async function saveAndRespond(doc, res) {
   const l = await ledgerResponse(doc);
   syncSummary(doc, l);
@@ -447,6 +465,62 @@ router.post('/trips/:id/invoices', async (req, res) => {
   doc.invoices = [...(doc.invoices || []), inv];
   await audit(req, 'INVOICE_CREATED', doc.id || doc._id, `Invoice ${inv.number} · ${inv.line} · ${amount}`);
   await saveAndRespond(doc, res);
+  // The invoice is on the Curator's trip page right away: tell them which one
+  tellCurator(doc, req, {
+    title: `New invoice ${inv.number}`,
+    text: `Invoice ${inv.number} · ${inv.line} · ${moneyText(amount, inv.currency)} is on ${String(doc.tripId || 'the trip').toUpperCase()} under Documents${inv.dueDate ? `, due ${new Date(inv.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}.`
+  });
+});
+
+// POST /api/registry/trips/:id/invoices/:number/reissue · one clean invoice for what is still open on an invoice
+// that was partly credited: the open part is credited (credit note) and a new invoice is issued for it.
+// The net due does not change; the client gets one invoice with the balance to pay.
+router.post('/trips/:id/invoices/:number/reissue', async (req, res) => {
+  const doc = await loadTrip(req, res);
+  if (!doc) return;
+  if (req.user && req.user.role === 'agent') return res.status(403).json({ success: false, message: 'Only the desk can reissue invoices' });
+  const l = await ledgerResponse(doc);
+  const inv = l.invoices.find((i) => i.number === req.params.number);
+  if (!inv || ['combined', 'void', 'credited', 'paid'].includes(inv.status)) {
+    return res.status(400).json({ success: false, message: 'Only an open invoice can be reissued for its balance' });
+  }
+  const balance = round2(inv.open);
+  if (!(balance > 0)) return res.status(400).json({ success: false, message: 'Nothing is open on this invoice' });
+  const now = new Date().toISOString();
+  const note = {
+    id: `cn-${crypto.randomUUID()}`,
+    number: l.nextCreditNoteNumber,
+    against: inv.number,
+    direction: 'credit',
+    reasonCategory: 'Reissue',
+    internalNote: `Open balance moved to a new invoice`,
+    amount: balance,
+    issuedAt: now,
+    sharedWithCurator: false
+  };
+  doc.creditNotes = [note, ...(doc.creditNotes || [])];
+  const tmp = computeLedger(doc.toObject());
+  const fresh = {
+    number: tmp.nextInvoiceNumber,
+    kind: 'remainder',
+    purpose: 'Balance',
+    line: `Balance of ${inv.number}${inv.credited > 0 ? ` after credit` : ''}`,
+    amount: balance,
+    currency: l.currency,
+    versionLabel: l.versionLabel,
+    issuedAt: now,
+    dueDate: inv.dueDate || new Date(Date.now() + 7 * DAY).toISOString(),
+    status: 'open',
+    reissuedFrom: inv.number,
+    reminders: []
+  };
+  doc.invoices = [...(doc.invoices || []), fresh];
+  await audit(req, 'INVOICE_REISSUED', doc.id || doc._id, `${inv.number}: balance ${balance} credited (${note.number}) and reissued as ${fresh.number}`);
+  await saveAndRespond(doc, res);
+  tellCurator(doc, req, {
+    title: `New invoice ${fresh.number}`,
+    text: `Invoice ${fresh.number} · ${moneyText(balance, fresh.currency)} is the balance still to pay on ${String(doc.tripId || 'the trip').toUpperCase()}; it replaces the open amount on ${inv.number}.`
+  });
 });
 
 router.post('/trips/:id/combine', async (req, res) => {
@@ -508,7 +582,9 @@ router.post('/trips/:id/credit-notes', async (req, res) => {
     internalNote: req.body.internalNote || '',
     cancellationFeePct: Number(req.body.cancellationFeePct) || 0,
     amount: fullCredit,
-    issuedAt: now
+    issuedAt: now,
+    // Stays with the desk until it is sent ("→ Curator" on the Documents tab)
+    sharedWithCurator: false
   });
   doc.creditNotes = [...notes, ...(doc.creditNotes || [])];
   let remainderInvoice = null;
@@ -539,6 +615,115 @@ router.post('/trips/:id/credit-notes', async (req, res) => {
   }
   await audit(req, 'CREDIT_NOTE_ISSUED', doc.id || doc._id, `Credit note ${notes[0].number} · ${fullCredit} against ${against.number}${remainderInvoice ? ` · invoice ${remainderInvoice.number} for ${remainderInvoice.amount}` : ''}`);
   await saveAndRespond(doc, res);
+  if (remainderInvoice) {
+    tellCurator(doc, req, {
+      title: `New invoice ${remainderInvoice.number}`,
+      text: `Invoice ${remainderInvoice.number} · ${remainderInvoice.line} · ${moneyText(remainderInvoice.amount, remainderInvoice.currency)} is on ${String(doc.tripId || 'the trip').toUpperCase()} under Documents.`
+    });
+  }
+});
+
+// ---------------------------------------------------------------- cancelling a booked trip
+// The Curator (or the desk) asks with a reason; the desk confirms, applying the cancellation terms (fee can be
+// overridden). Confirming makes the credit notes and marks the trip cancelled.
+const CX = require('../services/cancellationService');
+const DESK_ROLES_CX = ['super_admin', 'admin', 'operations', 'finance'];
+const isDesk = (req) => DESK_ROLES_CX.includes(req.user && req.user.role);
+const cleanText = (v, max = 500) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+router.get('/trips/:id/cancellation', async (req, res) => {
+  const doc = await loadTrip(req, res);
+  if (!doc) return;
+  const { getSettings } = require('../services/settingsService');
+  const settings = await getSettings().catch(() => ({}));
+  const feePct = req.query.feePct !== undefined && req.query.feePct !== '' ? Number(req.query.feePct) : undefined;
+  const b = doc.toObject();
+  res.json({
+    success: true,
+    data: {
+      ...CX.preview(b, settings, { feePct }),
+      request: b.cancellationRequest || null,
+      cancelled: b.tripCancellation || null
+    }
+  });
+});
+
+router.post('/trips/:id/cancellation/request', async (req, res) => {
+  const doc = await loadTrip(req, res);
+  if (!doc) return;
+  if (doc.tripCancellation || String(doc.status || '').toLowerCase() === 'cancelled') return res.status(409).json({ success: false, message: 'This trip is already cancelled.' });
+  const reason = cleanText(req.body && req.body.reason, 80);
+  if (!reason) return res.status(400).json({ success: false, message: 'Choose the reason for the cancellation.' });
+  const note = cleanText(req.body && req.body.note);
+  const by = (req.user && (req.user.name || req.user.email)) || 'Curator';
+  doc.cancellationRequest = { status: 'requested', reason, note, by, byRole: req.user && req.user.role, at: new Date().toISOString() };
+  doc.markModified('cancellationRequest');
+  await doc.save();
+  const trip = String(doc.tripId || '').toUpperCase();
+  await audit(req, 'TRIP_CANCELLATION_REQUESTED', doc.id || doc._id, `${trip}: cancellation requested by ${by} · ${reason}${note ? ` · ${note}` : ''}`);
+  if (req.user && req.user.role === 'agent') {
+    const { notifyDesk, postToCurator } = require('../services/curatorThread');
+    await postToCurator(doc, { text: `Please cancel ${trip}. Reason: ${reason}${note ? ` (${note})` : ''}.`, user: req.user, fromCurator: true }).catch(() => {});
+    await postToCurator(doc, { text: `Thank you. The desk is reviewing the cancellation of ${trip} under the cancellation terms and will confirm the fee.` }).catch(() => {});
+    notifyDesk({
+      curatorEmail: doc.agentEmail || '',
+      event: 'cancellation_requested',
+      entityId: trip,
+      title: `Cancellation requested · ${trip}`,
+      message: `${by} asks to cancel ${trip} · ${reason}. Review the fee and confirm.`,
+      link: `/trips/${trip}/accounting`,
+      email: true,
+      priority: 'high'
+    }).catch(() => {});
+  }
+  res.json({ success: true, data: doc.cancellationRequest });
+});
+
+router.post('/trips/:id/cancellation/confirm', async (req, res) => {
+  if (!isDesk(req)) return res.status(403).json({ success: false, message: 'Only the desk confirms a cancellation' });
+  const doc = await loadTrip(req, res);
+  if (!doc) return;
+  if (doc.tripCancellation || String(doc.status || '').toLowerCase() === 'cancelled') return res.status(409).json({ success: false, message: 'This trip is already cancelled.' });
+  const reason = cleanText((req.body && req.body.reason) || (doc.cancellationRequest && doc.cancellationRequest.reason), 80);
+  if (!reason) return res.status(400).json({ success: false, message: 'Choose the reason for the cancellation.' });
+  const note = cleanText((req.body && req.body.note) || (doc.cancellationRequest && doc.cancellationRequest.note));
+  const { getSettings } = require('../services/settingsService');
+  const settings = await getSettings().catch(() => ({}));
+  const feeIn = req.body && req.body.feePct !== undefined && req.body.feePct !== null && req.body.feePct !== '' ? Number(req.body.feePct) : undefined;
+  if (feeIn !== undefined && !(feeIn >= 0 && feeIn <= 100)) return res.status(400).json({ success: false, message: 'The fee must be between 0 and 100 %.' });
+  const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
+  const out = CX.apply(doc, settings, { feePct: feeIn, reason, note, by, requestedBy: doc.cancellationRequest && doc.cancellationRequest.by });
+  const p = out.preview;
+  const trip = String(doc.tripId || '').toUpperCase();
+  await audit(
+    req,
+    'TRIP_CANCELLED',
+    doc.id || doc._id,
+    `${trip} cancelled · ${reason} · fee ${p.feePct} %${p.overridden ? ` (terms ${p.termsPct} %, overridden)` : ''} = ${p.fee} · credit ${p.credit}${out.creditNotes.length ? ` (${out.creditNotes.map((n) => n.number).join(', ')})` : ''} · refund owed ${p.refund}`
+  );
+  await saveAndRespond(doc, res);
+  tellCurator(doc, req, {
+    title: `${trip} cancelled`,
+    text: `${trip} is cancelled (${reason}). Cancellation fee ${p.feePct} %: ${moneyText(p.fee, p.currency)}.${
+      p.refund > 0.005 ? ` ${moneyText(p.refund, p.currency)} will be refunded to the client.` : p.stillOwed > 0.005 ? ` ${moneyText(p.stillOwed, p.currency)} of the fee is still to be paid.` : ''
+    } The credit note follows on the trip page.`
+  });
+});
+
+router.post('/trips/:id/cancellation/decline', async (req, res) => {
+  if (!isDesk(req)) return res.status(403).json({ success: false, message: 'Only the desk answers a cancellation request' });
+  const doc = await loadTrip(req, res);
+  if (!doc) return;
+  if (!doc.cancellationRequest || doc.cancellationRequest.status !== 'requested') return res.status(400).json({ success: false, message: 'There is no open cancellation request.' });
+  const note = cleanText(req.body && req.body.note);
+  const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
+  doc.cancellationRequest = { ...(doc.toObject().cancellationRequest || {}), status: 'declined', closedAt: new Date().toISOString(), closedBy: by, answer: note };
+  doc.markModified('cancellationRequest');
+  await doc.save();
+  const trip = String(doc.tripId || '').toUpperCase();
+  await audit(req, 'TRIP_CANCELLATION_DECLINED', doc.id || doc._id, `${trip}: cancellation request not taken${note ? ` · ${note}` : ''}`);
+  tellCurator(doc, req, { title: `${trip} stays booked`, text: `The cancellation request for ${trip} was not taken; the trip stays booked.${note ? ` ${note}` : ''}` });
+  res.json({ success: true, data: doc.cancellationRequest });
 });
 
 router.post('/trips/:id/payments', async (req, res) => {

@@ -20,6 +20,8 @@ export interface CuratorClient {
   lastTrip: string;
   missingPassports: number;
   linked: boolean;
+  people?: number;
+  followUps?: number;
 }
 
 /** Add client: company or person, authorised owner, assistant (optional), email, WhatsApp. */
@@ -182,13 +184,22 @@ export default function AgentClientsView() {
               {rows.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    {c.name}
+                    <Link href={`/agent/clients/${encodeURIComponent(c.id)}`} className="link">
+                      {c.name}
+                    </Link>
                     <div className="mu">{[c.type, c.lastTrip && c.lastTrip !== "—" ? `last trip ${c.lastTrip}` : ""].filter(Boolean).join(" · ")}</div>
                   </td>
-                  <td>{c.authorisedPerson}</td>
+                  <td>
+                    {c.authorisedPerson}
+                    {c.people ? <div className="mu">+{c.people} authorised</div> : null}
+                  </td>
                   <td>{c.trips}</td>
                   <td>{c.missingPassports ? <span className="pill warn">{c.missingPassports} missing</span> : <span className="pill ok">Complete</span>}</td>
-                  <td style={{ textAlign: "right" }}>
+                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                    {c.followUps ? <span className="pill warn" style={{ marginRight: 10 }}>{c.followUps} follow-up{c.followUps === 1 ? "" : "s"}</span> : null}
+                    <Link href={`/agent/clients/${encodeURIComponent(c.id)}`} className="link" style={{ marginRight: 12 }}>
+                      Open
+                    </Link>
                     <Link href={`/agent/requests/new?client=${encodeURIComponent(c.id)}`} className="link">
                       New request
                     </Link>
@@ -200,7 +211,7 @@ export default function AgentClientsView() {
         </div>
       )}
 
-      <p className="mu">Adding a client creates the account and its authorised person once. If the desk already has them, you are asked to link instead of creating a copy.</p>
+      <p className="mu">Open a client to edit their details, add authorised persons, notes, follow-ups and preferences. Adding a client creates the account and its authorised person once. If the desk already has them, you are asked to link instead of creating a copy.</p>
 
       {adding && (
         <AddClientModal

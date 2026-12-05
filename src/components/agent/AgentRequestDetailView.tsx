@@ -64,6 +64,13 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 export default function AgentRequestDetailView({ requestId }: { requestId: string }) {
   const id = decodeURIComponent(requestId);
   const { data: r, error, loading, reload } = useLoad<RequestDetail>(() => api.curator.requestDetail(id), [id]);
+  // Opening the request reads the desk's replies (server side); refresh the counts in the top bar
+  const announced = React.useRef("");
+  React.useEffect(() => {
+    if (!r || announced.current === id) return;
+    announced.current = id;
+    window.dispatchEvent(new Event("curator-messages-changed"));
+  }, [r, id]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);

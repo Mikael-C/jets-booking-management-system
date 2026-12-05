@@ -75,6 +75,18 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     return agentRequests.find((r) => r.id === activeReqId) || null;
   }, [activeReqId, agentRequests]);
 
+  // Opening a request clears it from the Requests badge
+  const seenRef = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    const id = activeRequest?.id;
+    if (!id || seenRef.current.has(id)) return;
+    seenRef.current.add(id);
+    api.agentRequests
+      .markSeen(id)
+      .then((r) => r?.data?.marked && window.dispatchEvent(new Event("orbelo-badges-changed")))
+      .catch(() => undefined);
+  }, [activeRequest?.id]);
+
   const linkedAccount = useMemo(() => {
     if (!activeRequest) return null;
     return (

@@ -191,6 +191,30 @@ router.put('/:id', async (req, res) => {
 });
 
 // PATCH /api/agent-requests/:id/status
+// POST /api/agent-requests/:id/seen — the desk opened the request: the Requests badge stops counting it,
+// and the Curator's messages shown on it count as read (Inbox badge)
+router.post('/:id/seen', authorize('super_admin', 'admin', 'operations', 'finance'), async (req, res) => {
+  const doc = await AgentRequest.findOne(getAgentRequestFilter(req.params.id)).catch(() => null);
+  if (!doc) return res.status(404).json({ success: false, message: 'Request not found' });
+  let changed = false;
+  if (!doc.deskOpenedAt) {
+    doc.set('deskOpenedAt', new Date());
+    doc.set('deskOpenedBy', req.user.name || req.user.email);
+    changed = true;
+  }
+  (doc.messages || []).forEach((m) => {
+    if (m && m.senderRole === 'agent' && !m.readByDeskAt) {
+      m.readByDeskAt = new Date();
+      changed = true;
+    }
+  });
+  if (changed) {
+    doc.markModified('messages');
+    await doc.save().catch(() => {});
+  }
+  res.json({ success: true, data: { marked: changed } });
+});
+
 router.patch('/:id/status', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
   const { status, assignedTo, assignedToEmail } = req.body;
   if (!status) return res.status(400).json({ success: false, message: 'status is required' });

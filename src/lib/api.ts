@@ -239,6 +239,24 @@ export interface CuratorChannel {
   earnings: { earnedThisYear: number; dueAfterFlights: number; currency: string };
 }
 
+/**
+ * Every count in the app (menu badges, Curator nav, bell) refreshes after any change the user makes:
+ * a successful POST/PUT/PATCH/DELETE announces it once, shortly after, so counts drop as soon as
+ * something is read or acted on instead of waiting for the next minute's refresh.
+ */
+let countsTimer: ReturnType<typeof setTimeout> | null = null;
+const QUIET = ["/auth", "/badges", "/telemetry", "/logs", "/notifications/read-by-path"];
+export function announceCountsChanged() {
+  if (typeof window === "undefined") return;
+  if (countsTimer) clearTimeout(countsTimer);
+  countsTimer = setTimeout(() => {
+    countsTimer = null;
+    window.dispatchEvent(new Event("orbelo-badges-changed"));
+    window.dispatchEvent(new Event("curator-messages-changed"));
+    window.dispatchEvent(new Event("orbelo-notifications-changed"));
+  }, 700);
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
   const url = `${API_BASE_URL}${cleanEndpoint}`;
@@ -275,6 +293,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       }
     }
     if (res.ok) {
+      const method = String(options.method || "GET").toUpperCase();
+      if (method !== "GET" && !QUIET.some((p) => cleanEndpoint.startsWith(p))) announceCountsChanged();
       return await res.json();
     }
     // If external Render backend returned 404 or >= 500, attempt fallback to local / internal route
@@ -607,6 +627,17 @@ export const api = {
 
   // Invoices, credit notes, payments, contracts and flight briefs across trips (backend /api/registry)
   registry: {
+    /** Cancelling a booked trip: the fee by the cancellation terms (or the fee % given), the request, the result */
+    cancellation: (bookingId: string, feePct?: number) =>
+      request<{ success: boolean; data: any }>(
+        `/registry/trips/${encodeURIComponent(bookingId)}/cancellation${feePct !== undefined && Number.isFinite(feePct) ? `?feePct=${feePct}` : ""}`
+      ),
+    requestCancellation: (bookingId: string, data: { reason: string; note?: string }) =>
+      request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/cancellation/request`, { method: "POST", body: JSON.stringify(data) }),
+    confirmCancellation: (bookingId: string, data: { reason: string; note?: string; feePct?: number }) =>
+      request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/cancellation/confirm`, { method: "POST", body: JSON.stringify(data) }),
+    declineCancellation: (bookingId: string, note?: string) =>
+      request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/cancellation/decline`, { method: "POST", body: JSON.stringify({ note }) }),
     invoices: () => request<{ success: boolean; data: any[] }>("/registry/invoices"),
     payments: () => request<{ success: boolean; data: { rows: any[]; kpis: any } }>("/registry/payments"),
     contracts: () => request<{ success: boolean; data: any[] }>("/registry/contracts"),
@@ -630,6 +661,9 @@ export const api = {
       }),
     combine: (bookingId: string) =>
       request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/combine`, { method: "POST" }),
+    /** One clean invoice for what is still open on a partly credited invoice (credit note + new invoice) */
+    reissueInvoice: (bookingId: string, number: string) =>
+      request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/invoices/${encodeURIComponent(number)}/reissue`, { method: "POST" }),
     createCreditNote: (
       bookingId: string,
       data: { against: string; reasonCategory: string; cancellationFeePct?: number; amount: number; internalNote?: string; output?: string }
@@ -821,6 +855,9 @@ export const api = {
         body: JSON.stringify({ message }),
       }),
     quote: (id: string) => request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}`),
+    /** The client declined the quote (or the Curator withdraws it), with a reason */
+    declineQuote: (id: string, data: { reason: string; note?: string }) =>
+      request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}/decline`, { method: "POST", body: JSON.stringify(data) }),
     /** Single quote: the client agrees. Options quote: pass the chosen letter (creates the next version). */
     confirmQuote: (id: string, option?: string) =>
       request<{ success: boolean; data: any }>(`/curator/quotes/${encodeURIComponent(id)}/confirm`, {
@@ -872,6 +909,21 @@ export const api = {
       request<{ success: boolean; data: any }>(`/curator/clients`, { method: "POST", body: JSON.stringify(data) }),
     linkClient: (id: string) =>
       request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}/link`, { method: "POST" }),
+    client: (id: string) => request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}`),
+    updateClient: (id: string, data: any) =>
+      request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) }),
+    addClientPerson: (id: string, data: any) =>
+      request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}/people`, { method: "POST", body: JSON.stringify(data) }),
+    updateClientPerson: (id: string, pid: string, data: any) =>
+      request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}/people/${encodeURIComponent(pid)}`, { method: "PATCH", body: JSON.stringify(data) }),
+    removeClientPerson: (id: string, pid: string) =>
+      request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}/people/${encodeURIComponent(pid)}`, { method: "DELETE" }),
+    addClientNote: (id: string, data: { text: string; kind?: string; followUpAt?: string; visibility?: "shared" | "private" }) =>
+      request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}/notes`, { method: "POST", body: JSON.stringify(data) }),
+    updateClientNote: (id: string, nid: string, data: { done?: boolean; text?: string }) =>
+      request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}/notes/${encodeURIComponent(nid)}`, { method: "PATCH", body: JSON.stringify(data) }),
+    removeClientNote: (id: string, nid: string) =>
+      request<{ success: boolean; data: any }>(`/curator/clients/${encodeURIComponent(id)}/notes/${encodeURIComponent(nid)}`, { method: "DELETE" }),
     documents: () => request<{ success: boolean; data: any }>(`/curator/documents`),
     libraryDocument: (code: string) =>
       request<{ success: boolean; data: any }>(`/curator/documents/library/${encodeURIComponent(code)}`),
@@ -993,6 +1045,7 @@ export const api = {
       return request<{ success: boolean; data: any[]; pagination: any }>(`/agent-requests${q}`);
     },
     get: (id: string) => request<{ success: boolean; data: any }>(`/agent-requests/${id}`),
+    markSeen: (id: string) => request<{ success: boolean; data: { marked: boolean } }>(`/agent-requests/${encodeURIComponent(id)}/seen`, { method: "POST" }),
     create: (data: any) =>
       request<{ success: boolean; data: any }>("/agent-requests", {
         method: "POST",
@@ -1044,6 +1097,9 @@ export const api = {
       }),
     /** The quote or the charter agreement to the Curator: a message in their conversation, the document on their pages, an email. */
     /** Recheck after the Curator's choice: "not_available" tells the Curator a replacement follows. */
+    /** The client declined the quote: the desk records it with a reason */
+    decline: (id: string, data: { reason: string; note?: string }) =>
+      request<{ success: boolean; data: any }>(`/quotes/${encodeURIComponent(id)}/decline`, { method: "POST", body: JSON.stringify(data) }),
     /** The desk confirms the option the client chose (phone, email, in person): the next version holds it */
     chooseOption: (id: string, option: string, data: { how?: string; note?: string; evenIfExpired?: boolean } = {}) =>
       request<{ success: boolean; data: { option: string; ref: string; id: string } }>(`/quotes/${encodeURIComponent(id)}/choose-option`, {
@@ -1106,6 +1162,8 @@ export const api = {
       request<any>(`/notifications/${id}/read`, {
         method: "PATCH",
       }),
+    readByPath: (path: string) =>
+      request<{ updated: number }>("/notifications/read-by-path", { method: "PATCH", body: JSON.stringify({ path }) }),
     markAllRead: () =>
       request<any>("/notifications/mark-all-read", {
         method: "PATCH",

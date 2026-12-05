@@ -17,6 +17,7 @@
  *   POST /trips/:id/proof             Client paid: upload the transfer proof
  *   POST /trips/:id/passports         Send passport details
  *   GET  /clients  POST /clients  POST /clients/:id/link
+ *   GET|PATCH /clients/:id  POST|PATCH|DELETE /clients/:id/people[/:pid]  POST|PATCH|DELETE /clients/:id/notes[/:nid]
  *   GET  /documents                   Shared documents and every document the desk produced
  *   GET  /documents/library/:code     One shared document, to print as PDF
  *   POST /documents/library/:code/acknowledge
@@ -427,9 +428,10 @@ function requestRows(requests, groups) {
     const deal = dealOf(g);
     const confirmed = deal.state !== 'quoted';
     const expired = !confirmed && ((exp && exp.getTime() < now) || (q.isCancelled && !g.versions.some((v) => !v.isCancelled)));
+    const declined = !confirmed && Boolean(q.declinedAt);
     return {
       deal,
-      canConfirm: deal.state === 'quoted' && !expired,
+      canConfirm: deal.state === 'quoted' && !expired && !declined,
       canUploadSigned: deal.state === 'agreement_sent',
       options: q.quoteKind === 'options' && Array.isArray(q.options) && !q.chosenOption ? q.options.length : 0,
       id: `quote-${q._id}`,
@@ -439,11 +441,19 @@ function requestRows(requests, groups) {
       route: P.icaoRoute(q),
       flight: P.dayLabel(P.firstDeparture(q)),
       flightAt: P.firstDeparture(q),
-      status: confirmed ? 'confirmed' : expired ? 'expired' : 'quoted',
-      statusLabel: confirmed ? DEAL_LABEL[deal.state] || 'Client confirmed' : expired ? 'Expired' : exp ? `Quoted · expires ${P.leftText(exp.getTime() - now)}` : 'Quoted',
+      status: confirmed ? 'confirmed' : declined ? 'declined' : expired ? 'expired' : 'quoted',
+      statusLabel: confirmed
+        ? DEAL_LABEL[deal.state] || 'Client confirmed'
+        : declined
+        ? `Declined · ${q.declineReason || 'by the client'}`
+        : expired
+        ? 'Expired'
+        : exp
+        ? `Quoted · expires ${P.leftText(exp.getTime() - now)}`
+        : 'Quoted',
       clientPrice: P.round2(p.totalFlightPrice),
       currency: p.currency || 'EUR',
-      expires: confirmed || expired || !exp ? null : P.leftText(exp.getTime() - now),
+      expires: confirmed || expired || declined || !exp ? null : P.leftText(exp.getTime() - now),
       action: { label: 'View quote', href: `/agent/quotes/${q.id || q._id}` },
       createdAt: q.createdAt,
       requestId: r ? r.requestNumber || r.id : null,
@@ -1047,6 +1057,8 @@ router.get('/quotes/:id', async (req, res) => {
         // After a choice the desk rechecks the aircraft before sending the agreement
         recheck: (q.recheck && q.recheck.status) || (q.clientConfirmedAt && !q.agreementSentAt ? 'pending' : null),
         agreementSent: Boolean(q.agreementSentAt),
+        // The client declined (or the Curator withdrew) the quote, with the reason
+        declined: q.declinedAt ? { at: q.declinedAt, reason: q.declineReason || '', note: q.declineNote || '', by: q.declinedBy || '' } : null,
         // The client's online signing page (same private link the agreement email carries)
         signPath: agreementView && agreementView.signPath
       },
@@ -1054,6 +1066,43 @@ router.get('/quotes/:id', async (req, res) => {
       agreement: agreementView
     }
   });
+});
+
+// POST /api/curator/quotes/:id/decline · the client declines (or the Curator withdraws) the quote, with a reason
+const DECLINE_REASONS = ['Price too high', 'Found another operator', 'Dates or plans changed', 'Trip no longer needed', 'Aircraft not suitable', 'No answer from the client', 'Other'];
+router.post('/quotes/:id/decline', async (req, res) => {
+  const { groups } = await loadMine(req);
+  const g = findGroup(groups, req.params.id);
+  if (!g) return res.status(404).json({ success: false, message: 'Quote not found' });
+  if (g.booked) return res.status(409).json({ success: false, message: 'This trip is already booked; ask the desk to cancel it instead.' });
+  const q = g.versions.find((v) => matchesId(v, req.params.id)) || g.latest;
+  if (String(q._id) !== String(g.latest._id)) return res.status(409).json({ success: false, message: 'A newer version of this quote exists. Open the latest one.' });
+  const reason = String((req.body && req.body.reason) || '').trim().slice(0, 80);
+  if (!reason) return res.status(400).json({ success: false, message: 'Choose the reason.' });
+  const note = String((req.body && req.body.note) || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  const doc = await Booking.findById(q._id);
+  if (!doc) return res.status(404).json({ success: false, message: 'Quote not found' });
+  if (doc.declinedAt) return res.json({ success: true, data: { declinedAt: doc.declinedAt } });
+  const by = req.user.name || req.user.email;
+  doc.declinedAt = new Date();
+  doc.declineReason = reason;
+  doc.declineNote = note;
+  doc.declinedBy = by;
+  doc.quoteStatus = 'declined';
+  await doc.save();
+  const ref = `QUO-${g.token}-${P.versionOf(q)}`;
+  await postToCurator(doc, { text: `My client declined ${ref}. Reason: ${reason}${note ? ` (${note})` : ''}.`, user: req.user, fromCurator: true });
+  await notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'quote_declined',
+    title: `Declined · ${ref}`,
+    message: `${by}: the client declined ${ref} · ${reason}${note ? ` · ${note}` : ''}.`,
+    entityId: ref,
+    link: `/quotes/${encodeURIComponent(doc.id || doc._id)}`,
+    priority: 'medium'
+  });
+  audit(req, 'curator_quote_declined', 'Quote', ref, { reason, note });
+  res.json({ success: true, data: { declinedAt: doc.declinedAt, reason, reasons: DECLINE_REASONS } });
 });
 
 router.post('/quotes/:id/confirm', async (req, res) => {
@@ -1493,7 +1542,8 @@ router.get('/trips/:id', async (req, res) => {
       });
     });
   (b.creditNotes || [])
-    .filter((n) => n && n.direction !== 'charge' && n.number)
+    // Only credit notes the desk has sent (older ones without the flag count as sent)
+    .filter((n) => n && n.direction !== 'charge' && n.number && n.sharedWithCurator !== false)
     .forEach((n) => {
       const m = String(n.number).match(/^CN-([A-Z0-9]+)-(\d{3}-\d+)$/i);
       documents.push({
@@ -1524,6 +1574,19 @@ router.get('/trips/:id', async (req, res) => {
       ref: docRef('TRI', g.token, ''),
       title: P.cityRoute(b),
       sub: [P.clientName(b), departureText(b), P.aircraftText(P.optionLegsView(b, null)) || ac.model || ac.name || '', P.paxOf(b) ? `${P.paxOf(b)} pax` : ''].filter(Boolean),
+      // Cancellation: the Curator's request (with reason) and, once the desk confirmed, the result
+      cancellation: {
+        request: b.cancellationRequest || null,
+        cancelled: b.tripCancellation
+          ? {
+              at: b.tripCancellation.at,
+              reason: b.tripCancellation.reason,
+              feePct: b.tripCancellation.feePct,
+              fee: b.tripCancellation.fee,
+              refund: b.tripCancellation.refund
+            }
+          : null
+      },
       badges: {
         contract: P.isBooked(b) ? 'signed' : 'awaiting',
         open: ledger.totals.openBalance > 0.005 ? P.round2(ledger.totals.openBalance) : 0,
@@ -1809,7 +1872,9 @@ router.get('/clients', async (req, res) => {
       requests: requests.filter((r) => String(r.clientEmail || '').toLowerCase() === ce || String(r.clientId || '') === String(c._id)).length,
       lastTrip: lastDep ? P.dayLabel(lastDep, true) : '—',
       missingPassports: missing,
-      linked: (c.curatorEmails || []).includes(email)
+      linked: (c.curatorEmails || []).includes(email),
+      people: (c.authorisedPersons || []).filter((p) => p && !p.removedAt).length,
+      followUps: (c.crmNotes || []).filter((n) => n && !n.removedAt && n.followUpAt && !n.doneAt && (n.visibility !== 'private' || n.byEmail === email)).length
     };
   });
   res.json({ success: true, data: rows });
@@ -1862,6 +1927,234 @@ router.post('/clients/:id/link', async (req, res) => {
   if (!r.matchedCount && !r.n) return res.status(404).json({ success: false, message: 'Client not found' });
   audit(req, 'curator_client_linked', 'Client', req.params.id, {});
   res.json({ success: true, data: { id: req.params.id } });
+});
+
+/* ─────────────────────────── client CRM ─────────────────────────── */
+
+const isOid = (v) => /^[a-f0-9]{24}$/i.test(String(v || ''));
+const rid = (p) => `${p}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+const clean = (v, max = 400) => String(v == null ? '' : v).trim().slice(0, max);
+const PERSON_ROLES = ['Owner', 'Director', 'Assistant', 'Family office', 'Finance', 'Travel manager', 'Security', 'Family member', 'Other'];
+const NOTE_KINDS = ['note', 'call', 'meeting', 'follow_up', 'preference', 'complaint'];
+
+// The Curator may open a client they added or linked, or one their requests name
+const loadMyClient = async (req) => {
+  if (!isOid(req.params.id)) return null;
+  const c = await Client.findById(req.params.id);
+  if (!c || c.isActive === false) return null;
+  const me = myEmail(req);
+  if ((c.curatorEmails || []).includes(me)) return c;
+  const { requests } = await loadMine(req);
+  const ce = String(c.email || '').toLowerCase();
+  return requests.some((r) => String(r.clientEmail || '').toLowerCase() === ce || String(r.clientId || '') === String(c._id)) ? c : null;
+};
+
+const clientCard = (c, req) => {
+  const o = c.toObject ? c.toObject() : c;
+  const me = myEmail(req);
+  return {
+    id: String(o._id),
+    accountNumber: o.accountNumber || '',
+    type: o.clientType === 'person' ? 'person' : 'company',
+    companyName: o.companyName || '',
+    ownerName: o.authorisedPersonName || o.fullName || '',
+    email: o.email || '',
+    phone: o.phone || '',
+    whatsapp: o.whatsapp || o.phone || '',
+    assistantName: o.assistantName || '',
+    assistantEmail: o.assistantEmail || '',
+    documentsTo: o.documentsTo || 'owner',
+    streetAddress: o.streetAddress || '',
+    cityPostalCountry: o.cityPostalCountry || '',
+    vatNumber: o.vatNumber || '',
+    preferredJetCategory: o.preferredJetCategory || 'any',
+    tags: o.tags || [],
+    preferences: o.preferences || {},
+    keyDates: o.keyDates || [],
+    authorisedPersons: (o.authorisedPersons || []).filter((p) => p && !p.removedAt),
+    // Private notes are seen by their author only
+    notes: (o.crmNotes || [])
+      .filter((n) => n && !n.removedAt && (n.visibility !== 'private' || n.byEmail === me))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at))),
+    linked: (o.curatorEmails || []).includes(me),
+    personRoles: PERSON_ROLES,
+    noteKinds: NOTE_KINDS
+  };
+};
+
+const saveClient = async (c, req, action, details) => {
+  c.markModified('authorisedPersons');
+  c.markModified('crmNotes');
+  c.markModified('preferences');
+  c.markModified('keyDates');
+  // Editing a client puts them on the Curator's list
+  const me = myEmail(req);
+  if (!(c.curatorEmails || []).includes(me)) c.curatorEmails = [...(c.curatorEmails || []), me];
+  await c.save();
+  audit(req, action, 'Client', c._id, details || {});
+};
+
+router.get('/clients/:id', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  res.json({ success: true, data: clientCard(c, req) });
+});
+
+router.patch('/clients/:id', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  const b = req.body || {};
+  if (b.type === 'person' || b.type === 'company') c.clientType = b.type;
+  if (b.companyName !== undefined) c.companyName = clean(b.companyName, 160);
+  if (c.clientType === 'company' && !c.companyName) return res.status(400).json({ success: false, message: 'Add the company name.' });
+  if (b.ownerName !== undefined) {
+    const owner = clean(b.ownerName, 160);
+    if (!owner) return res.status(400).json({ success: false, message: 'Add the authorised owner.' });
+    c.authorisedPersonName = owner;
+    c.fullName = owner;
+  }
+  if (b.email !== undefined) {
+    const email = clean(b.email, 160).toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ success: false, message: 'Add a valid email address.' });
+    if (email !== c.email) {
+      const other = await Client.findOne({ email, _id: { $ne: c._id } }).lean();
+      if (other) return res.status(409).json({ success: false, message: 'Another client account already uses this email. Ask the desk to merge them.' });
+      c.email = email;
+    }
+  }
+  ['phone', 'whatsapp', 'assistantName', 'streetAddress', 'cityPostalCountry', 'vatNumber', 'preferredJetCategory'].forEach((k) => {
+    if (b[k] !== undefined) c[k] = clean(b[k], 200);
+  });
+  if (b.assistantEmail !== undefined) c.assistantEmail = clean(b.assistantEmail, 160).toLowerCase();
+  if (b.documentsTo !== undefined) c.documentsTo = ['owner', 'assistant', 'owner and assistant'].includes(b.documentsTo) ? b.documentsTo : 'owner';
+  if (Array.isArray(b.tags)) c.tags = [...new Set(b.tags.map((t) => clean(t, 40)).filter(Boolean))].slice(0, 20);
+  if (b.preferences && typeof b.preferences === 'object') {
+    const keys = ['catering', 'cabin', 'aircraft', 'airports', 'ground', 'pets', 'other'];
+    const prefs = { ...(c.preferences || {}) };
+    keys.forEach((k) => b.preferences[k] !== undefined && (prefs[k] = clean(b.preferences[k], 600)));
+    c.preferences = prefs;
+  }
+  if (Array.isArray(b.keyDates)) {
+    c.keyDates = b.keyDates
+      .map((d) => ({ id: clean(d.id, 40) || rid('kd'), label: clean(d.label, 80), date: clean(d.date, 10) }))
+      .filter((d) => d.label && /^\d{4}-\d{2}-\d{2}$/.test(d.date))
+      .slice(0, 30);
+  }
+  await saveClient(c, req, 'curator_client_updated', { fields: Object.keys(b) });
+  res.json({ success: true, data: clientCard(c, req) });
+});
+
+const personFrom = (b, prev = {}) => ({
+  ...prev,
+  name: clean(b.name !== undefined ? b.name : prev.name, 160),
+  role: PERSON_ROLES.includes(b.role) ? b.role : prev.role || 'Other',
+  email: clean(b.email !== undefined ? b.email : prev.email, 160).toLowerCase(),
+  phone: clean(b.phone !== undefined ? b.phone : prev.phone, 60),
+  canBook: b.canBook !== undefined ? !!b.canBook : !!prev.canBook,
+  canApprove: b.canApprove !== undefined ? !!b.canApprove : !!prev.canApprove,
+  receivesDocuments: b.receivesDocuments !== undefined ? !!b.receivesDocuments : !!prev.receivesDocuments,
+  note: clean(b.note !== undefined ? b.note : prev.note, 400)
+});
+const personError = (p) =>
+  !p.name ? 'Add the person’s name.' : p.email && !/^\S+@\S+\.\S+$/.test(p.email) ? 'The email address doesn’t look right.' : !p.email && !p.phone ? 'Add an email or a phone number.' : '';
+
+router.post('/clients/:id/people', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  const p = { id: rid('ap'), ...personFrom(req.body || {}), addedAt: new Date().toISOString(), addedBy: req.user.name || myEmail(req), addedByEmail: myEmail(req) };
+  const err = personError(p);
+  if (err) return res.status(400).json({ success: false, message: err });
+  c.authorisedPersons = [...(c.authorisedPersons || []), p];
+  await saveClient(c, req, 'curator_client_person_added', { name: p.name, role: p.role });
+  res.status(201).json({ success: true, data: clientCard(c, req) });
+});
+
+router.patch('/clients/:id/people/:pid', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  const list = [...(c.authorisedPersons || [])];
+  const i = list.findIndex((p) => p && p.id === req.params.pid && !p.removedAt);
+  if (i < 0) return res.status(404).json({ success: false, message: 'Person not found' });
+  const p = { ...personFrom(req.body || {}, list[i]), updatedAt: new Date().toISOString() };
+  const err = personError(p);
+  if (err) return res.status(400).json({ success: false, message: err });
+  list[i] = p;
+  c.authorisedPersons = list;
+  await saveClient(c, req, 'curator_client_person_updated', { name: p.name });
+  res.json({ success: true, data: clientCard(c, req) });
+});
+
+router.delete('/clients/:id/people/:pid', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  const list = [...(c.authorisedPersons || [])];
+  const i = list.findIndex((p) => p && p.id === req.params.pid && !p.removedAt);
+  if (i < 0) return res.status(404).json({ success: false, message: 'Person not found' });
+  // Kept for the record, hidden from the account
+  list[i] = { ...list[i], removedAt: new Date().toISOString(), removedBy: req.user.name || myEmail(req) };
+  c.authorisedPersons = list;
+  await saveClient(c, req, 'curator_client_person_removed', { name: list[i].name });
+  res.json({ success: true, data: clientCard(c, req) });
+});
+
+router.post('/clients/:id/notes', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  const b = req.body || {};
+  const text = clean(b.text, 4000);
+  if (!text) return res.status(400).json({ success: false, message: 'Write the note first.' });
+  const n = {
+    id: rid('cn'),
+    kind: NOTE_KINDS.includes(b.kind) ? b.kind : 'note',
+    text,
+    followUpAt: /^\d{4}-\d{2}-\d{2}$/.test(String(b.followUpAt || '')) ? b.followUpAt : '',
+    visibility: b.visibility === 'private' ? 'private' : 'shared',
+    at: new Date().toISOString(),
+    by: req.user.name || myEmail(req),
+    byEmail: myEmail(req),
+    byRole: 'curator'
+  };
+  c.crmNotes = [...(c.crmNotes || []), n];
+  await saveClient(c, req, 'curator_client_note_added', { kind: n.kind });
+  res.status(201).json({ success: true, data: clientCard(c, req) });
+});
+
+router.patch('/clients/:id/notes/:nid', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  const list = [...(c.crmNotes || [])];
+  const i = list.findIndex((n) => n && n.id === req.params.nid && !n.removedAt);
+  if (i < 0) return res.status(404).json({ success: false, message: 'Note not found' });
+  const b = req.body || {};
+  const n = { ...list[i] };
+  if (b.done !== undefined) {
+    n.doneAt = b.done ? new Date().toISOString() : '';
+    n.doneBy = b.done ? req.user.name || myEmail(req) : '';
+  }
+  if (b.text !== undefined) {
+    if (n.byEmail !== myEmail(req)) return res.status(403).json({ success: false, message: 'Only the author can edit this note.' });
+    const text = clean(b.text, 4000);
+    if (!text) return res.status(400).json({ success: false, message: 'The note is empty.' });
+    n.text = text;
+    n.editedAt = new Date().toISOString();
+  }
+  list[i] = n;
+  c.crmNotes = list;
+  await saveClient(c, req, 'curator_client_note_updated', { id: n.id });
+  res.json({ success: true, data: clientCard(c, req) });
+});
+
+router.delete('/clients/:id/notes/:nid', async (req, res) => {
+  const c = await loadMyClient(req);
+  if (!c) return res.status(404).json({ success: false, message: 'Client not found' });
+  const list = [...(c.crmNotes || [])];
+  const i = list.findIndex((n) => n && n.id === req.params.nid && !n.removedAt);
+  if (i < 0) return res.status(404).json({ success: false, message: 'Note not found' });
+  if (list[i].byEmail !== myEmail(req)) return res.status(403).json({ success: false, message: 'Only the author can remove this note.' });
+  list[i] = { ...list[i], removedAt: new Date().toISOString() };
+  c.crmNotes = list;
+  await saveClient(c, req, 'curator_client_note_removed', { id: list[i].id });
+  res.json({ success: true, data: clientCard(c, req) });
 });
 
 /* ─────────────────────────── documents ─────────────────────────── */

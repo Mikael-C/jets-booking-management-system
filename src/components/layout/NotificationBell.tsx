@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 import { api, type BellItem } from "@/lib/api";
 
@@ -33,11 +33,30 @@ export default function NotificationBell({ theme = "light" }: { theme?: "light" 
     };
     const t = setInterval(tick, 60000);
     document.addEventListener("visibilitychange", tick);
+    // Anything read or acted on elsewhere in the app refreshes the count
+    window.addEventListener("orbelo-notifications-changed", load);
     return () => {
       clearInterval(t);
       document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("orbelo-notifications-changed", load);
     };
   }, [load]);
+
+  // Opening a record (trip, request, quote, Curator…) reads the bell entries that point to it
+  const pathname = usePathname() || "";
+  useEffect(() => {
+    const parts = pathname.split("/").filter(Boolean);
+    if (parts.length < 2) return;
+    const t = window.setTimeout(() => {
+      api.notifications
+        .readByPath(pathname)
+        .then((r) => {
+          if (r && r.updated) load();
+        })
+        .catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [pathname, load]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {

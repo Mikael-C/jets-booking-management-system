@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import type { MoneyNote } from "@/types/aviation";
 import { Booking, TripServiceItem, TripServiceType } from "@/types/aviation";
 import { api } from "@/lib/api";
 import { invoiceDocBooking, creditNoteDocBooking } from "@/lib/financeDocs";
@@ -171,7 +172,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
     }
   };
 
-  const cancelService = async (s: TripServiceItem) => {
+  const cancelService = async (s: TripServiceItem, withBalance = false) => {
     setConfirmCancel(null);
     const label = titleFor(s);
     // Not billed yet: simply remove it
@@ -219,17 +220,26 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
         output: "credit_only"
       });
       const note = (res.data?.creditNotes || []).find((n: any) => n.internalNote === `Service cancelled · ${label}`);
+      // Optionally one clean invoice for what is still open on that invoice
+      let balanceInvoice = "";
+      if (withBalance) {
+        const after = (res.data?.invoices || []).find((i: any) => i.number === againstInv.number);
+        if (after && Number(after.open) > 0.005) {
+          const re = await api.registry.reissueInvoice(trip.id, againstInv.number);
+          const fresh = [...(re.data?.invoices || [])].reverse().find((i: any) => i.reissuedFrom === againstInv.number);
+          balanceInvoice = fresh?.number || "";
+        }
+      }
       persist(
         items.map((x) => (x.id === s.id ? { ...x, status: "cancelled" as const, cancelCreditNoteNumber: note?.number } : x)),
-        `${label} cancelled · credit note ${note?.number || ""} · ${formatMoney(price, currency)} back to the client`,
+        `${label} cancelled · credit note ${note?.number || ""} · ${formatMoney(price, currency)} back to the client${balanceInvoice ? ` · invoice ${balanceInvoice} for the balance` : ""}`,
         lowerPricing
       );
-      if (note) {
-        onOpenDocument(
-          creditNoteDocBooking(trip, { number: note.number, amount: note.amount, against: note.against, reasonCategory: note.reasonCategory, issuedAt: note.issuedAt }),
-          "credit_note"
-        );
-      }
+      flash(
+        `Credit note ${note?.number || ""} created. It stays with the desk until you send it from Documents (→ Curator).${
+          balanceInvoice ? ` Invoice ${balanceInvoice} for the balance is on the Curator's trip page.` : ""
+        }`
+      );
     } catch (err: any) {
       flash(err?.message || "The credit note could not be created. Try again.");
     } finally {
@@ -242,7 +252,43 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
     if (draft === undefined) return;
     const value = parseMoney(draft);
     setPriceDrafts((prev) => ({ ...prev, [s.id]: { ...prev[s.id], [which]: undefined } }));
-    commit(s.id, which === "client" ? { clientPrice: value } : { supplierCost: value });
+    const before = Number(which === "client" ? s.clientPrice : s.supplierCost) || 0;
+    if (Math.abs(value - before) < 0.005) return;
+    const patch: Partial<TripServiceItem> = which === "client" ? { clientPrice: value } : { supplierCost: value };
+    // Already billed (or in the quoted total): the new figure replaces the old one, and Money gets a note to check
+    // whether an invoice (client owes more) or a credit note (money back) is needed. Supplier cost is margin only.
+    const billed = s.billing !== "not_billed" || s.source === "quote";
+    if (!billed || s.status === "cancelled") {
+      commit(s.id, patch);
+      return;
+    }
+    const label = titleFor(s);
+    const diff = Math.round((value - before) * 100) / 100;
+    const note: MoneyNote = {
+      id: `mn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      at: new Date().toISOString(),
+      by: userName,
+      serviceId: s.id,
+      label,
+      kind: which === "supplier" ? "cost" : diff > 0 ? "invoice" : "credit_note",
+      amount: Math.abs(diff),
+      from: before,
+      to: value,
+      against: s.invoiceNumber || undefined,
+      status: "open"
+    };
+    const next = items.map((x) => (x.id === s.id ? { ...x, ...patch } : x));
+    const what = which === "client" ? "Client price" : "Supplier cost";
+    persist(
+      next,
+      `${what} of ${label} changed from ${formatMoney(before, currency)} to ${formatMoney(value, currency)}${which === "client" ? " · Money: check invoice or credit note" : ""}`,
+      { moneyNotes: [note, ...((trip as any).moneyNotes || [])] } as Partial<Booking>
+    );
+    flash(
+      which === "client"
+        ? `${what} changed. Money has a note to ${diff > 0 ? `invoice ${formatMoney(diff, currency)} more` : `credit ${formatMoney(-diff, currency)} back`} once confirmed.`
+        : `${what} changed. Money has a note (margin only, the client price is unchanged).`
+    );
   };
 
   const priceInput = (s: TripServiceItem, which: "client" | "supplier", locked: boolean) => {
@@ -355,7 +401,8 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
 
   const renderCard = (s: TripServiceItem) => {
     const isCancelled = s.status === "cancelled";
-    const priceLocked = isCancelled || s.billing !== "not_billed";
+    // Prices can be changed after billing too: the change is kept and Money gets a note to invoice or credit it
+    const priceLocked = isCancelled;
     const st = STATUS[s.status];
     return (
       <div key={s.id} className={`bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-4 ${isCancelled ? "opacity-70" : ""}`}>
@@ -377,7 +424,16 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
           ) : (
             <select
               value={s.status}
-              onChange={(e) => commit(s.id, { status: e.target.value as TripServiceItem["status"] })}
+              onChange={(e) => {
+                // Every status change is logged on the trip (History)
+                const status = e.target.value as TripServiceItem["status"];
+                const label =
+                  status === "confirmed" ? "confirmed with supplier" : status === "requested_operator" ? "requested from operator" : "requested";
+                persist(
+                  items.map((x) => (x.id === s.id ? { ...x, status, ...(status === "confirmed" ? { confirmedAt: new Date().toISOString(), confirmedBy: userName } : {}) } : x)),
+                  `${titleFor(s)} · ${label}`
+                );
+              }}
               className={`border text-[12px] font-medium px-2.5 py-1 rounded-full cursor-pointer focus:outline-none ${st.cls}`}
             >
               <option value="requested">Requested</option>
@@ -579,8 +635,19 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
                       : `Cancel and credit ${formatMoney(s.included ? 0 : s.clientPrice, currency)} back?`}
                   </span>
                   <button type="button" disabled={working === s.id} onClick={() => cancelService(s)} className="font-semibold text-rose-700 hover:underline disabled:opacity-50">
-                    Yes
+                    {s.billing === "not_billed" ? "Yes" : "Yes · credit note"}
                   </button>
+                  {s.billing !== "not_billed" && !s.included && Number(s.clientPrice) > 0 && (
+                    <button
+                      type="button"
+                      disabled={working === s.id}
+                      onClick={() => cancelService(s, true)}
+                      title="Also issues one new invoice for what is still open"
+                      className="font-semibold text-rose-700 hover:underline disabled:opacity-50"
+                    >
+                      Yes · credit note + invoice for balance
+                    </button>
+                  )}
                   <button type="button" onClick={() => setConfirmCancel(null)} className="font-semibold text-slate-600 hover:underline">
                     No
                   </button>

@@ -105,10 +105,12 @@ router.get('/', async (req, res) => {
   const isRecheck = (i) => i.shortBadge === 'confirmed · send agreement' || i.shortBadge === 'replacement needed';
   const red = (list) => list.some((i) => i.badgeVariant === 'rose');
 
-  const requests = all.needsAction.filter((i) => i.category === 'request');
-  const rechecks = all.needsAction.filter(isRecheck);
-  const curatorTasks = all.needsAction.filter(isCurator);
-  const directTasks = all.needsAction.filter((i) => !isCurator(i) && (i.category === 'request' || isRecheck(i)));
+  // A new request stops counting once someone at the desk has opened it (it stays on the Overview until handled)
+  const open = all.needsAction.filter((i) => !(i.category === 'request' && i.deskOpenedAt));
+  const requests = open.filter((i) => i.category === 'request');
+  const rechecks = open.filter(isRecheck);
+  const curatorTasks = open.filter(isCurator);
+  const directTasks = open.filter((i) => !isCurator(i) && (i.category === 'request' || isRecheck(i)));
   const role = req.user.role;
   const sales = role === 'super_admin' || role === 'admin';
 

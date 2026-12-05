@@ -394,6 +394,24 @@ export interface TripPet {
 export type TripServiceType = "limousine" | "helicopter" | "catering" | "custom";
 
 /** A service on the trip (booking page · Services tab), from the quote or added afterwards. */
+export interface MoneyNote {
+  id: string;
+  at: string;
+  by: string;
+  serviceId?: string;
+  label: string;
+  /** invoice: the client owes more · credit_note: the client gets money back · cost: supplier cost only (margin) */
+  kind: "invoice" | "credit_note" | "cost";
+  amount: number;
+  from: number;
+  to: number;
+  against?: string;
+  status: "open" | "done" | "dismissed";
+  doneRef?: string;
+  doneBy?: string;
+  doneAt?: string;
+}
+
 export interface TripServiceItem {
   id: string;
   type: TripServiceType;
@@ -764,6 +782,8 @@ export interface Booking {
   pets?: TripPet[];
   // Services tab · every service on the trip (from the quote or added later)
   tripServices?: TripServiceItem[];
+  /** Money tab · "To review": service price or cost changes after billing that may need an invoice or credit note */
+  moneyNotes?: MoneyNote[];
   // Trip page · itinerary activity, briefs and manifest settings
   itineraryActivity?: ItineraryActivityEntry[];
   lastBriefIssuedAt?: string;

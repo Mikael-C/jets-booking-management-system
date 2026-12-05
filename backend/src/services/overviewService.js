@@ -318,6 +318,7 @@ function actionsForRequest(r, ctx) {
       curator: shortName(r.agentName) || 'Curator',
       agentEmail: String(r.agentEmail || '').toLowerCase(),
       requestCreatedAt: r.createdAt,
+      deskOpenedAt: r.deskOpenedAt || null,
       dueAt: due.toISOString(),
       shortBadge: waiting >= 60 ? `waiting ${Math.round(waiting / 60)} h` : `waiting ${waiting} m`,
       // One line for the overview: route · date · pax · options wanted (prototype "Waiting on you")

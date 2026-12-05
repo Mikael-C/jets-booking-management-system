@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { OperatorRecord } from "@/types/aviation";
+import NewOperatorModal from "@/components/admin/NewOperatorModal";
 
 interface OperatorsViewProps {
   selectedOperatorId?: string;
@@ -16,6 +17,8 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
   const [activeOpId, setActiveOpId] = useState<string | null>(selectedOperatorId || null);
   const [activeTab, setActiveTab] = useState<"compliance" | "fleet" | "offers" | "trips_flown" | "contacts">("compliance");
   const [searchQuery, setSearchQuery] = useState("");
+  const [newOpen, setNewOpen] = useState(false);
+  const canAddOperator = ["super_admin", "admin"].includes(String((currentUser as any)?.role || ""));
   const [filterPill, setFilterPill] = useState<"all" | "approved" | "preferred" | "pending" | "suspended">("all");
 
   useEffect(() => {
@@ -460,7 +463,33 @@ export default function OperatorsView({ selectedOperatorId }: OperatorsViewProps
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-12">
       {/* Title */}
-      <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Operators</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Operators</h1>
+        {canAddOperator && (
+          <button
+            type="button"
+            onClick={() => setNewOpen(true)}
+            className="px-3.5 py-2 rounded-lg bg-[#111827] text-white text-xs font-semibold hover:bg-black shadow-sm"
+          >
+            + New operator
+          </button>
+        )}
+      </div>
+      <NewOperatorModal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        onCreated={(op) => {
+          addAuditEntry({
+            userEmail: currentUser?.email || "",
+            userName: currentUser?.name || "",
+            action: "Operator added",
+            entityType: "operator",
+            entityId: op.id,
+            details: `Added ${op.tradingName || op.legalName} (AOC ${op.aocNumber}) · pending checks`
+          });
+          setFilterPill("all");
+        }}
+      />
 
       {/* Top Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">

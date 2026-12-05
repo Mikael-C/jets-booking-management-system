@@ -966,7 +966,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       createdAt: new Date().toISOString()
     };
 
-    addOperator(newOp);
+    addOperator(newOp).catch((err) => console.warn("Operator not saved:", err?.message));
     setSelectedOperatorId(newOp.id);
     setIsAddOperatorOpen(false);
     setNewOpLegalName("");
@@ -3705,7 +3705,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         createdAt: new Date().toISOString(),
         notes: `Added from quote ${versionLabel} · documents pending`
       };
-      addOperator(savedNewOperator);
+      addOperator(savedNewOperator).catch((err) => console.warn("Operator not saved:", err?.message));
     }
     const newBooking = buildQuoteBooking(savedNewOperator, mode);
 

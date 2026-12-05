@@ -13,6 +13,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import MissingDataBadge from "@/components/ui/MissingDataBadge";
 import { api } from "@/lib/api";
 import { creditNoteDocBooking, invoiceDocBooking } from "@/lib/financeDocs";
+import TripCancellationPanel from "./TripCancellationPanel";
 import { toast } from "@/components/ui/Toaster";
 import TripItineraryTab from "./TripItineraryTab";
 import TripPassengersTab from "./TripPassengersTab";
@@ -205,6 +206,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   const [docFlowState, setDocFlowState] = useState<Record<string, { status: "Draft" | "Sent" | "Viewed" | "Accepted"; sentAt?: string }>>({});
   const [docFlowToast, setDocFlowToast] = useState<string | null>(null);
   const [docSending, setDocSending] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
   // Every invoice and credit note of the trip (the ledger), for the Documents tab
   const [docLedger, setDocLedger] = useState<{ currency: string; invoices: any[]; creditNotes: any[] } | null>(null);
 
@@ -346,6 +348,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
   // Determine stage
   const isCancelled = Boolean(currentTrip.isCancelled || currentTrip.status === "cancelled");
+  const tAnyCx: any = currentTrip;
   const isBooked = !isCancelled && Boolean(
     currentTrip.isBooked ||
     ["confirmed", "dispatched", "in_flight", "completed", "flown"].includes(currentTrip.status)
@@ -829,6 +832,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   hidden: !isBooked || currentUser?.role === "operations"
                 },
                 { label: "Quote PDF", onClick: () => openDocument(currentTrip, "quotation") },
+                { label: "Cancel trip…", onClick: () => setCancelOpen(true), hidden: !isBooked || isCancelled || !["super_admin", "admin", "operations", "finance"].includes(String(currentUser?.role)) },
                 { label: "Open quote", onClick: () => router.push(`/quotes/${encodeURIComponent(currentTrip.id)}`), hidden: isBooked }
               ]}
             />
@@ -853,6 +857,39 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             </span>
           ) : null}
         </div>
+
+        {/* A Curator asked to cancel: the desk reviews the fee and confirms or declines */}
+        {!isCancelled && tAnyCx?.cancellationRequest?.status === "requested" && !cancelOpen && (
+          <div className="note" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, borderColor: "#f1c4c4" }}>
+            <span>
+              <b>Cancellation requested</b> by {tAnyCx.cancellationRequest.by} · {tAnyCx.cancellationRequest.reason}
+              {tAnyCx.cancellationRequest.note ? ` · ${tAnyCx.cancellationRequest.note}` : ""}
+            </span>
+            <button type="button" className="btn sm" onClick={() => setCancelOpen(true)}>
+              Review
+            </button>
+          </div>
+        )}
+        {isCancelled && tAnyCx?.tripCancellation && (
+          <div className="note">
+            Cancelled {new Date(tAnyCx.tripCancellation.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} by {tAnyCx.tripCancellation.by} ·{" "}
+            {tAnyCx.tripCancellation.reason} · fee {tAnyCx.tripCancellation.feePct} %{tAnyCx.tripCancellation.overridden ? ` (terms ${tAnyCx.tripCancellation.termsPct} %)` : ""}
+            {tAnyCx.tripCancellation.note ? ` · ${tAnyCx.tripCancellation.note}` : ""}
+          </div>
+        )}
+        <TripCancellationPanel
+          bookingId={currentTrip.id}
+          open={cancelOpen && !isCancelled}
+          onClose={() => setCancelOpen(false)}
+          onDone={() => {
+            api.bookings
+              .get(currentTrip.id)
+              .then((res) => {
+                if (res?.data) updateBooking(currentTrip.id, normalizeBooking(res.data));
+              })
+              .catch(() => undefined);
+          }}
+        />
 
         <div className="tabs" style={{ marginTop: 0 }}>
           {tabs.map((tab) => (
@@ -981,8 +1018,9 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                               kind: "credit_note" as const,
                               ref: String(cn.number),
                               label: cn.direction === "charge" ? "Debit note" : `Credit note${cn.against ? ` · on ${cn.against}` : ""}`,
-                              state: "Issued",
-                              tone: "ok",
+                              // Credit notes stay with the desk until "→ Curator"
+                              state: cn.sharedWithCurator === false ? "Issued · not sent" : "Issued",
+                              tone: cn.sharedWithCurator === false ? "warn" : "ok",
                               detail: `${docMoneyOf(cn.amount, docLedger.currency)}${cn.against ? ` · on ${cn.against}` : ""}`,
                               open: () =>
                                 openDocument(
@@ -1074,6 +1112,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           {activeTab === "accounting" && (
             <TripAccountingTab
               trip={currentTrip}
+              onSaveTrip={saveTrip}
+              userName={actorName}
               openDocument={(b, type) => openDocument(b, type)}
               onChanged={() => {
                 // Payment status, amount received… are updated on the booking by the backend: refresh our copy
@@ -1371,7 +1411,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           {activeTab === "revisions" && (currentTrip.itineraryActivity || []).length > 0 && (
             <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-3">
               <h3 className="text-sm font-bold text-slate-900 m-0">
-                Logged changes <span className="text-slate-400 font-normal text-xs">· same-day times, crew, FBO, manifest (no new version)</span>
+                Logged changes <span className="text-slate-400 font-normal text-xs">· same-day times, crew, FBO, manifest, services (no new version)</span>
               </h3>
               <div className="divide-y divide-slate-100">
                 {(currentTrip.itineraryActivity || []).slice(0, 60).map((a: any, i: number) => (

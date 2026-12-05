@@ -52,6 +52,11 @@ const clientSchema = new mongoose.Schema(
     assistantEmail: { type: String, default: '' },
     whatsapp: { type: String, default: '' },
     documentsTo: { type: String, default: 'owner' },
+    // Account CRM (Curator and desk): people who may act for the account, notes and preferences
+    authorisedPersons: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    crmNotes: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    preferences: { type: mongoose.Schema.Types.Mixed, default: {} },
+    keyDates: { type: [mongoose.Schema.Types.Mixed], default: [] },
   },
   {
     timestamps: true,

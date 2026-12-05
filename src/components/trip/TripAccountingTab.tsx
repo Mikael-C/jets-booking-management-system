@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Booking } from "@/types/aviation";
+import { MoneyNote, Booking } from "@/types/aviation";
 import { api } from "@/lib/api";
 import DocId from "@/components/ui/DocId";
 import { creditNoteDocBooking, invoiceDocBooking, money } from "@/lib/financeDocs";
@@ -40,7 +40,7 @@ interface Ledger {
   versionLabel: string;
   totals: { invoiced: number; credited: number; netDue: number; received: number; openBalance: number };
   invoices: LedgerInvoice[];
-  creditNotes: { number: string; amount: number; against: string; reasonCategory: string; internalNote: string; issuedAt: string; direction: string }[];
+  creditNotes: { number: string; amount: number; against: string; reasonCategory: string; internalNote: string; issuedAt: string; direction: string; sharedWithCurator?: boolean }[];
   rows: LedgerRow[];
   nextCreditNoteNumber: string;
 }
@@ -50,6 +50,9 @@ interface Props {
   openDocument: (booking: Booking, docType: "invoice" | "credit_note" | "quotation" | "flight_brief" | "balance_statement") => void;
   /** Called after the ledger changes so the trip page refreshes its own copy of the booking. */
   onChanged?: (ledger: Ledger) => void;
+  /** Saves trip fields (the "To review" notes) */
+  onSaveTrip?: (updates: Partial<Booking>) => void;
+  userName?: string;
 }
 
 const REASONS = ["Cancellation", "Complimentary service", "Price correction", "Goodwill"] as const;
@@ -73,7 +76,7 @@ const statusCls = (r: LedgerRow) => {
 
 const parseMoney = (v: string) => Math.max(0, parseFloat(String(v).replace(/[^0-9.]/g, "")) || 0);
 
-export default function TripAccountingTab({ trip, openDocument, onChanged }: Props) {
+export default function TripAccountingTab({ trip, openDocument, onChanged, onSaveTrip, userName = "" }: Props) {
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [errorText, setErrorText] = useState("");
@@ -181,17 +184,12 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
           internalNote,
           output
         }),
-      `Credit note ${number} created against ${target.number}.`,
-      (l) => {
+      `Credit note ${number} created against ${target.number}. It stays with the desk until you send it from Documents (→ Curator).${
+        output !== "credit_only" ? " The invoice for the remainder is on the Curator's trip page." : ""
+      }`,
+      () => {
         setAmountTouched(false);
         setInternalNote("");
-        const note = l.creditNotes.find((n) => n.number === number);
-        if (note && output !== "invoice_remainder") {
-          openDocument(creditNoteDocBooking(trip, { number: note.number, amount: note.amount, against: note.against, reasonCategory: note.reasonCategory, issuedAt: note.issuedAt }), "credit_note");
-        } else if (output === "invoice_remainder") {
-          const remainder = [...l.invoices].reverse().find((i) => i.line?.includes(number));
-          if (remainder) openDocument(invoiceDocBooking(trip, { number: remainder.number, amount: remainder.amount }), "invoice");
-        }
       }
     );
   };
@@ -313,6 +311,97 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
           </button>
         </div>
       )}
+
+      {(() => {
+        // Service price or cost changes after billing: confirm here whether an invoice or credit note follows
+        const notes: MoneyNote[] = ((trip as any).moneyNotes || []).filter((n: MoneyNote) => n && n.status === "open");
+        if (!notes.length) return null;
+        const close = (n: MoneyNote, status: "done" | "dismissed", ref = "") =>
+          onSaveTrip?.({
+            moneyNotes: ((trip as any).moneyNotes || []).map((x: MoneyNote) =>
+              x.id === n.id ? { ...x, status, doneRef: ref || undefined, doneBy: userName, doneAt: new Date().toISOString() } : x
+            )
+          } as Partial<Booking>);
+        const againstFor = (n: MoneyNote) => {
+          const live = (ledger?.invoices || []).filter((i) => !["combined", "void"].includes(i.status));
+          return (
+            live.find((i) => i.number === n.against && i.amount - i.credited >= n.amount - 0.005) ||
+            live.find((i) => /charter/i.test(String(i.line || i.purpose || "")) && i.amount - i.credited >= n.amount - 0.005) ||
+            live.find((i) => i.amount - i.credited >= n.amount - 0.005)
+          );
+        };
+        return (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-3">
+            <div>
+              <h2 style={{ margin: 0 }}>To review · {notes.length}</h2>
+              <p className="text-[13px] text-slate-600 m-0">Prices changed after billing. Confirm the invoice or credit note, or dismiss if nothing is owed.</p>
+            </div>
+            {notes.map((n) => {
+              const inv = n.kind === "credit_note" ? againstFor(n) : null;
+              return (
+                <div key={n.id} className="flex flex-wrap items-center justify-between gap-3 bg-white border border-amber-100 rounded-lg px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="text-[15px] text-slate-900 font-medium">{n.label}</div>
+                    <div className="text-[13px] text-slate-600">
+                      {n.kind === "cost" ? "Supplier cost" : "Client price"} {money(n.from, cur)} → {money(n.to, cur)} · {n.by || "desk"} ·{" "}
+                      {new Date(n.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                      {n.kind === "cost" ? " · margin only, the client price did not change" : ""}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {n.kind === "invoice" && (
+                      <button
+                        type="button"
+                        className="btn p"
+                        disabled={busy === `mn-${n.id}`}
+                        onClick={() =>
+                          run(
+                            `mn-${n.id}`,
+                            () => api.registry.createInvoice(trip.id, { amount: n.amount, purpose: "Price change", line: `${n.label} · price change`, kind: "additional" }),
+                            `Invoice for ${money(n.amount, cur)} created. The Curator was told.`,
+                            (l) => close(n, "done", [...l.invoices].reverse()[0]?.number || "")
+                          )
+                        }
+                      >
+                        Create invoice {money(n.amount, cur)}
+                      </button>
+                    )}
+                    {n.kind === "credit_note" && (
+                      <button
+                        type="button"
+                        className="btn p"
+                        disabled={busy === `mn-${n.id}` || !inv}
+                        title={inv ? `Against ${inv.number}` : "No invoice with enough left to credit"}
+                        onClick={() =>
+                          inv &&
+                          run(
+                            `mn-${n.id}`,
+                            () =>
+                              api.registry.createCreditNote(trip.id, {
+                                against: inv.number,
+                                reasonCategory: "Price correction",
+                                amount: n.amount,
+                                internalNote: `${n.label} · price ${money(n.from, cur)} → ${money(n.to, cur)}`,
+                                output: "credit_only"
+                              }),
+                            `Credit note for ${money(n.amount, cur)} created against ${inv.number}. Send it from Documents when ready.`,
+                            (l) => close(n, "done", l.creditNotes[0]?.number || "")
+                          )
+                        }
+                      >
+                        Create credit note {money(n.amount, cur)}
+                      </button>
+                    )}
+                    <button type="button" className="btn" onClick={() => close(n, "dismissed")}>
+                      {n.kind === "cost" ? "Noted" : "Dismiss"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-6 items-start">
         {/* Trip ledger */}
@@ -459,6 +548,23 @@ export default function TripAccountingTab({ trip, openDocument, onChanged }: Pro
                           {r.docType === "invoice" && inv && inv.open > 0.005 && !["combined", "void"].includes(inv.status) && (
                             <button type="button" disabled={busy === `link-${inv.number}`} onClick={() => payLink(inv.number)} className="text-[#1F5FAE] hover:underline disabled:opacity-50">
                               {busy === `link-${inv.number}` ? "Creating…" : inv.paymentLink?.url ? "Copy pay link" : "Pay link"}
+                            </button>
+                          )}
+                          {r.docType === "invoice" && inv && inv.credited > 0.005 && inv.open > 0.005 && !["combined", "void"].includes(inv.status) && (
+                            <button
+                              type="button"
+                              title="Credits what is still open on this invoice and issues one new invoice for it"
+                              disabled={busy === `reissue-${inv.number}`}
+                              onClick={() =>
+                                run(
+                                  `reissue-${inv.number}`,
+                                  () => api.registry.reissueInvoice(trip.id, inv.number),
+                                  `New invoice for the balance of ${inv.number} (${money(inv.open, cur)}). The Curator was told.`
+                                )
+                              }
+                              className="text-[#1F5FAE] hover:underline disabled:opacity-50"
+                            >
+                              {busy === `reissue-${inv.number}` ? "Reissuing…" : "Invoice for balance"}
                             </button>
                           )}
                           {r.docType === "credit_note" && (

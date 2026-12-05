@@ -184,7 +184,7 @@ async function publicView(b, { company = {}, curator = null } = {}) {
   ensureLedger(doc);
   const ledger = computeLedger(doc);
   const open = round2(ledger.totals.openBalance);
-  if (b.isCancelled) status = 'Cancelled';
+  if (b.isCancelled || String(b.status || '').toLowerCase() === 'cancelled' || b.tripCancellation) status = 'Cancelled';
   else {
     const last = lastFlight(b);
     if (last && last.getTime() < Date.now()) status = 'Flown';

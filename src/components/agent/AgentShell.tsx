@@ -63,6 +63,13 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
     };
   }, [isAuthenticated]);
 
+  // Moving to another page refreshes the counts (the page may just have read something)
+  React.useEffect(() => {
+    if (!isAuthenticated) return;
+    const t = window.setTimeout(() => window.dispatchEvent(new Event("curator-messages-changed")), 900);
+    return () => window.clearTimeout(t);
+  }, [pathname, isAuthenticated]);
+
   if (!isAuthenticated) {
     if (!sessionChecked) return <div className="min-h-screen bg-white" aria-busy="true" />;
     return <LoginScreen />;

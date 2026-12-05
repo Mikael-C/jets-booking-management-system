@@ -48,6 +48,25 @@ router.patch('/mark-all-read', authorize(...ALL), async (req, res) => {
   res.json({ message: 'All notifications marked as read' });
 });
 
+// PATCH /api/notifications/read-by-path { path } — opening a record reads every bell entry that points to it
+// (the trip, request or quote itself, at any tab), so the bell count drops without clicking each entry.
+const recordKey = (p) => {
+  const clean = String(p || '').split(/[?#]/)[0].replace(/\/+$/, '');
+  const parts = clean.split('/').filter(Boolean);
+  return parts.length ? `/${parts.slice(0, 2).join('/')}` : '';
+};
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+router.patch('/read-by-path', authorize(...ALL), async (req, res) => {
+  const key = recordKey(req.body && req.body.path);
+  // Overview and other one-word pages are lists, not records: leave their entries alone
+  if (!key || key.split('/').filter(Boolean).length < 2) return res.json({ updated: 0 });
+  const r = await Notification.updateMany(
+    { ...mine(req), read: false, link: { $regex: `^${esc(key)}(?:[/?#]|$)`, $options: 'i' } },
+    { $set: { read: true, readAt: new Date() } }
+  );
+  res.json({ updated: r.modifiedCount || r.nModified || 0 });
+});
+
 // PATCH /api/notifications/:id/read
 router.patch('/:id/read', authorize(...ALL), async (req, res) => {
   if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ message: 'Notification not found' });
