@@ -3424,18 +3424,8 @@ export const airportsData: Airport[] = [
 ];
 
 function getCurrentAirports(): Airport[] {
-  const runtimeDirectory = getRuntimeAirportDirectory();
-  if (runtimeDirectory) return runtimeDirectory;
-  if (typeof window === "undefined") return airportsData;
-  try {
-    const saved = window.localStorage.getItem("orbelo_airport_directory_v1");
-    if (!saved) return airportsData;
-    const parsed: unknown = JSON.parse(saved);
-    return Array.isArray(parsed) ? parsed as Airport[] : airportsData;
-  } catch (error) {
-    console.warn("Unable to load saved airport directory data.", error);
-    return airportsData;
-  }
+  // The full directory (OurAirports + curated + desk records) once it has loaded; the curated list until then
+  return getRuntimeAirportDirectory() || airportsData;
 }
 
 function sweepAddress(addr: string): string {

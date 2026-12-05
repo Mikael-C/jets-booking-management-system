@@ -71,6 +71,7 @@ export interface FboOption {
   airportIcao?: string;
   airportName?: string;
   notes?: string;
+  verifiedAt?: string;
 }
 
 export interface Airport {
@@ -97,6 +98,21 @@ export interface Airport {
   customsHours?: string;
   elevation?: string;
   fbos?: FboOption[];
+  /** OurAirports size: large, medium or small (airports only) */
+  size?: "large" | "medium" | "small";
+  scheduledService?: boolean;
+  runwayLit?: boolean;
+  runwayCount?: number;
+  /** Radio frequencies from OurAirports, e.g. "TWR 118.7" */
+  frequencies?: string[];
+  /** Desk knowledge saved on the backend (Airports page) */
+  restrictions?: string[];
+  deskNotes?: string;
+  lastVerifiedAt?: string;
+  lastVerifiedBy?: string;
+  updateLog?: { at: string; by: string; text: string; kind?: string }[];
+  /** "ourairports", "curated" or "custom" */
+  source?: string;
 }
 
 export interface Aircraft {

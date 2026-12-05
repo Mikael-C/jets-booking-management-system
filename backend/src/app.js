@@ -27,6 +27,7 @@ const paymentRoutes = require('./routes/payments');
 const documentRoutes = require('./routes/documents');
 const avinodeRoutes = require('./routes/avinode');
 const airportRoutes = require('./routes/airports');
+const airportRecordRoutes = require('./routes/airportRecords');
 const jetImageRoutes = require('./routes/jetImages');
 const dashboardRoutes = require('./routes/dashboard');
 const accountPreferenceRoutes = require('./routes/accountPreferences');
@@ -193,6 +194,8 @@ app.use('/api/avinode', authenticate, avinodeRoutes);
 app.use('/api/jet-images', authenticate, jetImageRoutes);
 app.use('/api/dashboard', optionalAuthenticate, dashboardRoutes);
 app.use('/api/account-preferences', authenticate, accountPreferenceRoutes);
+// Desk knowledge per airport: FBOs, hours, customs, slots, restrictions, verification log
+app.use('/api/airport-records', authenticate, airportRecordRoutes);
 app.use('/api/registry', authenticate, registryRoutes);
 // Public: the client's payment link (no login)
 app.use('/api/pay', publicPayRoutes);

@@ -1,7 +1,8 @@
 import { Airport, Booking, FboOption, FlightLeg, ItineraryActivityEntry } from "@/types/aviation";
 import { getAirportFbos, findAirportByCode, airportsData } from "@/data/airports";
 import { getAirportTimezone } from "@/lib/aviationTimezones";
-import { getRuntimeAirportDirectory, setRuntimeAirportDirectory } from "@/lib/airportDirectoryStore";
+import { getRuntimeAirportDirectory } from "@/lib/airportDirectoryStore";
+import { saveAirportRecord } from "@/lib/airportDirectory";
 
 // ---------- time helpers ----------
 
@@ -309,31 +310,16 @@ export function joinPlaces(places: string[]): string {
   return `${places.slice(0, -1).join(", ")} and ${places[places.length - 1]}`;
 }
 
-/** Writes new opening hours for an FBO into the airport directory (used by "Also update FBO hours"). */
+/** Writes new opening hours for an FBO into the airport directory (used by "Also update FBO hours"); saved on the backend. */
 export function updateFboHoursInDirectory(icao: string, fboName: string, newHours: string): void {
   if (typeof window === "undefined") return;
-  let base: Airport[] | null = getRuntimeAirportDirectory();
-  if (!base) {
-    try {
-      const saved = window.localStorage.getItem("orbelo_airport_directory_v1");
-      const parsed: unknown = saved ? JSON.parse(saved) : null;
-      base = Array.isArray(parsed) ? (parsed as Airport[]) : null;
-    } catch {
-      base = null;
-    }
-  }
-  const list = base || airportsData;
-  const next = list.map((a) =>
-    a.icao === icao
-      ? { ...a, fbos: (a.fbos || []).map((f) => (f.name === fboName ? { ...f, operatingHours: newHours } : f)) }
-      : a
+  const list: Airport[] = getRuntimeAirportDirectory() || airportsData;
+  const airport = list.find((a) => a.icao === icao);
+  if (!airport || !(airport.fbos || []).some((f) => f.name === fboName)) return;
+  const fbos = (airport.fbos || []).map((f) => (f.name === fboName ? { ...f, operatingHours: newHours } : f));
+  saveAirportRecord(icao, { fbos, logText: `${fboName} hours changed to ${newHours}` }).catch((err) =>
+    console.warn("FBO hours could not be saved:", err?.message)
   );
-  setRuntimeAirportDirectory(next);
-  try {
-    window.localStorage.setItem("orbelo_airport_directory_v1", JSON.stringify(next));
-  } catch {
-    // storage full: the runtime directory still has the update for this session
-  }
 }
 
 // ---------- trip helpers ----------

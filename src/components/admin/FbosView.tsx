@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { getAllFbos } from "@/data/airports";
+import type { FboOption } from "@/types/aviation";
+import { useAirportDirectory } from "@/lib/airportDirectory";
 import {
   Building2,
   Search,
@@ -19,7 +20,25 @@ import {
 } from "lucide-react";
 
 export default function FbosView() {
-  const allFbos = useMemo(() => getAllFbos(), []);
+  const [airports] = useAirportDirectory();
+  // Every FBO in the airport directory (curated list + what the desk added on the Airports page)
+  const allFbos = useMemo(() => {
+    const out: (FboOption & { airportIcao: string; airportIata: string; airportName: string; city: string; country: string })[] = [];
+    for (const apt of airports) {
+      for (const f of apt.fbos || []) {
+        out.push({
+          ...f,
+          airportIcao: apt.icao,
+          airportIata: apt.iata || "",
+          airportName: apt.name,
+          city: apt.city || "",
+          country: apt.country || "",
+          operatingHours: f.operatingHours || apt.operatingHours || ""
+        });
+      }
+    }
+    return out;
+  }, [airports]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLanguage, setSelectedLanguage] = useState("all");
   const [h24Only, setH24Only] = useState(false);
@@ -191,7 +210,7 @@ export default function FbosView() {
                   <Clock className="w-3 h-3 text-[#C9A052]" /> Operating Hours:
                 </span>
                 <span className="font-extrabold text-[#0F1420] font-mono">
-                  {fbo.operatingHours || "06:00 - 22:00 Local"}
+                  {fbo.operatingHours || "Hours not on file"}
                 </span>
               </div>
 

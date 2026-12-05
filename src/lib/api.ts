@@ -915,6 +915,21 @@ export const api = {
       }),
   },
 
+  // What the desk knows per airport (FBOs, hours, customs, slots, restrictions, verification log)
+  airportRecords: {
+    list: () => request<{ success: boolean; data: any[] }>("/airport-records"),
+    save: (icao: string, data: Record<string, any>) =>
+      request<{ success: boolean; data: any }>(`/airport-records/${encodeURIComponent(icao)}`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    verify: (icao: string, text?: string) =>
+      request<{ success: boolean; data: any }>(`/airport-records/${encodeURIComponent(icao)}/verify`, {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      }),
+  },
+
   // Airports
   airports: {
     search: (q: string) => request<any[]>(`/airports/search?q=${encodeURIComponent(q)}`),

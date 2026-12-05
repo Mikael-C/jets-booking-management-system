@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
+import { preloadAirportDirectory } from "@/lib/airportDirectory";
 import LoginScreen from "@/components/auth/LoginScreen";
 import FirstPasswordScreen from "@/components/auth/FirstPasswordScreen";
 import Sidebar from "@/components/layout/Sidebar";
@@ -89,6 +90,11 @@ export default function AppShell({ children, navKey, crumb }: AppShellProps) {
       setActiveNav(navKey);
     }
   }, [navKey, setActiveNav]);
+
+  // The full airport directory (OurAirports + FBOs) loads in the background once signed in
+  useEffect(() => {
+    if (isAuthenticated) preloadAirportDirectory();
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated && role === "agent") {
