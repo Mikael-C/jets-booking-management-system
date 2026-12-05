@@ -949,6 +949,8 @@ router.get('/quotes/:id', async (req, res) => {
       rejected: lastRejected && !wetA.uploadedAt ? { at: lastRejected.rejectedAt, reason: lastRejected.reason } : null
     };
   }
+  // The quote's own legs as quoted (aircraft and times per leg); options carry their own below
+  const legViews = P.optionLegsView(q, null);
   const versions = g.versions
     .map((v, i) => {
       const prev = i > 0 ? g.versions[i - 1] : null;
@@ -993,16 +995,18 @@ router.get('/quotes/:id', async (req, res) => {
             const n = rl ? Number(rl.paxCount || rl.pax) || 0 : i === 0 || !(r && Array.isArray(r.legs) && r.legs.length) ? Number(r && r.paxCount) || 0 : 0;
             return n || null;
           })(),
-          aircraft: (l.aircraftSpec && l.aircraftSpec.name) || l.aircraftType || ''
+          aircraft: (legViews[i] && legViews[i].aircraft) || (l.aircraftSpec && l.aircraftSpec.name) || l.aircraftType || '',
+          flightTime: (legViews[i] && legViews[i].flightTime) || '',
+          seats: (legViews[i] && legViews[i].seats) || null,
+          category: (legViews[i] && legViews[i].category) || ''
         };
       }),
       flight: {
         route: P.icaoRoute(q),
-        // One source for the year: what was entered on the quote (leg 1), else the aircraft record
-        aircraft: [
-          ac.model || ac.name || ac.type || '',
-          (P.liveLegs(q)[0] && P.liveLegs(q)[0].aircraftSpec && P.liveLegs(q)[0].aircraftSpec.yearOfMake) || ac.yearOfManufacture || ac.year || ac.manufactureYear || ''
-        ].filter(Boolean).join(' · '),
+        // The aircraft actually quoted on the legs (per leg when they differ); the trip aircraft only as a last resort
+        aircraft:
+          P.aircraftText(legViews) ||
+          [ac.model || ac.name || ac.type || '', ac.yearOfManufacture || ac.year || ac.manufactureYear || ''].filter(Boolean).join(' · '),
         luggage: (r && r.luggage && r.luggage.sizes && r.luggageDetailsText) || (suitcases ? `${suitcases} suitcase${suitcases === 1 ? '' : 's'}` : (r && r.luggageDetailsText) || ''),
         departs: leg.departureTimeLocal ? `${leg.departureTimeLocal} LT` : '',
         arrives: leg.arrivalTimeLocal ? `${leg.arrivalTimeLocal} LT` : '',
@@ -1019,7 +1023,17 @@ router.get('/quotes/:id', async (req, res) => {
       })(),
       // Options quote (build pack §6 F6): cards A–D with the client price and the Curator's own mark-up only
       kind: O.isOptionsQuote(q) ? 'options' : 'single',
-      options: O.isOptionsQuote(q) ? q.options.map((o) => O.curatorView(o, { recommended: q.recommendedOption === o.letter })) : [],
+      // Each option with its legs as quoted: aircraft, times, seats and photo per leg
+      options: O.isOptionsQuote(q)
+        ? q.options.map((o) => {
+            const legs = P.optionLegsView(q, o);
+            return {
+              ...O.curatorView(o, { recommended: q.recommendedOption === o.letter }),
+              aircraftText: P.aircraftText(legs),
+              legPlan: legs
+            };
+          })
+        : [],
       chosenOption: q.chosenOption || null,
       versions,
       state: {
@@ -1507,7 +1521,7 @@ router.get('/trips/:id', async (req, res) => {
       threadKey: request ? requestKey(request) : `TRI-${g.token}`,
       ref: docRef('TRI', g.token, ''),
       title: P.cityRoute(b),
-      sub: [P.clientName(b), departureText(b), ac.model || ac.name || '', P.paxOf(b) ? `${P.paxOf(b)} pax` : ''].filter(Boolean),
+      sub: [P.clientName(b), departureText(b), P.aircraftText(P.optionLegsView(b, null)) || ac.model || ac.name || '', P.paxOf(b) ? `${P.paxOf(b)} pax` : ''].filter(Boolean),
       badges: {
         contract: P.isBooked(b) ? 'signed' : 'awaiting',
         open: ledger.totals.openBalance > 0.005 ? P.round2(ledger.totals.openBalance) : 0,

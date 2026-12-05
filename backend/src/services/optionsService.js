@@ -82,6 +82,19 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
         if (out.length && drift) out[out.length - 1] = r2(out[out.length - 1] + drift);
         return out;
       })();
+  // The option's legs as quoted (aircraft and the times worked out for it), saved by the quote builder
+  const planFor = (i) => (Array.isArray(o.legPlan) ? o.legPlan.find((x) => Number(x && x.legNo) === i + 1) || null : null);
+  const timesFor = (l, i) => {
+    const p = planFor(i);
+    if (!p || !Number(p.minutes)) return {};
+    const m = Number(p.minutes);
+    return {
+      arrivalTimeLocal: p.arrives || l.arrivalTimeLocal,
+      flightTimeMinutes: m,
+      flightTimeFormatted: `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`,
+      arrivalEdited: false
+    };
+  };
   const acFor = (i) => {
     const per = o.sameAircraft === false && Array.isArray(o.legs) ? o.legs[i] : null;
     const name = per ? per.aircraftName : o.aircraftName;
@@ -94,8 +107,8 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
       passengers: Number((per ? per.seats : o.seats) || 0) || base.passengers,
       yearOfManufacture: (per ? per.year : o.year) || null,
       registration: per ? '' : o.registration || '',
-      imageExterior: per ? '' : o.image || '',
-      imageInterior: ''
+      imageExterior: (per ? per.image : o.image) || (planFor(i) && planFor(i).image) || '',
+      imageInterior: (per ? per.cabinImage : o.cabinImage) || ''
     };
   };
   const opFor = (i) => {
@@ -104,16 +117,20 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
   };
   patch.legs = legs.map((l, i) => ({
     ...l,
+    ...timesFor(l, i),
     aircraft: acFor(i),
     aircraftType: acFor(i).name,
     aircraftSpec: {
       ...(l.aircraftSpec || {}),
       name: acFor(i).name,
+      category: acFor(i).category || undefined,
+      categoryLabel: acFor(i).category || undefined,
       seats: acFor(i).passengers,
       yearOfMake: acFor(i).yearOfManufacture || undefined,
       lavatoryOnBoard: o.lavatory !== false,
       exteriorPhoto: acFor(i).imageExterior || undefined,
-      cabinPhoto: undefined
+      cabinPhoto: acFor(i).imageInterior || undefined,
+      extraPhotos: (o.sameAircraft === false && Array.isArray(o.legs) && o.legs[i] ? o.legs[i].extraPhotos : o.extraPhotos) || undefined
     },
     operatorId: opFor(i).id || l.operatorId,
     aircraftRegistration: o.sameAircraft === false ? '' : o.registration || '',
@@ -124,7 +141,11 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
   }));
   patch.aircraft = acFor(0);
   // Photos of option A must not show for another aircraft
-  patch.aircraftCustomImages = { exterior: o.sameAircraft === false ? '' : o.image || '', interior: '', cabinViews: [] };
+  patch.aircraftCustomImages = {
+    exterior: o.sameAircraft === false ? '' : o.image || '',
+    interior: o.sameAircraft === false ? '' : o.cabinImage || '',
+    cabinViews: o.sameAircraft === false ? [] : Array.isArray(o.extraPhotos) ? o.extraPhotos : []
+  };
   patch.legOperators = patch.legs.map((l, i) => ({
     legNumber: i + 1,
     operatorId: opFor(i).id,

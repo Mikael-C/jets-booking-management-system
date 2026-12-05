@@ -36,7 +36,19 @@ interface QuoteData {
   expires: string;
   isExpired: boolean;
   flight: { route: string; aircraft: string; luggage: string; departs: string; arrives: string; services: string };
-  legs?: { n: number; route: string; date: string; departs: string; arrives: string; pax: number; requestedPax?: number | null; aircraft: string }[];
+  legs?: {
+    n: number;
+    route: string;
+    date: string;
+    departs: string;
+    arrives: string;
+    pax: number;
+    requestedPax?: number | null;
+    aircraft: string;
+    flightTime?: string;
+    seats?: number | null;
+    category?: string;
+  }[];
   price: { net: number; marginPct: number; margin: number; client: number; currency: string };
   kind?: "single" | "options";
   options?: {
@@ -54,6 +66,8 @@ interface QuoteData {
     currency: string;
     recommended: boolean;
     closed: boolean;
+    aircraftText?: string;
+    legPlan?: OptionLeg[];
   }[];
   chosenOption?: string | null;
   versions: { label: string; text: string; when: string; id: string }[];
@@ -73,6 +87,32 @@ interface QuoteData {
   breakdown?: BreakdownRow[] | null;
 }
 
+/** One leg of an option as quoted: route, times, flying time and the aircraft flying it */
+interface OptionLeg {
+  n: number;
+  route: string;
+  date: string;
+  pax: number;
+  departs: string;
+  arrives: string;
+  dayOffset?: number;
+  flightTime: string;
+  minutes?: number | null;
+  estimated?: boolean;
+  aircraft: string;
+  category: string;
+  year: number | null;
+  seats: number | null;
+  lavatory: boolean;
+  image: string;
+}
+
+const totalFlying = (legs: OptionLeg[]) => {
+  const m = legs.reduce((a, l) => a + (Number(l.minutes) || 0), 0);
+  if (!m) return "";
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+};
+
 const Field = ({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) => (
   <div>
     <div className="text-[12px] font-bold tracking-[0.08em] text-[#93A1B5] uppercase mb-1.5">{label}</div>
@@ -90,6 +130,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
   const [working, setWorking] = useState<"change" | "confirm" | string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string; newRequest?: boolean } | null>(null);
   const [messaging, setMessaging] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
 
   if (!q) {
     return (
@@ -151,6 +192,15 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
 
   const locked = q.state.booked || Boolean(q.state.confirmedAt) || q.isExpired || !q.state.isLatest;
   const isOptions = q.kind === "options" && (q.options || []).length > 1;
+  // The option whose details show: the one clicked, else the chosen, recommended or first open one
+  const optList = q.options || [];
+  const shown =
+    optList.find((o) => o.letter === picked) ||
+    optList.find((o) => o.letter === q.chosenOption) ||
+    optList.find((o) => o.recommended && !o.closed) ||
+    optList.find((o) => !o.closed) ||
+    optList[0] ||
+    null;
 
   // Options quote: choosing creates the next version with that option only (build pack §6 F6)
   const choose = async (letter: string) => {
@@ -223,10 +273,36 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
           {isOptions && (
             <Card title="Options">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(q.options || []).map((o) => (
-                  <div key={o.letter} className={`opt ${o.recommended && !o.closed ? "rec" : ""}`} style={{ display: "flex", flexDirection: "column", gap: 8, opacity: o.closed ? 0.5 : 1 }}>
+                {optList.map((o) => {
+                  const on = shown?.letter === o.letter;
+                  const photo = o.image || o.legPlan?.find((l) => l.image)?.image || "";
+                  return (
+                  <div
+                    key={o.letter}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={on}
+                    title={`Show the details of option ${o.letter}`}
+                    onClick={() => setPicked(o.letter)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setPicked(o.letter);
+                      }
+                    }}
+                    className={`opt ${o.recommended && !o.closed ? "rec" : ""}`}
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 8,
+                      opacity: o.closed ? 0.5 : 1,
+                      cursor: "pointer",
+                      outline: on ? "2px solid #C9A24A" : undefined,
+                      outlineOffset: on ? 2 : undefined
+                    }}
+                  >
                     <div style={{ height: 90, borderRadius: 8, background: "#eef1f4", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }} className="mu">
-                      {o.image ? <img src={o.image} alt={o.aircraft} className="w-full h-full object-cover" /> : "Photo follows"}
+                      {photo ? <img src={photo} alt={o.aircraft} className="w-full h-full object-cover" /> : "Photo follows"}
                     </div>
                     <div className="flex items-baseline justify-between gap-2">
                       <div className="text-[17px] font-bold text-white">
@@ -236,10 +312,26 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
                       {o.closed && <span className="text-[12px] text-[#93A1B5]">Not chosen</span>}
                     </div>
                     <div className="text-[15px] text-[#E8EDF3]">
-                      {o.sameAircraft ? o.aircraft : o.legs.map((l) => `Leg ${l.legNo}: ${l.aircraft}`).join(" · ")}
+                      {o.aircraftText || (o.sameAircraft ? o.aircraft : o.legs.map((l) => `Leg ${l.legNo}: ${l.aircraft}`).join(" · "))}
                     </div>
                     <div className="text-[13px] text-[#93A1B5]">
-                      {[o.category, o.year ? `built ${o.year}` : "", o.seats ? `${o.seats} seats` : "", o.lavatory ? "lavatory" : "no lavatory"].filter(Boolean).join(" · ")}
+                      {(() => {
+                        const plan = o.legPlan || [];
+                        const names = new Set(plan.map((l) => l.aircraft).filter(Boolean));
+                        if (plan.length > 1 && names.size > 1) return `${names.size} aircraft · ${totalFlying(plan) ? `${totalFlying(plan)} flying in all` : "leg by leg below"}`;
+                        const first = plan[0];
+                        return [
+                          first?.category || o.category,
+                          first?.year || o.year ? `built ${first?.year || o.year}` : "",
+                          first?.seats || o.seats ? `${first?.seats || o.seats} seats` : "",
+                          o.lavatory ? "lavatory" : "no lavatory"
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                      })()}
+                    </div>
+                    <div className="text-[13px]" style={{ color: on ? "#C9A24A" : "#93A1B5" }}>
+                      {on ? "Details shown below" : "Click to see the details"}
                     </div>
                     <div className="flex items-baseline justify-between border-t border-white/[0.08] pt-3">
                       <span className="text-[14px] text-[#93A1B5]">Client price</span>
@@ -255,25 +347,111 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
                           Ask the desk to renew
                         </GhostButton>
                       ) : (
-                        <GoldButton className="w-full" disabled={locked || working !== null} onClick={() => choose(o.letter)}>
-                          {working === `choose-${o.letter}` ? "Sending…" : `Choose option ${o.letter}`}
-                        </GoldButton>
+                        <span style={{ display: "block" }} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                          <GoldButton className="w-full" disabled={locked || working !== null} onClick={() => choose(o.letter)}>
+                            {working === `choose-${o.letter}` ? "Sending…" : `Choose option ${o.letter}`}
+                          </GoldButton>
+                        </span>
                       ))}
                   </div>
-                ))}
+                  );
+                })}
               </div>
+            </Card>
+          )}
+
+          {isOptions && shown && (
+            <Card title={`Option ${shown.letter} · leg by leg`}>
+              <div className="space-y-4">
+                {(shown.legPlan || []).map((l) => {
+                  const short = l.seats && l.pax > l.seats;
+                  return (
+                    <div key={l.n} className="flex gap-3 items-start border-t border-white/10 pt-3 first:border-t-0 first:pt-0">
+                      <div
+                        style={{ width: 92, height: 60, borderRadius: 6, background: "#eef1f4", overflow: "hidden", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11 }}
+                        className="mu"
+                      >
+                        {l.image ? <img src={l.image} alt={l.aircraft} className="w-full h-full object-cover" /> : "No photo"}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="text-[15px] text-white font-semibold">
+                            Leg {l.n} · <span className="font-mono">{l.route}</span>
+                          </span>
+                          <span className="text-[14px] text-white opacity-80">
+                            {[
+                              l.date,
+                              l.departs && l.arrives ? `${l.departs} → ${l.arrives}${l.dayOffset ? ` (+${l.dayOffset})` : ""} LT` : l.departs ? `departs ${l.departs} LT` : ""
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </div>
+                        <div className="text-[15px] text-[#E8EDF3] mt-1">{l.aircraft || "Aircraft to be confirmed"}</div>
+                        <div className="text-[13px] text-[#93A1B5] mt-0.5">
+                          {[
+                            l.flightTime ? `${l.estimated ? "≈ " : ""}${l.flightTime} flying` : "",
+                            l.category,
+                            l.year ? `built ${l.year}` : "",
+                            l.seats ? `${l.seats} seats` : "",
+                            l.lavatory ? "lavatory" : "no lavatory",
+                            `${l.pax} pax`
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          {short && (
+                            <span className="pill warn" style={{ marginLeft: 6 }}>
+                              {l.pax} pax · only {l.seats} seats
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {(shown.legPlan || []).length === 0 && <div className="text-[14px] text-[#93A1B5]">The legs of this option are not available.</div>}
+              </div>
+              <div className="border-t border-white/[0.08] mt-4 pt-3 space-y-1.5">
+                {totalFlying(shown.legPlan || []) && (
+                  <div className="flex justify-between text-[14px]">
+                    <span className="text-[#93A1B5]">Flying time, all legs</span>
+                    <span className="text-white">
+                      {(shown.legPlan || []).some((l) => l.estimated) ? "≈ " : ""}
+                      {totalFlying(shown.legPlan || [])}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[14px]">
+                  <span className="text-[#93A1B5]">Your mark-up</span>
+                  <span className="text-white">{money(shown.curatorMarkup, shown.currency, 2)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-bold text-white">Client price</span>
+                  <span className="font-bold text-[#C9A24A]">{money(shown.clientTotal, shown.currency, 2)}</span>
+                </div>
+              </div>
+              {(shown.legPlan || []).some((l) => l.estimated) && (
+                <p className="text-[13px] text-[#93A1B5] mt-3 mb-0">≈ Flying times estimated for this aircraft; the desk confirms the exact times with the agreement.</p>
+              )}
+              {!shown.closed && !q.isExpired && (
+                <div className="mt-4">
+                  <GoldButton className="w-full" disabled={locked || working !== null} onClick={() => choose(shown.letter)}>
+                    {working === `choose-${shown.letter}` ? "Sending…" : `Choose option ${shown.letter}`}
+                  </GoldButton>
+                </div>
+              )}
             </Card>
           )}
           <Card title="Flight">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-5">
               <Field label="Route" value={q.flight.route} mono />
-              <Field label="Aircraft" value={q.flight.aircraft} />
+              <Field label="Aircraft" value={isOptions && shown ? `Option ${shown.letter}: ${shown.aircraftText || shown.aircraft}` : q.flight.aircraft} />
               <Field label="Luggage" value={q.flight.luggage} />
               {!(q.legs && q.legs.length > 1) && <Field label="Departs" value={q.flight.departs} />}
               {!(q.legs && q.legs.length > 1) && <Field label="Arrives" value={q.flight.arrives} />}
               <Field label="Services" value={q.flight.services} />
             </div>
-            {q.legs && q.legs.length > 1 && (
+            {q.legs && q.legs.length > 1 && !isOptions && (
               <div className="mt-5">
                 {q.legs.map((l) => (
                   <div key={l.n} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-[15px] border-t border-white/10">
@@ -281,7 +459,13 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
                       Leg {l.n} · <span className="font-mono">{l.route}</span>
                     </span>
                     <span className="text-white opacity-70">
-                      {[l.date, l.departs && l.arrives ? `${l.departs} → ${l.arrives} LT` : l.departs ? `${l.departs} LT` : "", `${l.pax} pax`]
+                      {[
+                        l.date,
+                        l.departs && l.arrives ? `${l.departs} → ${l.arrives} LT` : l.departs ? `${l.departs} LT` : "",
+                        l.flightTime ? `${l.flightTime} flying` : "",
+                        new Set((q.legs || []).map((x) => x.aircraft).filter(Boolean)).size > 1 ? l.aircraft : "",
+                        `${l.pax} pax`
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                       {l.requestedPax && l.requestedPax !== l.pax ? <span className="pill warn" style={{ marginLeft: 6 }}>changed by the desk · requested {l.requestedPax}</span> : null}

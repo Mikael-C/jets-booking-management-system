@@ -414,6 +414,107 @@ function tokenLedgerRows(user) {
     });
 }
 
+/* ─────────────────────── options, leg by leg ─────────────────────── */
+
+const CATEGORY_KTAS = { turboprop: 280, piston: 180, 'entry-level': 380, 'very-light': 380, light: 400, 'super-light': 420, midsize: 430, 'super-midsize': 460, heavy: 470, 'ultra-long-range': 490, 'ultra long range': 490 };
+const ktasOf = (category) => {
+  const k = String(category || '').toLowerCase().replace(/\s+jet$/, '').replace(/\s+/g, '-');
+  return CATEGORY_KTAS[k] || CATEGORY_KTAS[k.replace(/-/g, ' ')] || 430;
+};
+const durText = (min) => {
+  const m = Math.round(Number(min) || 0);
+  if (!m) return '';
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+};
+const icaoOf = (a) => (a && (a.icao || a.iata || a.code)) || (typeof a === 'string' ? a : '');
+const legDay = (v) => {
+  const d = v ? new Date(`${String(v).slice(0, 10)}T12:00:00Z`) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+};
+const parseDurMin = (t) => {
+  const m = String(t || '').match(/(\d+)\s*h(?:\s*(\d+))?/i);
+  return m ? Number(m[1]) * 60 + Number(m[2] || 0) : 0;
+};
+
+/**
+ * One option's legs as quoted, for the Curator page: route, date, times and flying time, and the aircraft on each
+ * leg (category, year, seats, lavatory, photo). Option A is the quote as built (its own legs); B–D come from the
+ * plan saved with the option, or, on quotes saved before that, from the option's aircraft with estimated times.
+ */
+function optionLegsView(q, o) {
+  const legs = liveLegs(q);
+  const isA = !o || o.letter === 'A';
+  const plan = !isA && Array.isArray(o.legPlan) ? o.legPlan : [];
+  const base = q.aircraft || {};
+  return legs.map((l, i) => {
+    const pax = Math.max(Number(l.paxCount) || 0, Array.isArray(l.passengers) ? l.passengers.length : 0) || paxOf(q);
+    const common = { n: i + 1, route: `${icaoOf(l.origin)} → ${icaoOf(l.destination)}`, date: legDay(l.flightDate), pax };
+    if (isA) {
+      const spec = l.aircraftSpec || {};
+      const ol = o && o.sameAircraft === false && Array.isArray(o.legs) ? o.legs[i] || {} : {};
+      const name = spec.name || l.aircraftType || ol.aircraftName || (o && o.aircraftName) || base.name || '';
+      const min = Number(l.flightTimeMinutes) || parseDurMin(l.flightTimeFormatted) || 0;
+      return {
+        ...common,
+        departs: l.departureTimeLocal || '',
+        arrives: l.arrivalTimeLocal || '',
+        flightTime: durText(min),
+        minutes: min || null,
+        estimated: false,
+        aircraft: name,
+        category: spec.categoryLabel || spec.category || ol.category || (o && o.category) || '',
+        year: Number(spec.yearOfMake) || Number(ol.year) || (o && Number(o.year)) || null,
+        seats: Number(spec.seats) || Number(ol.seats) || (o && Number(o.seats)) || null,
+        lavatory: spec.lavatoryOnBoard !== undefined ? spec.lavatoryOnBoard !== false : !(o && o.lavatory === false),
+        image: spec.exteriorPhoto && !String(spec.exteriorPhoto).startsWith('__') ? spec.exteriorPhoto : (i === 0 && o && o.image) || ''
+      };
+    }
+    const p = plan.find((x) => Number(x.legNo) === i + 1) || null;
+    const ol = o.sameAircraft === false && Array.isArray(o.legs) ? o.legs[i] || {} : {};
+    const name = (p && p.aircraftName) || (o.sameAircraft === false ? ol.aircraftName : o.aircraftName) || '';
+    const category = (p && p.category) || (o.sameAircraft === false ? ol.category : o.category) || '';
+    let departs = (p && p.departs) || l.departureTimeLocal || '';
+    let arrives = (p && p.arrives) || '';
+    let min = (p && Number(p.minutes)) || 0;
+    let estimated = false;
+    if (!min) {
+      // Older quote: flying time from the distance and the category's typical speed (no arrival without time zones)
+      const a = l.origin && l.origin.coordinates;
+      const b = l.destination && l.destination.coordinates;
+      if (a && b && Number.isFinite(Number(a.lat)) && Number.isFinite(Number(b.lat))) {
+        const nm = haversineNm({ lat: Number(a.lat), lng: Number(a.lng) }, { lat: Number(b.lat), lng: Number(b.lng) }) * 1.05;
+        min = Math.round((nm / ktasOf(category)) * 60 + 25);
+        estimated = true;
+      }
+    }
+    return {
+      ...common,
+      departs,
+      arrives,
+      dayOffset: (p && Number(p.dayOffset)) || 0,
+      flightTime: durText(min),
+      minutes: min || null,
+      estimated,
+      aircraft: name,
+      category,
+      year: (p && Number(p.year)) || Number(o.sameAircraft === false ? ol.year : o.year) || null,
+      seats: (p && Number(p.seats)) || Number(o.sameAircraft === false ? ol.seats : o.seats) || null,
+      lavatory: o.lavatory !== false,
+      image: (p && p.image) || (o.sameAircraft === false ? ol.image : o.image) || ''
+    };
+  });
+}
+
+/** "Cessna Citation XLS · 2020", or the aircraft per leg when they differ */
+function aircraftText(views) {
+  const names = Array.from(new Set(views.map((v) => v.aircraft).filter(Boolean)));
+  if (names.length <= 1) {
+    const v = views[0] || {};
+    return [v.aircraft || '', v.year || ''].filter(Boolean).join(' · ');
+  }
+  return views.map((v) => `Leg ${v.n}: ${v.aircraft || '—'}`).join(' · ');
+}
+
 /* ───────────────────────── price estimate ───────────────────────── */
 
 const DEFAULT_RATE_TABLE = [
@@ -522,6 +623,8 @@ module.exports = {
   pushTx,
   tokenLedgerRows,
   estimate,
+  optionLegsView,
+  aircraftText,
   DEFAULT_RATE_TABLE,
   pad3,
   differences,

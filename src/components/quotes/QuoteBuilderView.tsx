@@ -2385,6 +2385,35 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [displayLegs, selectedAircraft, customExteriorPhoto, allLegsSameAircraft, selectedOperatorId, allOperators, effectiveOperatorFlightCost, companyMarginAmount, agentMarginAmount, effectiveAgentMarginPct, legPricingBreakdown, optionExtras, taxTotal, grandTotal, currency, engine, floatingFleet]);
+  /**
+   * Each option's legs as quoted (Curator page and documents): the aircraft flying each leg with its category,
+   * year, seats and photo, and the times worked out from that aircraft's own speed.
+   */
+  const optionLegPlan = (o: QuoteOption) =>
+    displayLegs.map((l: any, j) => {
+      const ol: any = o.sameAircraft === false ? o.legs?.[j] || {} : {};
+      const name = String((o.sameAircraft === false ? ol.aircraftName : o.aircraftName) || "");
+      const rec: any = fleetData.find((a) => a.name === name) || null;
+      const t = legTiming({ origin: l.origin, destination: l.destination, departureTimeLocal: l.departureTime, flightDate: l.flightDate } as any, rec);
+      const pic = String((o.sameAircraft === false ? ol.image : o.image) || rec?.imageExterior || "");
+      return {
+        legNo: j + 1,
+        from: l.origin?.icao || "",
+        to: l.destination?.icao || "",
+        date: l.flightDate || "",
+        departs: t.dep || l.departureTime || "",
+        arrives: t.arr || "",
+        dayOffset: t.dayOffset || 0,
+        minutes: t.minutes || null,
+        aircraftName: name,
+        category: String((o.sameAircraft === false ? ol.category : o.category) || rec?.categoryLabel || ""),
+        year: Number(o.sameAircraft === false ? ol.year : o.year) || Number(rec?.yearOfManufacture) || null,
+        seats: Number(o.sameAircraft === false ? ol.seats : o.seats) || Number(rec?.passengers) || null,
+        lavatory: o.lavatory !== false,
+        // Uploaded photos are kept only when small; otherwise the aircraft file's photo is shown
+        image: pic.startsWith("data:") && pic.length > 350000 ? String(rec?.imageExterior || "") : pic
+      };
+    });
   const pricedExtraOptions = useMemo(
     () =>
       extraOptions.map((o) => {
@@ -2436,10 +2465,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           serviceClient: Object.fromEntries(e.services.map((x) => [x.key, x.client])),
           currency,
           taxLines: tl,
-          taxSummary: ts
+          taxSummary: ts,
+          legPlan: optionLegPlan(o)
         } as QuoteOption & { taxLines: any; taxSummary: any };
       }),
-    [extraOptions, settings?.marginTiers, curatorRatePct, displayLegs.length, legPricingBreakdown, companyMarginTierPct, agentMarginTierPct, feeLines, svcLines, servicesApplyMargins, lineOverrides, taxableLines, taxRules, taxOverrides, applyExemption, taxExempt, exemptWording, currency]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayLegs, extraOptions, settings?.marginTiers, curatorRatePct, displayLegs.length, legPricingBreakdown, companyMarginTierPct, agentMarginTierPct, feeLines, svcLines, servicesApplyMargins, lineOverrides, taxableLines, taxRules, taxOverrides, applyExemption, taxExempt, exemptWording, currency]
   );
   const optionsActive = optionsOn && extraOptions.length > 0;
   // Seat check per leg per option (client change 8): a leg above an option's seats blocks sending that option
