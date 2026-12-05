@@ -581,16 +581,31 @@ export function agreementLinksFor(b: Booking, settings?: Partial<AppSettings>): 
 
 /** Every stored photo of the trip's aircraft: exterior, cabin, then extras added in the builder. No empty boxes. */
 export function aircraftPhotos(b: Booking): { src: string; label: string }[] {
-  const leg0: any = liveLegs(b)[0] || (b.legs || [])[0];
-  const ac = leg0 ? legAircraft(b, leg0, 0) : ({} as any);
-  const extras: string[] = Array.isArray((b as any).aircraftCustomImages?.cabinViews) ? (b as any).aircraftCustomImages.cabinViews.filter(Boolean) : [];
-  const out = [
-    { src: String(ac.exterior || ""), label: "Exterior" },
-    { src: String(ac.cabin || ""), label: "Cabin" },
-    ...extras.map((src, i) => ({ src: String(src), label: `Photo ${i + 1}` }))
-  ].filter((p) => p.src && !p.src.startsWith("__"));
-  const seen = new Set<string>();
-  return out.filter((p) => (seen.has(p.src) ? false : (seen.add(p.src), true)));
+  const legs: any[] = liveLegs(b).length ? liveLegs(b) : b.legs || [];
+  const ok = (p: { src: string }) => p.src && !p.src.startsWith("__");
+  const dedupe = (list: { src: string; label: string }[]) => {
+    const seen = new Set<string>();
+    return list.filter((p) => ok(p) && (seen.has(p.src) ? false : (seen.add(p.src), true)));
+  };
+  const globalExtras: string[] = Array.isArray((b as any).aircraftCustomImages?.cabinViews) ? (b as any).aircraftCustomImages.cabinViews.filter(Boolean) : [];
+  const legExtras = (leg: any): string[] | null => (Array.isArray(leg?.aircraftSpec?.extraPhotos) ? leg.aircraftSpec.extraPhotos.filter(Boolean) : null);
+  if (!legs.length || sameAircraftAllLegs(b)) {
+    const leg0: any = legs[0];
+    const ac = leg0 ? legAircraft(b, leg0, 0) : ({} as any);
+    const extras = legExtras(leg0) || globalExtras;
+    return dedupe([
+      { src: String(ac.exterior || ""), label: "Exterior" },
+      { src: String(ac.cabin || ""), label: "Cabin" },
+      ...extras.map((src, i) => ({ src: String(src), label: `Photo ${i + 1}` }))
+    ]);
+  }
+  // Different aircraft per leg: each leg's own photos (exteriors first), at most 6 on the page
+  const views = legs.map((leg, i) => ({ i, ac: legAircraft(b, leg, i), extras: legExtras(leg) || [] }));
+  return dedupe([
+    ...views.map((v) => ({ src: String(v.ac.exterior || ""), label: `Leg ${v.i + 1} · ${v.ac.name} · exterior` })),
+    ...views.map((v) => ({ src: String(v.ac.cabin || ""), label: `Leg ${v.i + 1} · ${v.ac.name} · cabin` })),
+    ...views.flatMap((v) => v.extras.map((src, k) => ({ src: String(src), label: `Leg ${v.i + 1} · photo ${k + 1}` })))
+  ]).slice(0, 6);
 }
 
 export const FLOATING_FLEET_TEXT =

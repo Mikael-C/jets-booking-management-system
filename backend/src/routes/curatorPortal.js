@@ -732,8 +732,22 @@ router.post('/requests', async (req, res) => {
     tripType === 'round_trip'
       ? `${legs[0].originIcao} ⇄ ${legs[0].destIcao}`
       : [legs[0].originIcao, ...legs.map((l) => l.destIcao)].join(' → ');
-  const suitcases = Number(body.suitcases) || 0;
   const oversize = String(body.oversizeItems || '').trim();
+  // Luggage by size (large, medium, cabin, soft); suitcases = everything in the hold
+  const sizeIn = body.luggageSizes && typeof body.luggageSizes === 'object' ? body.luggageSizes : null;
+  const bagCount = (v) => Math.max(0, Math.min(99, Math.floor(Number(v) || 0)));
+  const sizes = sizeIn ? { large: bagCount(sizeIn.large), medium: bagCount(sizeIn.medium), cabin: bagCount(sizeIn.cabin), soft: bagCount(sizeIn.soft) } : null;
+  const suitcases = sizes ? sizes.large + sizes.medium + sizes.soft : Number(body.suitcases) || 0;
+  const luggageWeightKg = Math.max(0, Math.round(Number(body.luggageWeightKg) || 0));
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const sizesText = sizes
+    ? [
+        sizes.large ? plural(sizes.large, 'large suitcase', 'large suitcases') : '',
+        sizes.medium ? plural(sizes.medium, 'medium suitcase', 'medium suitcases') : '',
+        sizes.soft ? plural(sizes.soft, 'soft bag', 'soft bags') : '',
+        sizes.cabin ? plural(sizes.cabin, 'cabin bag', 'cabin bags') : ''
+      ].filter(Boolean).join(', ')
+    : suitcases ? plural(suitcases, 'suitcase', 'suitcases') : '';
   const clientLabel = client.companyName || client.fullName;
 
   try {
@@ -775,8 +789,14 @@ router.post('/requests', async (req, res) => {
       aircraftPreference: [firstAircraft.categoryLabel, firstAircraft.model].filter(Boolean).join(' · '),
       legAircraft,
       luggageCount: suitcases,
-      luggage: { pieceCount: suitcases, specialLuggageDescription: oversize },
-      luggageDetailsText: [suitcases ? `${suitcases} suitcase${suitcases === 1 ? '' : 's'}` : '', oversize].filter(Boolean).join(' · '),
+      luggage: {
+        pieceCount: suitcases + (sizes ? sizes.cabin : 0),
+        standardSuitcases: sizes ? sizes.large + sizes.medium : suitcases,
+        totalWeightKg: luggageWeightKg,
+        ...(sizes ? { sizes, dimensionsDescription: sizesText } : {}),
+        specialLuggageDescription: oversize
+      },
+      luggageDetailsText: [sizesText, luggageWeightKg ? `≈ ${luggageWeightKg} kg` : '', oversize].filter(Boolean).join(' · '),
       oversizeItems: oversize,
       hasPets,
       petList: hasPets ? pets : [],
@@ -983,7 +1003,7 @@ router.get('/quotes/:id', async (req, res) => {
           ac.model || ac.name || ac.type || '',
           (P.liveLegs(q)[0] && P.liveLegs(q)[0].aircraftSpec && P.liveLegs(q)[0].aircraftSpec.yearOfMake) || ac.yearOfManufacture || ac.year || ac.manufactureYear || ''
         ].filter(Boolean).join(' · '),
-        luggage: suitcases ? `${suitcases} suitcase${suitcases === 1 ? '' : 's'}` : (r && r.luggageDetailsText) || '',
+        luggage: (r && r.luggage && r.luggage.sizes && r.luggageDetailsText) || (suitcases ? `${suitcases} suitcase${suitcases === 1 ? '' : 's'}` : (r && r.luggageDetailsText) || ''),
         departs: leg.departureTimeLocal ? `${leg.departureTimeLocal} LT` : '',
         arrives: leg.arrivalTimeLocal ? `${leg.arrivalTimeLocal} LT` : '',
         services: P.servicesText(q).join(', ')
@@ -2161,8 +2181,27 @@ router.get('/estimate', async (req, res) => {
     if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && lat !== '' && lng !== '') return { lat: Number(lat), lng: Number(lng) };
     return null;
   };
-  const from = point(q.from, q.fromLat, q.fromLng);
-  const to = point(q.to, q.toLat, q.toLng);
+  // Multi-leg: stops=[{"code":"LSGG","lat":46.2,"lng":6.1},…] in flying order
+  let stops = null;
+  if (q.stops) {
+    let list = [];
+    try {
+      list = JSON.parse(String(q.stops));
+    } catch {
+      return res.status(400).json({ success: false, message: 'The route could not be read.' });
+    }
+    if (!Array.isArray(list) || list.length < 3 || list.length > 13) {
+      return res.status(400).json({ success: false, message: 'A multi-leg trip needs 2 to 12 legs.' });
+    }
+    stops = list.map((s) => point(s && s.code, s && s.lat, s && s.lng));
+    const missing = stops.findIndex((s) => !s);
+    if (missing !== -1) return res.status(400).json({ success: false, message: `Pick the airport for stop ${missing + 1}.` });
+    if (stops.some((p, i) => i > 0 && p.lat === stops[i - 1].lat && p.lng === stops[i - 1].lng)) {
+      return res.status(400).json({ success: false, message: 'A leg cannot start and end at the same airport.' });
+    }
+  }
+  const from = stops ? stops[0] : point(q.from, q.fromLat, q.fromLng);
+  const to = stops ? stops[1] : point(q.to, q.toLat, q.toLng);
   if (!from || !to) return res.status(400).json({ success: false, message: 'Pick both airports.' });
   const config = await getConfig();
   const rateTable = Array.isArray(config.rateTable) && config.rateTable.length ? config.rateTable : null;
@@ -2171,7 +2210,8 @@ router.get('/estimate', async (req, res) => {
     from,
     to,
     pax: Number(q.pax) || 0,
-    trip: q.trip === 'one_way' ? 'one_way' : 'return',
+    trip: stops ? 'multi_leg' : q.trip === 'one_way' ? 'one_way' : 'return',
+    stops,
     date: q.date,
     marginPct,
     rateTable,

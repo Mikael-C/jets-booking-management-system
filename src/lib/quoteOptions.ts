@@ -25,6 +25,10 @@ export interface QuoteOptionLeg {
   year?: number | null;
   seats?: number | null;
   buying: number;
+  /** This leg's own photos (different aircraft per leg): exterior, cabin, extras */
+  image?: string;
+  cabinImage?: string;
+  extraPhotos?: string[];
 }
 
 export interface QuoteOption {
@@ -41,6 +45,8 @@ export interface QuoteOption {
   floatingFleet?: boolean;
   registration?: string;
   image?: string;
+  cabinImage?: string;
+  extraPhotos?: string[];
   buyingTotal: number;
   legs: QuoteOptionLeg[];
   companyMarginOverride: number | null;

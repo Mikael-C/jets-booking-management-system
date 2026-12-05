@@ -445,23 +445,32 @@ const hm = (hours) => {
  * Price estimate (build pack §6 F1a): public market rate for the route and category × (1 + OrbAero mark-up,
  * Settings, default 15 %). The Curator's own mark-up is not included. low/high are kept as the public range.
  */
-function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTable, markupPct = 15 }) {
+function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTable, markupPct = 15, stops }) {
   const table = Array.isArray(rateTable) && rateTable.length ? rateTable : DEFAULT_RATE_TABLE;
-  const nm = haversineNm(from, to) * 1.05; // airways are not straight lines
-  const legs = trip === 'one_way' ? 1 : 2;
+  // Multi-leg: every leg priced one way (A→B, B→C, …); otherwise one way or there and back
+  const multi = Array.isArray(stops) && stops.length >= 2;
+  const legNm = multi
+    ? stops.slice(1).map((p, i) => haversineNm(stops[i], p) * 1.05)
+    : [haversineNm(from, to) * 1.05]; // airways are not straight lines
+  const nm = legNm.reduce((a, b) => a + b, 0);
+  const legs = multi ? legNm.length : trip === 'one_way' ? 1 : 2;
   const d = date ? new Date(date) : null;
   const december = d && !isNaN(d.getTime()) && d.getUTCMonth() === 11;
   const round = (n) => Math.round(n / 500) * 500;
   const rows = table
     .filter((c) => !pax || (Number(c.maxSeats) || 99) >= Number(pax))
     .map((c) => {
-      const hours = nm / (Number(c.cruiseKts) || 420) + 0.25;
+      const kts = Number(c.cruiseKts) || 420;
+      // Flying hours for the whole trip (each leg adds taxi, climb and descent time)
+      const legHours = legNm.map((n) => n / kts + 0.25);
+      const totalHours = multi ? legHours.reduce((a, b) => a + b, 0) : legHours[0] * legs;
+      const hours = multi ? Math.max(...legHours) : legHours[0];
       const [hLow, hHigh] = c.hourly;
       const [fLow, fHigh] = c.feesPerLeg || [0, 0];
       const k = (1 + marginPct / 100) * (1 + feePct / 100);
-      let low = (hLow * hours * legs + fLow * legs) * k;
-      let high = (hHigh * hours * legs + fHigh * legs) * k;
-      let pub = ((hLow + hHigh) / 2) * hours * legs + ((fLow + fHigh) / 2) * legs;
+      let low = (hLow * totalHours + fLow * legs) * k;
+      let high = (hHigh * totalHours + fHigh * legs) * k;
+      let pub = ((hLow + hHigh) / 2) * totalHours + ((fLow + fHigh) / 2) * legs;
       if (december) {
         low *= 1.1;
         high *= 1.2;
@@ -478,11 +487,13 @@ function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTa
         label: c.label,
         seats: c.seats,
         flyingTime: `≈ ${hm(hours)}`,
+        totalFlyingTime: `≈ ${hm(totalHours)}`,
+        legTimes: legHours.map((h) => `≈ ${hm(h)}`),
         low: Math.max(500, round(low)),
         high: Math.max(1000, round(high))
       };
     });
-  return { nm: Math.round(nm), legs, december: Boolean(december), currency: 'USD', rows };
+  return { nm: Math.round(nm), legNm: legNm.map((n) => Math.round(n)), legs, multi, december: Boolean(december), currency: 'USD', rows };
 }
 
 module.exports = {

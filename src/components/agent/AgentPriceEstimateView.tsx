@@ -17,7 +17,16 @@ interface EstimateRow {
   markup?: number;
   markupPct?: number;
   estimate?: number;
+  totalFlyingTime?: string;
+  legTimes?: string[];
 }
+
+type TripKind = "return" | "one_way" | "multi_leg";
+interface Stop {
+  code: string;
+  ap: Airport | null;
+}
+const MAX_LEGS = 12;
 
 const usd = (n: number) => n.toLocaleString("en-US");
 const cityOf = (a?: Airport | null, code?: string) => (a ? (a.city || a.name || code || "").split(/[\/,(]/)[0].trim() : code || "");
@@ -25,13 +34,32 @@ const cityOf = (a?: Airport | null, code?: string) => (a ? (a.city || a.name || 
 export default function AgentPriceEstimateView() {
   const router = useRouter();
   const params = useSearchParams();
-  const [from, setFrom] = useState(params?.get("from") || "");
-  const [to, setTo] = useState(params?.get("to") || "");
-  const [fromAp, setFromAp] = useState<Airport | null>(null);
-  const [toAp, setToAp] = useState<Airport | null>(null);
+  // Stops in flying order: From, To, then (multi-leg) every next airport
+  const [stops, setStops] = useState<Stop[]>(() => {
+    const route = (params?.get("route") || "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
+    if (params?.get("trip") === "multi_leg" && route.length >= 3) return route.slice(0, MAX_LEGS + 1).map((code) => ({ code, ap: null }));
+    return [
+      { code: params?.get("from") || "", ap: null },
+      { code: params?.get("to") || "", ap: null }
+    ];
+  });
   const [date, setDate] = useState(params?.get("date") || "");
   const [pax, setPax] = useState(params?.get("pax") || "");
-  const [trip, setTrip] = useState<"return" | "one_way">(params?.get("trip") === "one_way" ? "one_way" : "return");
+  const [trip, setTrip] = useState<TripKind>(() => {
+    const t = params?.get("trip");
+    return t === "one_way" ? "one_way" : t === "multi_leg" ? "multi_leg" : "return";
+  });
+  const from = stops[0]?.code || "";
+  const to = stops[1]?.code || "";
+  const fromAp = stops[0]?.ap || null;
+  const toAp = stops[1]?.ap || null;
+  const multi = trip === "multi_leg";
+  const setStop = (i: number, code: string, ap?: Airport) => setStops((prev) => prev.map((st, j) => (j === i ? { code, ap: ap || null } : st)));
+  const changeTrip = (t: TripKind) => {
+    setTrip(t);
+    if (t === "multi_leg") setStops((prev) => (prev.length >= 3 ? prev : [...prev, { code: "", ap: null }]));
+    else setStops((prev) => prev.slice(0, 2));
+  };
   const [rows, setRows] = useState<EstimateRow[] | null>(null);
   const [placeholders, setPlaceholders] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,14 +70,31 @@ export default function AgentPriceEstimateView() {
 
   // Airports given in the link (e.g. from "Request this" or a shared estimate)
   useEffect(() => {
-    if (from && !fromAp) setFromAp(airports.find((a) => a.icao === from) || null);
-    if (to && !toAp) setToAp(airports.find((a) => a.icao === to) || null);
-  }, [airports, from, to, fromAp, toAp]);
+    if (!stops.some((st) => st.code && !st.ap)) return;
+    setStops((prev) => {
+      let changed = false;
+      const next = prev.map((st) => {
+        if (!st.code || st.ap) return st;
+        const ap = airports.find((a) => a.icao === st.code) || null;
+        if (ap) changed = true;
+        return ap ? { ...st, ap } : st;
+      });
+      return changed ? next : prev;
+    });
+  }, [airports, stops]);
 
-  // Estimate as soon as both airports are known (no tokens are used)
+  // What is still missing before an estimate can be worked out
+  const used = multi ? stops : stops.slice(0, 2);
+  const missing = used.findIndex((st) => !st.code);
+  const sameAsPrevious = used.findIndex((st, i) => i > 0 && st.code && st.code === used[i - 1].code);
+  const routeKey = used.map((st) => `${st.code}:${st.ap?.coordinates?.lat ?? ""},${st.ap?.coordinates?.lng ?? ""}`).join("|");
+
+  // Estimate as soon as every airport is known (no tokens are used)
   useEffect(() => {
-    if (!from || !to || from === to) {
+    if (missing !== -1 || sameAsPrevious !== -1) {
       setRows(null);
+      setError(null);
+      setLoading(false);
       return;
     }
     let alive = true;
@@ -63,6 +108,7 @@ export default function AgentPriceEstimateView() {
           fromLng: fromAp?.coordinates?.lng,
           toLat: toAp?.coordinates?.lat,
           toLng: toAp?.coordinates?.lng,
+          stops: multi ? JSON.stringify(used.map((st) => ({ code: st.code, lat: st.ap?.coordinates?.lat, lng: st.ap?.coordinates?.lng }))) : undefined,
           pax: pax || undefined,
           trip,
           date: date || undefined
@@ -80,14 +126,18 @@ export default function AgentPriceEstimateView() {
       alive = false;
       clearTimeout(t);
     };
-  }, [from, to, fromAp, toAp, pax, trip, date]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, missing, sameAsPrevious, multi, pax, trip, date]);
 
   const shareText = useMemo(() => {
     if (!rows || !rows.length) return "";
     const first = rows[0];
-    const route = `${cityOf(fromAp, from)}–${cityOf(toAp, to)}${trip === "return" ? " return" : ""}`;
+    const route = multi
+      ? used.map((st) => cityOf(st.ap, st.code)).join("–")
+      : `${cityOf(fromAp, from)}–${cityOf(toAp, to)}${trip === "return" ? " return" : ""}`;
     return `${route}${pax ? `, ${pax} pax` : ""}, ${first.label.toLowerCase()} about $${usd(first.estimate ?? first.low)} (estimate, not a quote). Shall I get you a firm offer?`;
-  }, [rows, fromAp, toAp, from, to, trip, pax]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, routeKey, trip, pax]);
 
   const copy = async () => {
     if (!shareText) return;
@@ -102,6 +152,7 @@ export default function AgentPriceEstimateView() {
 
   const requestThis = (r: EstimateRow) => {
     const q = new URLSearchParams({ from, to, trip, category: r.key });
+    if (multi) q.set("route", used.map((st) => st.code).join(","));
     if (date) q.set("date", date);
     if (pax) q.set("pax", pax);
     router.push(`/agent/requests/new?${q.toString()}`);
@@ -120,26 +171,40 @@ export default function AgentPriceEstimateView() {
           <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <div>
               <label className="f">From</label>
-              <CuratorAirportInput
-                value={from}
-                onChange={(code, a) => {
-                  setFrom(code);
-                  setFromAp(a || null);
-                }}
-              />
+              <CuratorAirportInput value={from} onChange={(code, a) => setStop(0, code, a)} />
             </div>
             <div>
               <label className="f">To</label>
-              <CuratorAirportInput
-                value={to}
-                onChange={(code, a) => {
-                  setTo(code);
-                  setToAp(a || null);
-                }}
-              />
+              <CuratorAirportInput value={to} onChange={(code, a) => setStop(1, code, a)} />
             </div>
+            {multi &&
+              stops.slice(2).map((st, k) => {
+                const i = k + 2;
+                return (
+                  <div key={i} style={{ gridColumn: "1 / -1" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                      <label className="f">
+                        Then to · leg {i}
+                      </label>
+                      {stops.length > 3 && (
+                        <span className="link" onClick={() => setStops((prev) => prev.filter((_, j) => j !== i))}>
+                          Remove
+                        </span>
+                      )}
+                    </div>
+                    <CuratorAirportInput value={st.code} onChange={(code, a) => setStop(i, code, a)} />
+                  </div>
+                );
+              })}
+            {multi && stops.length < MAX_LEGS + 1 && (
+              <div style={{ gridColumn: "1 / -1" }}>
+                <button type="button" className="btn" onClick={() => setStops((prev) => [...prev, { code: "", ap: null }])}>
+                  + Add leg
+                </button>
+              </div>
+            )}
             <div>
-              <label className="f">Date</label>
+              <label className="f">{multi ? "Date of the first flight" : "Date"}</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="in" />
             </div>
             <div>
@@ -159,16 +224,17 @@ export default function AgentPriceEstimateView() {
                   ))}
                 </select>
               ) : (
-                <span className="mu">Pick both airports</span>
+                <span className="mu">{multi ? "Pick every airport" : "Pick both airports"}</span>
               )}
             </span>
           </div>
           <div className="row">
-            <span>Round trip</span>
+            <span>Trip</span>
             <span>
-              <select className="in" style={{ width: "auto" }} value={trip} onChange={(e) => setTrip(e.target.value as "return" | "one_way")}>
-                <option value="return">Yes · back the same day</option>
-                <option value="one_way">No · one way</option>
+              <select className="in" style={{ width: "auto" }} value={trip} onChange={(e) => changeTrip(e.target.value as TripKind)} data-plain>
+                <option value="return">Round trip · back the same day</option>
+                <option value="one_way">One way</option>
+                <option value="multi_leg">Multi-leg</option>
               </select>
             </span>
           </div>
@@ -177,13 +243,44 @@ export default function AgentPriceEstimateView() {
         <div className="card">
           <h2>Estimated client price</h2>
           {!chosen ? (
-            <p className="s">{error ? error : loading ? "Working out the estimate…" : rows && rows.length === 0 ? `No category seats ${pax} passengers. Ask the desk for a larger aircraft.` : "Pick both airports to see the estimate."}</p>
+            <p className="s">
+              {sameAsPrevious !== -1
+                ? `Leg ${sameAsPrevious} starts and ends at the same airport. Pick a different one.`
+                : error
+                ? error
+                : loading
+                ? "Working out the estimate…"
+                : rows && rows.length === 0
+                ? `No category seats ${pax} passengers. Ask the desk for a larger aircraft.`
+                : multi
+                ? "Pick every airport to see the estimate."
+                : "Pick both airports to see the estimate."}
+            </p>
           ) : (
             <>
               <div style={{ fontSize: 28, fontWeight: 600 }}>{chosen.estimate !== undefined ? `$ ${usd(chosen.estimate)}` : `$ ${usd(chosen.low)} – ${usd(chosen.high)}`}</div>
               <div className="s">
-                {[chosen.label, trip === "return" ? "round trip" : "one way", pax ? `${pax} pax` : "", chosen.flyingTime ? `${chosen.flyingTime} each way` : ""].filter(Boolean).join(" · ")}
+                {[
+                  chosen.label,
+                  multi ? `multi-leg · ${used.length - 1} legs` : trip === "return" ? "round trip" : "one way",
+                  pax ? `${pax} pax` : "",
+                  multi ? (chosen.totalFlyingTime ? `${chosen.totalFlyingTime} flying in all` : "") : chosen.flyingTime ? `${chosen.flyingTime} each way` : ""
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
+              {multi && chosen.legTimes && chosen.legTimes.length === used.length - 1 && (
+                <div style={{ marginTop: 8 }}>
+                  {chosen.legTimes.map((t, i) => (
+                    <div key={i} className="row">
+                      <span className="s">
+                        {cityOf(used[i].ap, used[i].code)} → {cityOf(used[i + 1].ap, used[i + 1].code)}
+                      </span>
+                      <span className="s">{t}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {chosen.estimate !== undefined && (
                 <>
                   <div className="row" style={{ marginTop: 10 }}>

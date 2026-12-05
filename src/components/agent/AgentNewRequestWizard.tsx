@@ -59,6 +59,25 @@ interface ExtraTransfer {
 }
 
 const emptyLeg = (): Leg => ({ from: "", to: "", date: "", time: "", flex: "Fixed" });
+
+/** Luggage by size (client change): the desk sees each size, not one suitcase count */
+const BAG_SIZES = [
+  { key: "large", label: "Large suitcases", hint: "Checked size, about 75–80 cm · up to 32 kg", short: "large" },
+  { key: "medium", label: "Medium suitcases", hint: "About 65–70 cm · up to 23 kg", short: "medium" },
+  { key: "cabin", label: "Cabin bags", hint: "Up to 55 × 40 × 20 cm · carry-on", short: "cabin" },
+  { key: "soft", label: "Soft bags / duffels", hint: "Fit small jets best", short: "soft" }
+] as const;
+type BagKey = (typeof BAG_SIZES)[number]["key"];
+type Bags = Record<BagKey, string>;
+const bagNum = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
+const bagsText = (b: Bags) =>
+  BAG_SIZES.filter((x) => bagNum(b[x.key]) > 0)
+    .map((x) => {
+      const n = bagNum(b[x.key]);
+      const noun = x.key === "large" || x.key === "medium" ? "suitcase" : "bag";
+      return `${n} ${x.short} ${noun}${n === 1 ? "" : "s"}`;
+    })
+    .join(" · ");
 const emptyGround = (): GroundLeg => ({
   selected: false,
   arrival: { enabled: true, location: "", vehicle: "Sedan" },
@@ -105,7 +124,14 @@ export default function AgentNewRequestWizard() {
   // 2 · Route & dates
   const initialTrip: TripType = params?.get("trip") === "one_way" ? "one_way" : params?.get("trip") === "multi_leg" ? "multi_leg" : params?.get("from") ? "round_trip" : "one_way";
   const [tripType, setTripType] = useState<TripType>(initialTrip);
-  const [legs, setLegs] = useState<Leg[]>([{ ...emptyLeg(), from: params?.get("from") || "", to: params?.get("to") || "", date: params?.get("date") || "" }]);
+  const [legs, setLegs] = useState<Leg[]>(() => {
+    // A multi-leg price estimate arrives as route=A,B,C,…
+    const route = (params?.get("route") || "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
+    if (initialTrip === "multi_leg" && route.length >= 3) {
+      return route.slice(1).map((code, i) => ({ ...emptyLeg(), from: route[i], to: code, date: i === 0 ? params?.get("date") || "" : "" }));
+    }
+    return [{ ...emptyLeg(), from: params?.get("from") || "", to: params?.get("to") || "", date: params?.get("date") || "" }];
+  });
   const [ret, setRet] = useState<Leg>({ ...emptyLeg(), date: params?.get("date") || "" });
 
   // 3 · Aircraft
@@ -125,7 +151,11 @@ export default function AgentNewRequestWizard() {
 
   // 4 · Passengers, luggage, pets
   const [passengers, setPassengers] = useState(params?.get("pax") || "");
-  const [suitcases, setSuitcases] = useState("");
+  const [bags, setBags] = useState<Bags>({ large: "", medium: "", cabin: "", soft: "" });
+  const [luggageWeight, setLuggageWeight] = useState("");
+  // Hold luggage (everything except cabin bags) is the suitcase count the desk and the quote use
+  const holdBags = bagNum(bags.large) + bagNum(bags.medium) + bagNum(bags.soft);
+  const allBags = holdBags + bagNum(bags.cabin);
   const [oversize, setOversize] = useState("");
   const [hasPets, setHasPets] = useState(false);
   const [pets, setPets] = useState<Pet[]>([{ name: "", species: "Dog", breed: "", weightKg: "", travels: "In cabin" }]);
@@ -256,7 +286,9 @@ export default function AgentNewRequestWizard() {
         passengers: Number(passengers),
         aircraftMode,
         legAircraft: aircraftList,
-        suitcases: Number(suitcases) || 0,
+        suitcases: holdBags,
+        luggageSizes: { large: bagNum(bags.large), medium: bagNum(bags.medium), cabin: bagNum(bags.cabin), soft: bagNum(bags.soft) },
+        luggageWeightKg: Number(luggageWeight) > 0 ? Math.round(Number(luggageWeight)) : undefined,
         oversizeItems: oversize,
         hasPets,
         pets: hasPets ? pets.map((p) => ({ ...p, weightKg: Number(p.weightKg) || 0 })) : [],
@@ -552,10 +584,6 @@ export default function AgentNewRequestWizard() {
                   );
                 })}
               </div>
-              <p className="text-[15px] text-[#A8B3C2] mt-5 mb-0">
-                The desk sees each leg&apos;s wish in the quote builder, already filled in, and can quote one aircraft per leg. The quote PDF shows the aircraft
-                and photos for each leg.
-              </p>
             </div>
           )}
 
@@ -568,13 +596,49 @@ export default function AgentNewRequestWizard() {
                   <label className={labelCls}>Passengers</label>
                   <input type="number" min={1} value={passengers} onChange={(e) => setPassengers(e.target.value)} className={`${fieldCls} py-3`} />
                 </div>
-                <div>
-                  <label className={labelCls}>Suitcases</label>
-                  <input type="number" min={0} value={suitcases} onChange={(e) => setSuitcases(e.target.value)} className={`${fieldCls} py-3`} />
+              </div>
+
+              <div className="mt-6">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                  <h3 className="text-[17px] font-semibold text-white m-0">Luggage by size</h3>
+                  <span className="text-[14px] text-[#A8B3C2]">
+                    {allBags > 0 ? `${allBags} piece${allBags === 1 ? "" : "s"} in all · ${holdBags} in the hold` : "Leave at 0 if there is no luggage"}
+                  </span>
                 </div>
-                <div>
-                  <label className={labelCls}>Oversize items</label>
-                  <input value={oversize} onChange={(e) => setOversize(e.target.value)} placeholder="e.g. Golf bag ×1" className={`${fieldCls} py-3`} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {BAG_SIZES.map((b) => (
+                    <div key={b.key}>
+                      <label className={labelCls}>{b.label}</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={99}
+                        inputMode="numeric"
+                        value={bags[b.key]}
+                        placeholder="0"
+                        onChange={(e) => setBags((prev) => ({ ...prev, [b.key]: e.target.value.replace(/[^0-9]/g, "").slice(0, 2) }))}
+                        className={`${fieldCls} py-3`}
+                      />
+                      <div className="text-[13px] text-[#A8B3C2] mt-1.5">{b.hint}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                  <div className="md:col-span-2">
+                    <label className={labelCls}>Oversize items</label>
+                    <input value={oversize} onChange={(e) => setOversize(e.target.value)} placeholder="e.g. Golf bag ×1, skis ×2, pram" className={`${fieldCls} py-3`} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Total weight, approx. (kg, optional)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={luggageWeight}
+                      onChange={(e) => setLuggageWeight(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
+                      className={`${fieldCls} py-3`}
+                    />
+                  </div>
                 </div>
               </div>
               <div className="mt-5">
@@ -862,7 +926,9 @@ export default function AgentNewRequestWizard() {
                   </div>
                 ))}
                 <div className="text-white">
-                  <span className="text-[#A8B3C2]">Passengers:</span> {passengers || "—"} · {suitcases || 0} suitcases{oversize ? ` · ${oversize}` : ""}
+                  <span className="text-[#A8B3C2]">Passengers:</span> {passengers || "—"} · {bagsText(bags) || "no luggage"}
+                  {Number(luggageWeight) > 0 ? ` · ≈ ${luggageWeight} kg` : ""}
+                  {oversize ? ` · ${oversize}` : ""}
                   {hasPets ? ` · ${pets.length} pet${pets.length === 1 ? "" : "s"}` : ""}
                 </div>
                 <div className="text-white">

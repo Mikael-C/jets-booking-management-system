@@ -61,6 +61,8 @@ export interface MultiLegItem {
   exteriorPhoto?: string;
   cabinPhoto?: string;
   cabinPhoto2?: string;
+  /** Extra photos for this leg's aircraft (different aircraft per leg) */
+  extraPhotos?: string[];
   yearOfMake?: number | string;
   yearOfRefurbishment?: number | string;
   seats?: number;
@@ -979,6 +981,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   // Aircraft photos picker state (Step 04 Photos)
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
+  // Which aircraft the photos page is for: option A–D, and one leg (different aircraft per leg) or all legs (null)
+  const [photoScope, setPhotoScope] = useState<{ opt: string; leg: number | null }>({ opt: "A", leg: null });
   const [selectedPhotos, setSelectedPhotos] = useState<string[]>([
     "Exterior · actual aircraft",
     "Cabin · actual aircraft"
@@ -1106,7 +1110,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   // Weapons on board, carry-on bags, the Curator and source of a quote built from scratch (prototype steps 1–2)
   const [hasWeapons, setHasWeapons] = useState<boolean>(false);
   const [weapons, setWeapons] = useState<WeaponItem[]>([]);
-  const [carryOnBags, setCarryOnBags] = useState<number>(0);
+  // Cabin bags from a Curator request with luggage by size
+  const [carryOnBags, setCarryOnBags] = useState<number>(() => Math.max(0, Number((sourceRequest as any)?.luggage?.sizes?.cabin) || 0));
   const [pickedCurator, setPickedCurator] = useState<{ email: string; name: string } | null>(null);
   const [quoteSource, setQuoteSource] = useState<string>("Phone");
   const [curatorChoices, setCuratorChoices] = useState<{ email: string; name: string }[]>([]);
@@ -1843,13 +1848,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   // Helper for per-leg photo picker
   const openPhotoPickerForLeg = (legIndex: number) => {
     setActiveLegForPhotoIndex(legIndex);
-    const leg = multiLegs[legIndex];
-    if (leg) {
-      if (leg.exteriorPhoto) setCustomExteriorPhoto(leg.exteriorPhoto);
-      else if (leg.aircraft?.imageExterior) setCustomExteriorPhoto(leg.aircraft.imageExterior);
-      if (leg.cabinPhoto) setCustomCabinPhoto(leg.cabinPhoto);
-      else if (leg.aircraft?.imageInterior) setCustomCabinPhoto(leg.aircraft.imageInterior);
-    }
+    setPhotoScope({ opt: "A", leg: sameAircraftOnAllLegs ? null : legIndex });
     setIsPhotoPickerOpen(true);
   };
 
@@ -1868,7 +1867,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           buyingPrice: Math.round(operatorFlightCost / 2),
         });
       }
-      next[index] = { ...next[index], [field]: value };
+      const cur: any = next[index];
+      next[index] = { ...cur, [field]: typeof value === "function" ? value(cur[field]) : value };
       return next;
     });
   };
@@ -1904,8 +1904,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         aircraft: ac,
         operatorId: oneWay ? selectedOperatorId || m.operatorId : m.operatorId || first.operatorId || selectedOperatorId,
         buyingPrice: buying,
-        exteriorPhoto: m.exteriorPhoto || customExteriorPhoto,
-        cabinPhoto: m.cabinPhoto || customCabinPhoto,
+        // The quote-wide photos apply only when every leg flies the same aircraft; otherwise each leg keeps its own
+        exteriorPhoto: m.exteriorPhoto || (oneWay || sameAircraftOnAllLegs ? customExteriorPhoto : "") || undefined,
+        cabinPhoto: m.cabinPhoto || (oneWay || sameAircraftOnAllLegs ? customCabinPhoto : "") || undefined,
+        extraPhotos: m.extraPhotos,
         yearOfMake: m.yearOfMake ?? first.yearOfMake ?? acAny.yearOfManufacture ?? undefined,
         yearOfRefurbishment: m.yearOfRefurbishment ?? first.yearOfRefurbishment ?? acAny.yearOfRefurbishment ?? undefined,
         seats: m.seats ?? first.seats ?? ac.passengers,
@@ -1921,7 +1923,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       ];
     }
     return [legOf(0, originAirport, destAirport, flightDate, departureTime, true)];
-  }, [tripType, multiLegs, originAirport, destAirport, flightDate, departureTime, returnFlightDate, returnDepartureTime, selectedAircraft, selectedOperatorId, operatorFlightCost, customExteriorPhoto, customCabinPhoto]);
+  }, [tripType, multiLegs, originAirport, destAirport, flightDate, departureTime, returnFlightDate, returnDepartureTime, selectedAircraft, selectedOperatorId, operatorFlightCost, customExteriorPhoto, customCabinPhoto, sameAircraftOnAllLegs]);
 
   // Same aircraft on every leg → printed once, and one charter line by default
   const allLegsSameAircraft = useMemo(() => {
@@ -3234,7 +3236,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         lavatoryType: dl.lavatoryType,
         smokingCabin: dl.smokingCabin ?? ac?.smokingCabin,
         exteriorPhoto: dl.exteriorPhoto || ac?.imageExterior || "",
-        cabinPhoto: dl.cabinPhoto || ac?.imageInterior || ""
+        cabinPhoto: dl.cabinPhoto || ac?.imageInterior || "",
+        ...(Array.isArray(dl.extraPhotos) && dl.extraPhotos.length ? { extraPhotos: dl.extraPhotos } : {})
       };
       leg.aircraftType = ac?.name || leg.aircraftType;
       // Pets and weapons per leg (prototype step 2 ticks): the brief, the manifest and the checks read these
@@ -4984,10 +4987,25 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   const setAAircraft = (name: string, leg?: number) => {
     const ac = acByName(name);
     if (!ac) return;
+    // A different aircraft brings its own photos; custom photos of the old one are dropped
+    const clearPhotos = (i: number) => {
+      updateLegField(i, "exteriorPhoto", undefined);
+      updateLegField(i, "cabinPhoto", undefined);
+      updateLegField(i, "extraPhotos", undefined);
+    };
     if (leg === undefined) {
+      if (ac.name !== selectedAircraft?.name) {
+        setCustomExteriorPhoto("");
+        setCustomCabinPhoto("");
+        setUploadedPhotos([]);
+        displayLegs.forEach((_, i) => clearPhotos(i));
+      }
       setSelectedAircraft(ac);
       displayLegs.forEach((_, i) => updateLegField(i, "aircraft", ac));
-    } else updateLegField(leg, "aircraft", ac);
+    } else {
+      if ((displayLegs[leg] as any)?.aircraft?.name !== ac.name) clearPhotos(leg);
+      updateLegField(leg, "aircraft", ac);
+    }
   };
   const setADetail = (field: string, value: any, leg?: number) => {
     if (leg === undefined) displayLegs.forEach((_, i) => updateLegField(i, field, value));
@@ -5001,14 +5019,34 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       const total = effectiveOperatorFlightCost;
       if (l0.operatorId) setAOperator(l0.operatorId);
       if (l0.aircraft?.name) setAAircraft(l0.aircraft.name);
+      // One aircraft again: every leg follows the quote-wide photos, which start from leg 1's
+      displayLegs.forEach((_, i) => {
+        updateLegField(i, "exteriorPhoto", undefined);
+        updateLegField(i, "cabinPhoto", undefined);
+        updateLegField(i, "extraPhotos", undefined);
+      });
+      if (l0.exteriorPhoto) setCustomExteriorPhoto(l0.exteriorPhoto);
+      if (l0.cabinPhoto) setCustomCabinPhoto(l0.cabinPhoto);
+      if (Array.isArray(l0.extraPhotos) && l0.extraPhotos.length)
+        setUploadedPhotos(l0.extraPhotos.map((url: string, k: number) => ({ id: uid("photo"), url, name: `Photo ${k + 1}`, isOperator: true, timestamp: Date.now() })));
       setABuyingTotal(total);
+    } else {
+      // Each leg starts with the photos chosen so far, then keeps its own
+      const ext = customExteriorPhoto;
+      const cab = customCabinPhoto;
+      const extras = uploadedPhotos.map((p) => p.url);
+      displayLegs.forEach((_, i) => {
+        if (ext) updateLegField(i, "exteriorPhoto", ext);
+        if (cab) updateLegField(i, "cabinPhoto", cab);
+        if (extras.length) updateLegField(i, "extraPhotos", extras);
+      });
     }
   };
   const toggleSameB = (o: QuoteOption) => {
     if (o.sameAircraft === false) {
       const total = r2((o.legs || []).reduce((a, l) => a + (Number(l.buying) || 0), 0));
       const l0 = o.legs?.[0];
-      patchOpt(o.letter, { sameAircraft: true, buyingTotal: total || o.buyingTotal, operatorId: l0?.operatorId || o.operatorId, operatorName: l0?.operatorName || o.operatorName, aircraftName: l0?.aircraftName || o.aircraftName });
+      patchOpt(o.letter, { sameAircraft: true, buyingTotal: total || o.buyingTotal, operatorId: l0?.operatorId || o.operatorId, operatorName: l0?.operatorName || o.operatorName, aircraftName: l0?.aircraftName || o.aircraftName, image: l0?.image ?? o.image, cabinImage: l0?.cabinImage ?? o.cabinImage, extraPhotos: l0?.extraPhotos ?? o.extraPhotos });
     } else {
       const n = displayLegs.length || 1;
       const each = r2((Number(o.buyingTotal) || 0) / n);
@@ -5021,6 +5059,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           aircraftName: o.aircraftName,
           seats: o.seats,
           year: o.year,
+          // Each leg starts with the option's photos, then keeps its own
+          image: o.image,
+          cabinImage: o.cabinImage,
+          extraPhotos: o.extraPhotos ? [...o.extraPhotos] : undefined,
           buying: j === n - 1 ? r2((Number(o.buyingTotal) || 0) - each * (n - 1)) : each
         }))
       });
@@ -5040,21 +5082,214 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     };
     reader.readAsDataURL(file);
   };
-  const onPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    const target = photoTargetRef.current;
-    files.forEach((f, k) =>
+  /**
+   * The photos of one aircraft: option A–D, one leg (different aircraft per leg) or every leg (same aircraft).
+   * Reading and changing photos always goes through this, so a change on one leg never touches another.
+   */
+  type PhotoScope = { opt: string; leg: number | null };
+  interface PhotoView {
+    title: string;
+    aircraft: any;
+    ext: string;
+    cab: string;
+    extCustom: boolean;
+    cabCustom: boolean;
+    extras: { id: string; url: string }[];
+    setExt: (url: string) => void;
+    setCab: (url: string) => void;
+    resetExt: () => void;
+    resetCab: () => void;
+    addExtras: (urls: string[]) => void;
+    removeExtra: (id: string) => void;
+  }
+  const photoView = (scope: PhotoScope): PhotoView => {
+    const n = displayLegs.length;
+    const legName = (i: number) => {
+      const l: any = displayLegs[i];
+      return `Leg ${i + 1} · ${l?.origin?.icao || "?"} → ${l?.destination?.icao || "?"}`;
+    };
+    const o = scope.opt === "A" ? null : optB(scope.opt);
+    if (o) {
+      const letter = o.letter;
+      const perLeg = o.sameAircraft === false && scope.leg !== null && scope.leg < n;
+      if (perLeg) {
+        const i = scope.leg as number;
+        const ol: any = o.legs?.[i] || {};
+        const ac: any = acByName(ol.aircraftName);
+        const patchLeg = (fn: (leg: any) => any) =>
+          setExtraOptions((list) =>
+            list.map((x) => {
+              if (x.letter !== letter) return x;
+              const legs = displayLegs.map((_, j) => x.legs?.[j] || { legNo: j + 1, operatorName: "", aircraftName: "", buying: 0 });
+              legs[i] = { ...legs[i], ...fn(legs[i]) };
+              return { ...x, legs };
+            })
+          );
+        const extras: string[] = Array.isArray(ol.extraPhotos) ? ol.extraPhotos : [];
+        return {
+          title: `Option ${letter} · ${legName(i)}`,
+          aircraft: ac || { name: ol.aircraftName },
+          ext: ol.image || ac?.imageExterior || "",
+          cab: ol.cabinImage || ac?.imageInterior || "",
+          extCustom: Boolean(ol.image && ol.image !== ac?.imageExterior),
+          cabCustom: Boolean(ol.cabinImage && ol.cabinImage !== ac?.imageInterior),
+          extras: extras.map((url, k) => ({ id: `${letter}-${i}-${k}`, url })),
+          setExt: (url) => patchLeg(() => ({ image: url })),
+          setCab: (url) => patchLeg(() => ({ cabinImage: url })),
+          resetExt: () => patchLeg(() => ({ image: ac?.imageExterior || "" })),
+          resetCab: () => patchLeg(() => ({ cabinImage: ac?.imageInterior || "" })),
+          addExtras: (urls) => patchLeg((leg) => ({ extraPhotos: [...(Array.isArray(leg.extraPhotos) ? leg.extraPhotos : []), ...urls] })),
+          removeExtra: (id) => {
+            const k = Number(id.split("-").pop());
+            patchLeg((leg) => ({ extraPhotos: (Array.isArray(leg.extraPhotos) ? leg.extraPhotos : []).filter((_: string, j: number) => j !== k) }));
+          }
+        };
+      }
+      const ac: any = acByName(o.aircraftName);
+      const patch = (fn: (opt: QuoteOption) => Partial<QuoteOption>) => setExtraOptions((list) => list.map((x) => (x.letter === letter ? { ...x, ...fn(x) } : x)));
+      const extras: string[] = Array.isArray(o.extraPhotos) ? o.extraPhotos : [];
+      return {
+        title: `Option ${letter}${n > 1 ? ` · all ${n} legs` : ""}`,
+        aircraft: ac || { name: o.aircraftName },
+        ext: o.image || ac?.imageExterior || "",
+        cab: o.cabinImage || ac?.imageInterior || "",
+        extCustom: Boolean(o.image && o.image !== ac?.imageExterior),
+        cabCustom: Boolean(o.cabinImage && o.cabinImage !== ac?.imageInterior),
+        extras: extras.map((url, k) => ({ id: `${letter}-x-${k}`, url })),
+        setExt: (url) => patch(() => ({ image: url })),
+        setCab: (url) => patch(() => ({ cabinImage: url })),
+        resetExt: () => patch(() => ({ image: ac?.imageExterior || "" })),
+        resetCab: () => patch(() => ({ cabinImage: ac?.imageInterior || "" })),
+        addExtras: (urls) => patch((x) => ({ extraPhotos: [...(Array.isArray(x.extraPhotos) ? x.extraPhotos : []), ...urls] })),
+        removeExtra: (id) => {
+          const k = Number(id.split("-").pop());
+          patch((x) => ({ extraPhotos: (Array.isArray(x.extraPhotos) ? x.extraPhotos : []).filter((_, j) => j !== k) }));
+        }
+      };
+    }
+    // Option A
+    const sameA = sameAircraftOnAllLegs || n < 2;
+    if (!sameA && scope.leg !== null && scope.leg < n) {
+      const i = scope.leg;
+      const l: any = displayLegs[i] || {};
+      const ac: any = l.aircraft || {};
+      const extras: string[] = Array.isArray(l.extraPhotos) ? l.extraPhotos : [];
+      return {
+        title: `Option A · ${legName(i)}`,
+        aircraft: ac,
+        ext: l.exteriorPhoto || ac.imageExterior || "",
+        cab: l.cabinPhoto || ac.imageInterior || "",
+        extCustom: Boolean(l.exteriorPhoto && l.exteriorPhoto !== ac.imageExterior),
+        cabCustom: Boolean(l.cabinPhoto && l.cabinPhoto !== ac.imageInterior),
+        extras: extras.map((url, k) => ({ id: `A-${i}-${k}`, url })),
+        setExt: (url) => updateLegField(i, "exteriorPhoto", url),
+        setCab: (url) => updateLegField(i, "cabinPhoto", url),
+        resetExt: () => updateLegField(i, "exteriorPhoto", undefined),
+        resetCab: () => updateLegField(i, "cabinPhoto", undefined),
+        addExtras: (urls) => updateLegField(i, "extraPhotos", (prev: any) => [...(Array.isArray(prev) ? prev : []), ...urls]),
+        removeExtra: (id) => {
+          const k = Number(id.split("-").pop());
+          updateLegField(i, "extraPhotos", (prev: any) => (Array.isArray(prev) ? prev : []).filter((_: string, j: number) => j !== k));
+        }
+      };
+    }
+    const ac: any = (displayLegs[0] as any)?.aircraft || selectedAircraft || {};
+    // Same aircraft on every leg: the quote-wide photos, copied to each leg so the documents agree
+    const everyLeg = (field: string, value: any) => displayLegs.forEach((_, i) => updateLegField(i, field, value));
+    return {
+      title: n > 1 ? `Option A · all ${n} legs` : "Option A",
+      aircraft: ac,
+      ext: customExteriorPhoto || ac.imageExterior || "",
+      cab: customCabinPhoto || ac.imageInterior || "",
+      extCustom: Boolean(customExteriorPhoto && customExteriorPhoto !== ac.imageExterior),
+      cabCustom: Boolean(customCabinPhoto && customCabinPhoto !== ac.imageInterior),
+      extras: uploadedPhotos.map((p) => ({ id: p.id, url: p.url })),
+      setExt: (url) => {
+        setCustomExteriorPhoto(url);
+        everyLeg("exteriorPhoto", url);
+      },
+      setCab: (url) => {
+        setCustomCabinPhoto(url);
+        everyLeg("cabinPhoto", url);
+      },
+      resetExt: () => {
+        setCustomExteriorPhoto("");
+        everyLeg("exteriorPhoto", undefined);
+      },
+      resetCab: () => {
+        setCustomCabinPhoto("");
+        everyLeg("cabinPhoto", undefined);
+      },
+      addExtras: (urls) => setUploadedPhotos((prev) => [...prev, ...urls.map((url) => ({ id: uid("photo"), url, name: "Photo", isOperator: true, timestamp: Date.now() }))]),
+      removeExtra: (id) => setUploadedPhotos((prev) => prev.filter((x) => x.id !== id))
+    };
+  };
+  const photoScopeRef = React.useRef<PhotoScope>({ opt: "A", leg: null });
+  const openPhotos = (opt: string, leg: number | null) => {
+    setPhotoScope({ opt, leg });
+    setIsPhotoPickerOpen(true);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  };
+  /** Files dropped, pasted or chosen: an empty exterior or cabin is filled first, the rest become extra photos */
+  const addPhotoFiles = (files: FileList | File[], scope: PhotoScope, target: "exterior" | "cabin" | "extra" = "extra") => {
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (!list.length) {
+      toast("Choose an image file.", "error");
+      return;
+    }
+    const v = photoView(scope);
+    let needExt = target === "exterior" || (target === "extra" && !v.ext);
+    let needCab = target === "cabin" || (target === "extra" && !v.cab);
+    list.forEach((f) =>
       readPhoto(f, (url) => {
-        if (target === "exterior" && k === 0) setCustomExteriorPhoto(url);
-        else if (target === "cabin" && k === 0) setCustomCabinPhoto(url);
-        else setUploadedPhotos((prev) => [...prev, { id: uid("photo"), url, name: f.name || "Photo", isOperator: true, timestamp: Date.now() }]);
+        if (needExt) {
+          needExt = false;
+          v.setExt(url);
+        } else if (needCab) {
+          needCab = false;
+          v.setCab(url);
+        } else v.addExtras([url]);
       })
     );
+  };
+  const onPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length) addPhotoFiles(files, photoScopeRef.current, photoTargetRef.current);
     e.target.value = "";
   };
-  const pickPhoto = (target: "exterior" | "cabin" | "extra") => {
+  const pickPhoto = (target: "exterior" | "cabin" | "extra", scope: PhotoScope = { opt: "A", leg: null }) => {
     photoTargetRef.current = target;
+    photoScopeRef.current = scope;
     extraPhotoRef.current?.click();
+  };
+  /** Exterior, cabin and extra photos of one aircraft (one leg, or all legs), with "Aircraft details and photos →" */
+  const photoStrip = (scope: PhotoScope) => {
+    const v = photoView(scope);
+    return (
+      <div style={{ marginTop: 12 }}>
+        <label className="f">
+          Photos printed on the quote, agreement and flight brief{v.aircraft?.name ? ` · ${v.aircraft.name}` : ""} ·{" "}
+          <span className="link" onClick={() => openPhotos(scope.opt, scope.leg)}>
+            manage photos →
+          </span>
+        </label>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+          {photoTile(v.ext, "Exterior", () => pickPhoto("exterior", scope))}
+          {photoTile(v.cab, "Cabin", () => pickPhoto("cabin", scope))}
+          {v.extras.map((p, i) => photoTile(p.url, `Extra ${i + 1}`, () => openPhotos(scope.opt, scope.leg), () => v.removeExtra(p.id)))}
+          <div
+            role="button"
+            tabIndex={0}
+            className="link"
+            onClick={() => pickPhoto("extra", scope)}
+            onKeyDown={(e) => e.key === "Enter" && pickPhoto("extra", scope)}
+            style={{ width: 120, height: 76, borderRadius: 6, border: "1px dashed #c8cdd3", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+          >
+            + Add photo
+          </div>
+        </div>
+      </div>
+    );
   };
   const photoTile = (src: string, label: string, onPick: () => void, onRemove?: () => void) => (
     <div style={{ width: 120 }} key={label}>
@@ -5611,6 +5846,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
 
         <h3 style={{ marginTop: 18 }}>Luggage</h3>
+        {(sourceRequest as any)?.luggage?.sizes && (sourceRequest as any)?.luggageDetailsText && (
+          <div className="mu" style={{ marginTop: 4 }}>
+            Curator&apos;s request: {(sourceRequest as any).luggageDetailsText}
+          </div>
+        )}
         <div className="qbp-g4" style={{ marginTop: 8 }}>
           <div>
             <label className="f">Suitcases</label>
@@ -5907,38 +6147,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 </select>
               </div>
             </div>
-            <div style={{ marginTop: 12 }}>
-              <label className="f">
-                Photos printed on the quote, agreement and flight brief ·{" "}
-                <span className="link" onClick={() => setIsPhotoPickerOpen(true)}>
-                  manage photos →
-                </span>
-              </label>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
-                {photoTile(customExteriorPhoto || selectedAircraft?.imageExterior || "", "Exterior", () => pickPhoto("exterior"))}
-                {photoTile(customCabinPhoto || selectedAircraft?.imageInterior || "", "Cabin", () => pickPhoto("cabin"))}
-                {uploadedPhotos.map((p, i) =>
-                  photoTile(
-                    p.url,
-                    `Extra ${i + 1}`,
-                    () => pickPhoto("extra"),
-                    () => setUploadedPhotos((prev) => prev.filter((x) => x.id !== p.id))
-                  )
-                )}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  className="link"
-                  onClick={() => pickPhoto("extra")}
-                  onKeyDown={(e) => e.key === "Enter" && pickPhoto("extra")}
-                  style={{ width: 120, height: 76, borderRadius: 6, border: "1px dashed #c8cdd3", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-                >
-                  + Add photo
-                </div>
-              </div>
-              <div className="mu" style={{ marginTop: 6 }}>
-                Exterior and cabin are the standard two. Extra photos print only when added. Chosen from the operator’s file or uploaded.
-              </div>
+            {photoStrip({ opt: "A", leg: null })}
+            <div className="mu" style={{ marginTop: 6 }}>
+              Exterior and cabin are the standard two. Extra photos print only when added. Chosen from the operator’s file or uploaded.
             </div>
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, cursor: "pointer" }}>
               <input type="checkbox" checked={floatingFleet} onChange={(e) => setFloatingFleet(e.target.checked)} /> <b>Floating fleet</b>{" "}
@@ -5979,7 +6190,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                   </div>
                 </div>
                 <div style={{ marginTop: 10 }}>
-                  <span className="link" onClick={() => setIsPhotoPickerOpen(true)}>
+                  <span className="link" onClick={() => openPhotos("A", i)}>
                     Aircraft details and photos →
                   </span>
                   <div className="qbp-g4" style={{ marginTop: 10 }}>
@@ -6004,16 +6215,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       </select>
                     </div>
                   </div>
+                  {photoStrip({ opt: "A", leg: i })}
                   {i === 0 && (
-                    <>
-                      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>
-                        {photoTile(customExteriorPhoto || l.aircraft?.imageExterior || "", "Exterior", () => pickPhoto("exterior"))}
-                        {photoTile(customCabinPhoto || l.aircraft?.imageInterior || "", "Cabin", () => pickPhoto("cabin"))}
-                      </div>
-                      <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }}>
-                        <input type="checkbox" checked={floatingFleet} onChange={(e) => setFloatingFleet(e.target.checked)} /> <b>Floating fleet</b>
-                      </label>
-                    </>
+                    <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, cursor: "pointer" }}>
+                      <input type="checkbox" checked={floatingFleet} onChange={(e) => setFloatingFleet(e.target.checked)} /> <b>Floating fleet</b>
+                    </label>
                   )}
                 </div>
               </div>
@@ -6043,7 +6249,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               <label className="f">Aircraft</label>
               {acSelect(o.aircraftName, (n) => {
                 const ac = acByName(n);
-                patchOpt(o.letter, { aircraftName: n, category: ac?.categoryLabel || o.category, seats: ac?.passengers ?? o.seats, image: (ac as any)?.imageExterior || o.image });
+                patchOpt(
+                  o.letter,
+                  n === o.aircraftName
+                    ? { aircraftName: n }
+                    : { aircraftName: n, category: ac?.categoryLabel || o.category, seats: ac?.passengers ?? o.seats, image: (ac as any)?.imageExterior || "", cabinImage: (ac as any)?.imageInterior || "", extraPhotos: undefined }
+                );
               })}
             </div>
             <div>
@@ -6051,8 +6262,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               {moneyInput(Number(o.buyingTotal) || 0, (v) => patchOpt(o.letter, { buyingTotal: v }), `buy${o.letter}`)}
             </div>
           </div>
-          <details style={{ marginTop: 12 }}>
-            <summary className="link">Aircraft details and floating fleet</summary>
+          <div style={{ marginTop: 12 }}>
+            <span className="link" onClick={() => openPhotos(o.letter, null)}>
+              Aircraft details and photos →
+            </span>
             <div className="qbp-g4" style={{ marginTop: 10 }}>
               <div>
                 <label className="f">Built</label>
@@ -6078,7 +6291,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               <input type="checkbox" checked={Boolean(o.floatingFleet)} onChange={(e) => patchOpt(o.letter, { floatingFleet: e.target.checked })} /> <b>Floating fleet</b>{" "}
               <span className="mu">· documents add: the aircraft may differ in interior and year of manufacture, at the operator’s choice</span>
             </label>
-          </details>
+            {photoStrip({ opt: o.letter, leg: null })}
+          </div>
         </div>
       );
     return (
@@ -6109,7 +6323,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       <label className="f">Aircraft</label>
                       {acSelect(ol.aircraftName, (n) => {
                         const ac = acByName(n);
-                        patchOptLeg(o.letter, i, { aircraftName: n, category: ac?.categoryLabel, seats: ac?.passengers ?? ol.seats });
+                        patchOptLeg(
+                          o.letter,
+                          i,
+                          n === ol.aircraftName
+                            ? { aircraftName: n }
+                            : { aircraftName: n, category: ac?.categoryLabel, seats: ac?.passengers ?? ol.seats, image: (ac as any)?.imageExterior || "", cabinImage: (ac as any)?.imageInterior || "", extraPhotos: undefined }
+                        );
                       })}
                     </div>
                     <div>
@@ -6117,8 +6337,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       {moneyInput(Number(ol.buying) || 0, (v) => patchOptLeg(o.letter, i, { buying: v }), `buy${o.letter}${i}`)}
                     </div>
                   </div>
-                  <details style={{ marginTop: 10 }}>
-                    <summary className="link">Aircraft details and photos</summary>
+                  <div style={{ marginTop: 10 }}>
+                    <span className="link" onClick={() => openPhotos(o.letter, i)}>
+                      Aircraft details and photos →
+                    </span>
                     <div className="qbp-g3" style={{ marginTop: 10 }}>
                       <div>
                         <label className="f">Built</label>
@@ -6129,7 +6351,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                         <input className="in" value={ol.seats ?? ""} onChange={(e) => patchOptLeg(o.letter, i, { seats: Number(e.target.value.replace(/[^0-9]/g, "")) || null })} />
                       </div>
                     </div>
-                  </details>
+                    {photoStrip({ opt: o.letter, leg: i })}
+                  </div>
                 </div>
               )}
             </div>
@@ -7001,14 +7224,24 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   // VIEW: AIRCRAFT PHOTOS PICKER (SCREEN 3)
   // ====================================================
   if (isPhotoPickerOpen) {
-    // Aircraft photos page (opened from step 3): what prints on the quote, agreement and flight brief
-    const acList = Array.from(new Map(displayLegs.map((l: any) => [l.aircraft?.name || "", l.aircraft])).values()).filter((a: any) => a && a.name);
-    const fileShots = acList.flatMap((a: any) => [
-      a.imageExterior ? { src: String(a.imageExterior), label: `${a.name} · exterior` } : null,
-      a.imageInterior ? { src: String(a.imageInterior), label: `${a.name} · cabin` } : null
-    ]).filter(Boolean) as { src: string; label: string }[];
-    const ext = customExteriorPhoto || selectedAircraft?.imageExterior || "";
-    const cab = customCabinPhoto || selectedAircraft?.imageInterior || "";
+    // Aircraft photos page: one aircraft at a time (an option's legs, or one leg when legs differ)
+    const scopeOpt = photoScope.opt === "A" || optB(photoScope.opt) ? photoScope.opt : "A";
+    const scopeO = scopeOpt === "A" ? null : optB(scopeOpt);
+    const perLegHere = scopeO ? scopeO.sameAircraft === false : !(sameAircraftOnAllLegs || displayLegs.length < 2);
+    const scope: PhotoScope = { opt: scopeOpt, leg: perLegHere ? Math.min(Math.max(0, photoScope.leg ?? 0), Math.max(0, displayLegs.length - 1)) : null };
+    const v = photoView(scope);
+    const tabs: { scope: PhotoScope; label: string }[] = perLegHere
+      ? displayLegs.map((l: any, i) => {
+          const name = scopeO ? scopeO.legs?.[i]?.aircraftName : l.aircraft?.name;
+          return { scope: { opt: scopeOpt, leg: i }, label: `Leg ${i + 1}${name ? ` · ${name}` : ""}` };
+        })
+      : [];
+    const ac: any = v.aircraft || {};
+    const fileShots = [
+      ac.imageExterior ? { src: String(ac.imageExterior), label: `${ac.name || "Aircraft"} · exterior` } : null,
+      ac.imageInterior ? { src: String(ac.imageInterior), label: `${ac.name || "Aircraft"} · cabin` } : null,
+      ...(Array.isArray(ac.gallery) ? ac.gallery.filter(Boolean).map((g: any, k: number) => ({ src: String(g.url || g), label: `${ac.name || "Aircraft"} · photo ${k + 1}` })) : [])
+    ].filter((x): x is { src: string; label: string } => Boolean(x && x.src && !x.src.startsWith("__")));
     const tile = (src: string, label: string, actions: React.ReactNode, big = false) => (
       <div style={{ width: big ? 260 : 180 }} key={label + src}>
         <div
@@ -7034,15 +7267,26 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
       </div>
     );
+    const isUsed = (src: string) => src === v.ext || src === v.cab || v.extras.some((x) => x.url === src);
     return (
-      <div tabIndex={0} onPaste={handlePastePhoto} style={{ outline: "none" }}>
+      <div
+        tabIndex={0}
+        onPaste={(e) => {
+          const files = Array.from(e.clipboardData?.items || [])
+            .filter((it) => it.type.startsWith("image/"))
+            .map((it) => it.getAsFile())
+            .filter((f): f is File => Boolean(f));
+          if (files.length) addPhotoFiles(files, scope);
+        }}
+        style={{ outline: "none" }}
+      >
         <input
           type="file"
           ref={fileInputRef}
           accept="image/*"
           multiple
           onChange={(e) => {
-            if (e.target.files && e.target.files.length > 0) handleProcessImageFiles(e.target.files);
+            if (e.target.files && e.target.files.length > 0) addPhotoFiles(e.target.files, scope);
             e.target.value = "";
           }}
           className="hidden"
@@ -7052,7 +7296,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             <div className="mu">Quotes / {effectiveReviseId ? "Revise" : "New quote"} / Aircraft photos</div>
             <h1>Aircraft photos</h1>
             <div className="s">
-              {acList.map((a: any) => a.name).join(" · ") || "No aircraft chosen yet"} · printed on the quote, agreement and flight brief
+              {v.title}
+              {ac.name ? ` · ${ac.name}` : " · no aircraft chosen yet"} · printed on the quote, agreement and flight brief
             </div>
           </div>
           <div className="acts">
@@ -7066,21 +7311,33 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
 
         <div className="qbp-main" style={{ maxWidth: 1100 }}>
+          {tabs.length > 1 && (
+            <div className="tabs" style={{ marginBottom: 12 }}>
+              {tabs.map((t) => (
+                <a key={t.label} className={t.scope.leg === scope.leg ? "on" : ""} onClick={() => setPhotoScope(t.scope)}>
+                  {t.label}
+                </a>
+              ))}
+            </div>
+          )}
           <div className="card">
-            <h2>Printed on the documents</h2>
+            <h2>Printed on the documents{perLegHere && scope.leg !== null ? ` · leg ${scope.leg + 1} only` : ""}</h2>
             <div className="mu" style={{ marginBottom: 10 }}>
-              Exterior and cabin are the standard two. Extra photos print only when added. Click a photo to replace it.
+              {perLegHere
+                ? "Each leg has its own aircraft, so these photos are for this leg only. The other legs keep theirs."
+                : "Exterior and cabin are the standard two. Extra photos print only when added."}{" "}
+              Click replace to choose a new photo.
             </div>
             <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
               {tile(
-                ext,
+                v.ext,
                 "Exterior",
                 <>
-                  <span className="link" onClick={() => { photoTargetRef.current = "exterior"; extraPhotoRef.current?.click(); }}>
+                  <span className="link" onClick={() => pickPhoto("exterior", scope)}>
                     replace
                   </span>
-                  {customExteriorPhoto && (
-                    <span className="link" onClick={() => setCustomExteriorPhoto("")}>
+                  {v.extCustom && (
+                    <span className="link" onClick={v.resetExt}>
                       reset
                     </span>
                   )}
@@ -7088,14 +7345,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 true
               )}
               {tile(
-                cab,
+                v.cab,
                 "Cabin",
                 <>
-                  <span className="link" onClick={() => { photoTargetRef.current = "cabin"; extraPhotoRef.current?.click(); }}>
+                  <span className="link" onClick={() => pickPhoto("cabin", scope)}>
                     replace
                   </span>
-                  {customCabinPhoto && (
-                    <span className="link" onClick={() => setCustomCabinPhoto("")}>
+                  {v.cabCustom && (
+                    <span className="link" onClick={v.resetCab}>
                       reset
                     </span>
                   )}
@@ -7103,20 +7360,20 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 true
               )}
             </div>
-            <h3 style={{ marginTop: 18 }}>Extra photos · {uploadedPhotos.length}</h3>
+            <h3 style={{ marginTop: 18 }}>Extra photos · {v.extras.length}</h3>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
-              {uploadedPhotos.map((ph, i) =>
+              {v.extras.map((ph, i) =>
                 tile(
                   ph.url,
                   `Photo ${i + 1}`,
                   <>
-                    <span className="link" title="Use as the exterior photo" onClick={() => setCustomExteriorPhoto(ph.url)}>
+                    <span className="link" title="Use as the exterior photo" onClick={() => v.setExt(ph.url)}>
                       exterior
                     </span>
-                    <span className="link" title="Use as the cabin photo" onClick={() => setCustomCabinPhoto(ph.url)}>
+                    <span className="link" title="Use as the cabin photo" onClick={() => v.setCab(ph.url)}>
                       cabin
                     </span>
-                    <span className="link" style={{ color: "var(--red)" }} onClick={() => setUploadedPhotos((prev) => prev.filter((x) => x.id !== ph.id))}>
+                    <span className="link" style={{ color: "var(--red)" }} onClick={() => v.removeExtra(ph.id)}>
                       remove
                     </span>
                   </>
@@ -7130,7 +7387,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (e.dataTransfer.files?.length) handleProcessImageFiles(e.dataTransfer.files);
+                  if (e.dataTransfer.files?.length) addPhotoFiles(e.dataTransfer.files, scope);
                 }}
                 style={{ width: 180, height: 112, borderRadius: 8, border: "1px dashed #c8cdd3", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", cursor: "pointer", padding: 10 }}
                 className="mu"
@@ -7143,9 +7400,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </div>
 
           <div className="card">
-            <h2>From the aircraft file</h2>
+            <h2>From the aircraft file{ac.name ? ` · ${ac.name}` : ""}</h2>
             {fileShots.length === 0 ? (
-              <div className="mu">The chosen aircraft have no photos on file. Upload the operator’s photos above.</div>
+              <div className="mu">{ac.name ? "This aircraft has no photos on file. Upload the operator’s photos above." : "Choose the aircraft first."}</div>
             ) : (
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                 {fileShots.map((f) =>
@@ -7153,18 +7410,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                     f.src,
                     f.label,
                     <>
-                      <span className="link" onClick={() => setCustomExteriorPhoto(f.src)}>
+                      <span className="link" onClick={() => v.setExt(f.src)}>
                         exterior
                       </span>
-                      <span className="link" onClick={() => setCustomCabinPhoto(f.src)}>
+                      <span className="link" onClick={() => v.setCab(f.src)}>
                         cabin
                       </span>
-                      <span
-                        className="link"
-                        onClick={() => setUploadedPhotos((prev) => (prev.some((x) => x.url === f.src) ? prev : [...prev, { id: uid("photo"), url: f.src, name: f.label, isOperator: true, timestamp: Date.now() }]))}
-                      >
-                        extra
-                      </span>
+                      {!isUsed(f.src) && (
+                        <span className="link" onClick={() => v.addExtras([f.src])}>
+                          extra
+                        </span>
+                      )}
                     </>
                   )
                 )}

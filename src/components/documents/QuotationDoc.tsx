@@ -59,6 +59,24 @@ export default function QuotationDoc({ booking }: QuotationDocProps) {
   return <QuotationPages booking={booking} />;
 }
 
+/** An option's photos: its exterior, cabin and extras; per leg when each leg has its own aircraft */
+function optionPhotos(o: QuoteOption): { src: string; label: string }[] {
+  const list: { src: string; label: string }[] =
+    o.sameAircraft === false
+      ? [
+          ...(o.legs || []).map((l, i) => ({ src: String(l.image || (i === 0 ? o.image : "") || ""), label: `Leg ${i + 1} · exterior` })),
+          ...(o.legs || []).map((l, i) => ({ src: String(l.cabinImage || ""), label: `Leg ${i + 1} · cabin` })),
+          ...(o.legs || []).flatMap((l, i) => (l.extraPhotos || []).map((src, k) => ({ src: String(src), label: `Leg ${i + 1} · photo ${k + 1}` })))
+        ]
+      : [
+          { src: String(o.image || ""), label: "Exterior" },
+          { src: String(o.cabinImage || ""), label: "Cabin" },
+          ...(o.extraPhotos || []).map((src, k) => ({ src: String(src), label: `Photo ${k + 1}` }))
+        ];
+  const seen = new Set<string>();
+  return list.filter((p) => p.src && !p.src.startsWith("__") && (seen.has(p.src) ? false : (seen.add(p.src), true))).slice(0, 6);
+}
+
 type Spec = { letter: string; name: string; category: string; built: string; refurbished: string; seats: string; lavatory: string; smoking: string; photos: { src: string; label: string }[]; floating: boolean; charter: number; total: number; taxes?: number; perLeg: { leg: number; name: string; price?: number }[] };
 
 /**
@@ -120,7 +138,7 @@ function QuotationPages({ booking }: QuotationDocProps) {
               seats: o.seats ? String(o.seats) : "",
               lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes" : "",
               smoking: "",
-              photos: o.image ? [{ src: o.image, label: "Exterior" }] : [],
+              photos: optionPhotos(o),
               floating: Boolean(o.floatingFleet),
               charter: Number(o.charterPrice) || 0,
               total: Number(o.clientTotal) || 0,
