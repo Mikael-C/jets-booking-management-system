@@ -146,7 +146,7 @@ export default function QuoteDetailPage() {
   // For a Curator's quote the agreement follows their confirmation (or choice) and the recheck
   const agreementBlocked = hasCurator && !isBooked && !signedCopyWaiting && (isOptions || !q.clientConfirmedAt || recheck === "not_available");
   const agreementBlockedWhy = isOptions
-    ? "The Curator chooses an option first."
+    ? "The Curator chooses an option first, or switch on the client's confirmation on an option."
     : recheck === "not_available"
       ? "Marked not available: send a new version with a replacement."
       : "Waiting for the Curator to confirm.";
@@ -206,6 +206,35 @@ export default function QuoteDetailPage() {
   };
 
   const [rechecking, setRechecking] = useState<"" | "available" | "not_available">("");
+  // The desk confirms the option the client chose (direct clients have no portal to do it)
+  const [confirmOpt, setConfirmOpt] = useState<string | null>(null);
+  const [confirmHow, setConfirmHow] = useState("By phone");
+  const [confirmNote, setConfirmNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const confirmOption = async (letter: string) => {
+    if (confirming) return;
+    setConfirming(true);
+    const run = (evenIfExpired = false) => api.quotes.chooseOption(quote.id, letter, { how: confirmHow, note: confirmNote.trim() || undefined, evenIfExpired });
+    try {
+      let res;
+      try {
+        res = await run();
+      } catch (err: any) {
+        if (!/expired/i.test(String(err?.message || ""))) throw err;
+        if (!window.confirm(`This quote has expired. Confirm option ${letter} anyway? Do this only if the operator still holds the price.`)) return;
+        res = await run(true);
+      }
+      toast(`Option ${letter} confirmed · ${res.data?.ref || "new version"} holds it. Recheck the aircraft, then send the agreement.`);
+      setConfirmOpt(null);
+      setConfirmNote("");
+      await refreshBookings().catch(() => undefined);
+      if (res.data?.id) router.push(`/quotes/${encodeURIComponent(res.data.id)}`);
+    } catch (err: any) {
+      toast(err?.message || "The option could not be confirmed.", "error");
+    } finally {
+      setConfirming(false);
+    }
+  };
   const markNotAvailable = async () => {
     const note = window.prompt("Not available: a short reason for the Curator (optional). You then send a new version with a replacement.", "") ;
     if (note === null) return;
@@ -400,15 +429,58 @@ export default function QuoteDetailPage() {
         <div>
           {options.length > 1 && !q.chosenOption ? (
             <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
-              {options.map((o: any) => (
-                <div key={o.letter} className={`opt ${q.recommendedOption === o.letter ? "rec" : ""}`} style={{ marginBottom: 0 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <b>Option {o.letter}</b>
-                    {q.recommendedOption === o.letter ? <span className="pill gold">Recommended</span> : null}
+              {options.map((o: any) => {
+                const canConfirm = isSuperAdminOrAdmin && !isBooked && !quote.isCancelled && !o.closed;
+                const open = confirmOpt === o.letter;
+                return (
+                  <div key={o.letter} className={`opt ${q.recommendedOption === o.letter ? "rec" : ""} ${open ? "ch" : ""}`} style={{ marginBottom: 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <b>Option {o.letter}</b>
+                      {q.recommendedOption === o.letter ? <span className="pill gold">Recommended</span> : null}
+                    </div>
+                    {optLine(o)}
+                    {canConfirm && (
+                      <div style={{ borderTop: "1px solid #e5e7eb", marginTop: 10, paddingTop: 10 }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                          <span>
+                            <b style={{ fontSize: 13 }}>Client confirmed this option</b>
+                            <div className="mu">{hasCurator ? "On the Curator's behalf" : "Direct client: by phone, email or in person"}</div>
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={open}
+                            aria-label={`Client confirmed option ${o.letter}`}
+                            onClick={() => setConfirmOpt(open ? null : o.letter)}
+                            style={{ width: 40, height: 22, borderRadius: 999, border: 0, background: open ? "#111827" : "#cfd5dc", position: "relative", flexShrink: 0, cursor: "pointer" }}
+                          >
+                            <span style={{ position: "absolute", top: 3, left: open ? 21 : 3, width: 16, height: 16, borderRadius: 999, background: "#fff", transition: "left .15s" }} />
+                          </button>
+                        </div>
+                        {open && (
+                          <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 8 }}>
+                              <select className="in" value={confirmHow} onChange={(e) => setConfirmHow(e.target.value)} data-plain>
+                                <option>By phone</option>
+                                <option>By email</option>
+                                <option>In person</option>
+                                <option>By message</option>
+                              </select>
+                              <input className="in" placeholder="Note (optional), e.g. spoke to Mr Okafor at 16:20" value={confirmNote} onChange={(e) => setConfirmNote(e.target.value)} />
+                            </div>
+                            <div className="mu">
+                              Makes the next version with option {o.letter} only. Its quote and charter agreement use this option; the other options close as not chosen.
+                            </div>
+                            <button type="button" className="btn p" disabled={confirming} onClick={() => confirmOption(o.letter)}>
+                              {confirming ? "Confirming…" : `Confirm option ${o.letter}`}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {optLine(o)}
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : options.length > 0 && q.chosenOption ? (
             (() => {

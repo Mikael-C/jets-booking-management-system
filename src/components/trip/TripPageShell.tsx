@@ -12,6 +12,7 @@ import StageStepper, { TripStage } from "@/components/ui/StageStepper";
 import StatusPill from "@/components/ui/StatusPill";
 import MissingDataBadge from "@/components/ui/MissingDataBadge";
 import { api } from "@/lib/api";
+import { creditNoteDocBooking, invoiceDocBooking } from "@/lib/financeDocs";
 import { toast } from "@/components/ui/Toaster";
 import TripItineraryTab from "./TripItineraryTab";
 import TripPassengersTab from "./TripPassengersTab";
@@ -59,6 +60,7 @@ import {
   Calendar,
   Users
 } from "lucide-react";
+import { personFullName } from "@/lib/personName";
 
 export type TripTabKey =
   | "itinerary"
@@ -203,6 +205,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   const [docFlowState, setDocFlowState] = useState<Record<string, { status: "Draft" | "Sent" | "Viewed" | "Accepted"; sentAt?: string }>>({});
   const [docFlowToast, setDocFlowToast] = useState<string | null>(null);
   const [docSending, setDocSending] = useState("");
+  // Every invoice and credit note of the trip (the ledger), for the Documents tab
+  const [docLedger, setDocLedger] = useState<{ currency: string; invoices: any[]; creditNotes: any[] } | null>(null);
 
   const handleSendDocToCurator = (docType: string, docLabel: string) => {
     const now = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -624,7 +628,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
     const newPax: PassengerManifestItem = {
       id: `pax-${Date.now()}`,
-      fullName: `${contact.firstName} ${contact.lastName}`,
+      fullName: personFullName(contact),
       passportNumber: contact.passportDetails?.passportNumber || "",
       nationality: contact.passportDetails?.issuingCountry || contact.country || "Austria",
       dateOfBirth: contact.passportDetails?.dateOfBirth,
@@ -920,11 +924,12 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           )}
 
           {/* TAB 6: DOCUMENTS (R-021) */}
+          {activeTab === "documents" && <DocLedgerLoader tripId={currentTrip.id} booked={isBooked} onLoad={setDocLedger} />}
           {activeTab === "documents" && (
             <div className="card">
               {(() => {
                 const hasCurator = Boolean((currentTrip as any).agentEmail || (currentTrip as any).sourceAgentRequestId);
-                const rows: { kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief"; ref: string; label: string; state: string; tone: string; open: () => void }[] = [
+                const rows: { kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief"; ref: string; label: string; state: string; tone: string; detail?: string; open: () => void }[] = [
                   {
                     kind: "quotation",
                     ref: formatDocumentId("Q", rootId, versionNum),
@@ -947,22 +952,53 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     : []),
                   ...(isBooked
                     ? [
-                        {
-                          kind: "invoice" as const,
-                          ref: formatDocumentId("INV", rootId, versionNum, 1),
-                          label: "Invoice",
-                          state: currentTrip.paymentStatus === "fully_paid" ? "Paid" : docFlow.invoice?.status === "Draft" ? "Not sent" : "Sent",
-                          tone: currentTrip.paymentStatus === "fully_paid" || docFlow.invoice?.status !== "Draft" ? "ok" : "gr",
-                          open: () => openDocument(currentTrip, "invoice")
-                        },
-                        ...(currentTrip.creditNotes || []).map((cn, idx) => ({
-                          kind: "credit_note" as const,
-                          ref: cn.creditNoteNumber || `CN-${rootId}-${versionNum}-${idx + 1}`,
-                          label: "Credit note",
-                          state: "Issued",
-                          tone: "ok",
-                          open: () => openDocument(currentTrip, "credit_note")
-                        })),
+                        // Every invoice and credit note on the trip, as in the Money tab (newest version's ledger)
+                        ...(docLedger && docLedger.invoices.length
+                          ? docLedger.invoices
+                              .filter((inv: any) => !["combined", "void"].includes(String(inv.status)))
+                              .map((inv: any) => ({
+                                kind: "invoice" as const,
+                                ref: String(inv.number),
+                                label: inv.purpose === "supplementary" || /supplement|service/i.test(String(inv.line || "")) ? `Invoice · ${inv.line || "supplementary"}` : inv.line ? `Invoice · ${inv.line}` : "Invoice",
+                                state: Number(inv.open) <= 0.005 ? "Paid" : Number(inv.paid) > 0 ? `Part paid · ${docMoneyOf(inv.open, docLedger.currency)} open` : `Open · ${docMoneyOf(inv.amount, docLedger.currency)}`,
+                                tone: Number(inv.open) <= 0.005 ? "ok" : "warn",
+                                detail: `${docMoneyOf(inv.amount, docLedger.currency)}${Number(inv.open) <= 0.005 ? " · paid" : ` · ${docMoneyOf(inv.open, docLedger.currency)} open`}`,
+                                open: () => openDocument(invoiceDocBooking(currentTrip, { number: String(inv.number), amount: Number(inv.amount) || 0 }), "invoice")
+                              }))
+                          : [
+                              {
+                                kind: "invoice" as const,
+                                ref: formatDocumentId("INV", rootId, versionNum, 1),
+                                label: "Invoice",
+                                state: currentTrip.paymentStatus === "fully_paid" ? "Paid" : docFlow.invoice?.status === "Draft" ? "Not sent" : "Sent",
+                                tone: currentTrip.paymentStatus === "fully_paid" || docFlow.invoice?.status !== "Draft" ? "ok" : "gr",
+                                detail: "",
+                                open: () => openDocument(currentTrip, "invoice")
+                              }
+                            ]),
+                        ...(docLedger
+                          ? docLedger.creditNotes.map((cn: any) => ({
+                              kind: "credit_note" as const,
+                              ref: String(cn.number),
+                              label: cn.direction === "charge" ? "Debit note" : `Credit note${cn.against ? ` · on ${cn.against}` : ""}`,
+                              state: "Issued",
+                              tone: "ok",
+                              detail: `${docMoneyOf(cn.amount, docLedger.currency)}${cn.against ? ` · on ${cn.against}` : ""}`,
+                              open: () =>
+                                openDocument(
+                                  creditNoteDocBooking(currentTrip, { number: String(cn.number), amount: Number(cn.amount) || 0, against: cn.against, reasonCategory: cn.reasonCategory, issuedAt: cn.issuedAt }),
+                                  "credit_note"
+                                )
+                            }))
+                          : (currentTrip.creditNotes || []).map((cn, idx) => ({
+                              kind: "credit_note" as const,
+                              ref: cn.creditNoteNumber || `CN-${rootId}-${versionNum}-${idx + 1}`,
+                              label: "Credit note",
+                              state: "Issued",
+                              tone: "ok",
+                              detail: "",
+                              open: () => openDocument(currentTrip, "credit_note")
+                            }))),
                         {
                           kind: "flight_brief" as const,
                           ref: formatDocumentId("FB", rootId, versionNum),
@@ -1000,9 +1036,9 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                             onClick={async () => {
                               setDocSending(d.ref);
                               try {
-                                await api.quotes.shareWithCurator(currentTrip.id, d.kind, String(d.ref));
+                                await api.quotes.shareWithCurator(currentTrip.id, d.kind, String(d.ref), d.detail || undefined);
                                 setDocFlowState((prev) => ({ ...prev, [`${d.kind}:${d.ref}`]: { status: "Sent", sentAt: new Date().toISOString() } as any }));
-                                toast(`${d.label} sent to ${currentTrip.agentName || "the Curator"}.`);
+                                toast(`${d.label} ${d.ref} sent to ${currentTrip.agentName || "the Curator"}.`);
                               } catch (err: any) {
                                 toast(err?.message || "The document could not be sent.", "error");
                               } finally {
@@ -1018,7 +1054,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 });
               })()}
               <div className="mu" style={{ marginTop: 8 }}>
-                Click a reference to open the PDF. &ldquo;→ Curator&rdquo; puts the document on the Curator&rsquo;s trip page and tells them.
+                Click a reference to open the PDF. Invoices and credit notes show on the Curator&rsquo;s trip page as soon as they are made; &ldquo;→ Curator&rdquo;
+                also sends them a message naming the document.
               </div>
             </div>
           )}
@@ -1547,7 +1584,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   <option value="">-- Choose from Contacts directory --</option>
                   {contacts.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.firstName} {c.lastName} ({c.country}) — {c.passportDetails?.passportNumber ? "Passport OK" : "No Passport"}
+                      {personFullName(c)} ({c.country}) — {c.passportDetails?.passportNumber ? "Passport OK" : "No Passport"}
                     </option>
                   ))}
                 </select>
@@ -1721,4 +1758,31 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
       )}
     </div>
   );
+}
+
+const docMoneyOf = (n: any, cur?: string) => {
+  const c = String(cur || "EUR");
+  const sym = c === "EUR" ? "€" : c === "USD" ? "$" : c === "GBP" ? "£" : `${c} `;
+  return `${sym} ${(Number(n) || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+/** Loads the trip's ledger (every invoice and credit note) for the Documents tab */
+function DocLedgerLoader({ tripId, booked, onLoad }: { tripId: string; booked: boolean; onLoad: (l: { currency: string; invoices: any[]; creditNotes: any[] } | null) => void }) {
+  useEffect(() => {
+    if (!booked || !tripId) return;
+    let alive = true;
+    api.registry
+      .ledger(tripId)
+      .then((res) => {
+        if (!alive) return;
+        const d: any = res?.data || {};
+        onLoad({ currency: d.currency || "EUR", invoices: Array.isArray(d.invoices) ? d.invoices : [], creditNotes: Array.isArray(d.creditNotes) ? d.creditNotes : [] });
+      })
+      .catch(() => alive && onLoad(null));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripId, booked]);
+  return null;
 }

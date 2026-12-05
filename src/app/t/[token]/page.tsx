@@ -24,6 +24,8 @@ type Flight = {
   pax?: number;
   names?: string[];
   pets?: number;
+  /** Services on this flight: car or helicopter with pick-up and drop-off, catering, other */
+  services?: { kind: string; title: string; detail: string; extra: string; from?: string; to?: string; confirmed: boolean }[];
 };
 type Trip = {
   trip: string;
@@ -183,6 +185,28 @@ function FlightCards({ flights }: { flights: Flight[] }) {
             </a>
           </div>
         )}
+        {(f.services || []).length > 0 && (
+          <div style={{ marginTop: 10, borderTop: "1px solid #e3e6ea", paddingTop: 8 }}>
+            <div className="s" style={{ fontWeight: 500, marginBottom: 4 }}>
+              On this flight
+            </div>
+            {(f.services || []).map((sv, k) => (
+              <div key={k} style={{ display: "flex", gap: 10, padding: "6px 0", borderBottom: k < (f.services || []).length - 1 ? "1px dashed #e3e6ea" : 0 }}>
+                <span aria-hidden="true" style={{ fontSize: 16, lineHeight: "20px" }}>
+                  {sv.kind === "car" ? "🚘" : sv.kind === "helicopter" ? "🚁" : sv.kind === "catering" ? "🍽" : "✦"}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <b style={{ fontSize: 14 }}>{sv.title}</b>
+                    <span className={`pill ${sv.confirmed ? "ok" : "inf"}`}>{sv.confirmed ? "Confirmed" : "Being arranged"}</span>
+                  </div>
+                  {sv.detail && <div style={{ fontSize: 14 }}>{sv.detail}</div>}
+                  {sv.extra && <div className="mu">{sv.extra}</div>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {listed.length > 0 && (
           <>
             <div className="s" style={{ marginTop: 8, fontWeight: 500 }}>
@@ -268,6 +292,86 @@ function PassportForm({ token, index, name, onDone }: { token: string; index: nu
   );
 }
 
+/** The client adds a passenger: first, middle and last name, on the flights that still have a seat without a name */
+function AddPassengerForm({ token, flights, disabled, onDone }: { token: string; flights: Flight[]; disabled: boolean; onDone: (msg: string) => void }) {
+  const openFlights = flights.filter((f) => (Number(f.pax) || 0) > (f.names || []).length);
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ firstName: "", middleName: "", lastName: "" });
+  const [legs, setLegs] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    setLegs(openFlights.map((x) => x.n));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flights]);
+  if (openFlights.length === 0) return null;
+  const field = "in";
+  const submit = async () => {
+    if (!f.firstName.trim() || !f.lastName.trim()) return setErr("Enter the first and last name.");
+    if (openFlights.length > 1 && legs.length === 0) return setErr("Choose at least one flight.");
+    setBusy(true);
+    setErr("");
+    try {
+      const res = await api.publicTrip.addPassenger(token, {
+        firstName: f.firstName.trim(),
+        middleName: f.middleName.trim() || undefined,
+        lastName: f.lastName.trim(),
+        legs: openFlights.length > 1 ? legs : undefined
+      });
+      setF({ firstName: "", middleName: "", lastName: "" });
+      setOpen(false);
+      onDone(`${res.data?.name || "The passenger"} added. Add the passport details below.`);
+    } catch (e: any) {
+      setErr(e?.message || "The passenger could not be added.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!open)
+    return (
+      <div style={{ marginTop: 10 }}>
+        <button type="button" className="btn sm" disabled={disabled} onClick={() => setOpen(true)}>
+          + Add a passenger
+        </button>
+      </div>
+    );
+  return (
+    <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8, background: "#fafbfc", border: "1px solid var(--line)", borderRadius: 10, padding: 12 }}>
+      <b style={{ fontSize: 14 }}>Add a passenger</b>
+      <input className={field} placeholder="First name" value={f.firstName} onChange={(e) => setF({ ...f, firstName: e.target.value })} autoComplete="given-name" />
+      <input className={field} placeholder="Middle name (optional)" value={f.middleName} onChange={(e) => setF({ ...f, middleName: e.target.value })} autoComplete="additional-name" />
+      <input className={field} placeholder="Last name" value={f.lastName} onChange={(e) => setF({ ...f, lastName: e.target.value })} autoComplete="family-name" />
+      {openFlights.length > 1 && (
+        <div>
+          <div className="s" style={{ marginBottom: 4 }}>
+            On which flights?
+          </div>
+          {openFlights.map((x) => (
+            <label key={x.n} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, padding: "2px 0" }}>
+              <input
+                type="checkbox"
+                checked={legs.includes(x.n)}
+                onChange={(e) => setLegs((prev) => (e.target.checked ? [...prev, x.n].sort((a, b) => a - b) : prev.filter((n) => n !== x.n)))}
+              />
+              Flight {x.n} · {x.from.code} → {x.to.code} · {day(x.date)}
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="mu">Use the names exactly as in the passport.</div>
+      {err && <div className="s" style={{ color: "var(--red)" }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn" onClick={() => setOpen(false)} disabled={busy}>
+          Cancel
+        </button>
+        <button type="button" className="btn p" style={{ flex: 1, justifyContent: "center" }} disabled={busy || !f.firstName.trim() || !f.lastName.trim()} onClick={submit}>
+          {busy ? "Saving…" : "Add passenger"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function ClientTripPage({ params }: { params: { token: string } }) {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [error, setError] = useState("");
@@ -342,7 +446,7 @@ export default function ClientTripPage({ params }: { params: { token: string } }
 
       {trip.flights.length > 0 && <FlightCards flights={trip.flights} />}
 
-      {trip.ground.length > 0 && (
+      {trip.ground.length > 0 && !trip.flights.some((f) => (f.services || []).length > 0) && (
         <Section title="Ground transport">
           {trip.ground.map((g, i) => (
             <div className="row" key={i}>
@@ -388,6 +492,15 @@ export default function ClientTripPage({ params }: { params: { token: string } }
             )}
           </div>
         ))}
+        <AddPassengerForm
+          token={params.token}
+          flights={trip.flights}
+          disabled={Boolean(preview)}
+          onDone={(msg) => {
+            setSaved(msg);
+            load();
+          }}
+        />
       </Section>
 
       {trip.payment && (

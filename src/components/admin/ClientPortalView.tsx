@@ -21,6 +21,7 @@ import {
   Lock,
   Link
 } from "lucide-react";
+import NameFields from "@/components/ui/NameFields";
 
 type PortalTab = "quote" | "signature" | "passengers" | "payment" | "brief";
 
@@ -391,15 +392,13 @@ export default function ClientPortalView() {
               </div>
 
               <div>
-                <label className="block text-[12px] font-bold uppercase tracking-wider text-[#0F1420]/70 font-mono mb-1.5">
-                  Type Your Full Legal Name to Sign *
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Edward Brinkmann"
+                <div className="block text-[12px] font-bold uppercase tracking-wider text-[#0F1420]/70 font-mono mb-1.5">Your full legal name, to sign *</div>
+                <NameFields
                   value={signerName}
-                  onChange={(e) => setSignerName(e.target.value)}
-                  className="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3.5 py-3 text-sm font-bold italic text-[#0F1420] focus:outline-none focus:border-[#C9A052] focus:ring-1 focus:ring-[#C9A052]"
+                  onChange={(full) => setSignerName(full)}
+                  placeholders={["Edward", "optional", "Brinkmann"]}
+                  labelClassName="block text-[12px] text-[#0F1420]/60 mb-1"
+                  inputClassName="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3.5 py-3 text-sm font-bold italic text-[#0F1420] focus:outline-none focus:border-[#C9A052] focus:ring-1 focus:ring-[#C9A052]"
                 />
               </div>
 
@@ -464,9 +463,24 @@ export default function ClientPortalView() {
                   </button>
                 )}
               </div>
+              <div className="text-xs mb-3">
+                <div className="text-[12px] text-[#0F1420]/60 mb-1">Name exactly as in the passport</div>
+                <NameFields
+                  value={pax.fullName || ""}
+                  parts={{ first: (pax as any).firstName, middle: (pax as any).middleName, last: (pax as any).lastName }}
+                  onChange={(full, parts) =>
+                    setPassengers((list) =>
+                      list.map((x) => (x.id === pax.id ? ({ ...x, fullName: full, firstName: parts.first, middleName: parts.middle, lastName: parts.last } as any) : x))
+                    )
+                  }
+                  inputClassName="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3 py-2 text-xs text-[#0F1420] focus:outline-none focus:border-[#C9A052]"
+                  labelClassName="block text-[12px] font-bold uppercase tracking-wider text-[#0F1420]/60 font-mono mb-1"
+                  required={false}
+                  placeholders={["John", "Michael (optional)", "Doe"]}
+                />
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                 {[
-                  { label: "Full Name as in Passport *", field: "fullName" as const, placeholder: "John Michael Doe" },
                   { label: "Nationality", field: "nationality" as const, placeholder: "Austrian" },
                   { label: "Date of Birth", field: "dateOfBirth" as const, placeholder: "15.03.1978" },
                   { label: "Passport Number", field: "passportNumber" as const, placeholder: "P1234567" },

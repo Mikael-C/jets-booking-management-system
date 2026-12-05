@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import CharterAgreementDoc from "@/components/documents/CharterAgreementDoc";
 import { documentPdfDataUri } from "@/lib/pdfExporter";
 import { agreementLinksFor, docMoney, documentPricing } from "@/lib/documentData";
+import NameFields from "@/components/ui/NameFields";
 
 interface SignInfo {
   number: string;
@@ -325,11 +326,8 @@ export default function SignAgreementPage({ params }: { params: { number: string
                   </label>
                 ))}
 
+                <NameFields value={name} onChange={(full) => setName(full)} style={{ marginTop: 10 }} />
                 <div className="grid3" style={{ marginTop: 10 }}>
-                  <div>
-                    <label className="f">Full name</label>
-                    <input className="in" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-                  </div>
                   <div>
                     <label className="f">Position</label>
                     <input className="in" value={position} onChange={(e) => setPosition(e.target.value)} placeholder="e.g. Director" />

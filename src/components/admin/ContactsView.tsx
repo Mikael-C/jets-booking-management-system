@@ -7,6 +7,8 @@ import { useAviation } from "@/lib/aviationContext";
 import NewContactModal from "./NewContactModal";
 import { ContactRecord, PetRecord, BioIdType } from "@/types/aviation";
 import { countriesList } from "@/data/countries";
+import { personFullName } from "@/lib/personName";
+import NameFields from "@/components/ui/NameFields";
 
 interface ContactsViewProps {
   selectedContactId?: string;
@@ -112,7 +114,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const fullName = `${cnt.firstName} ${cnt.lastName}`.toLowerCase();
+        const fullName = personFullName(cnt).toLowerCase();
         const matchName = fullName.includes(q) || cnt.fullName?.toLowerCase().includes(q);
         const matchEmail = cnt.email?.toLowerCase().includes(q);
         const matchPhone = cnt.phone?.toLowerCase().includes(q);
@@ -214,7 +216,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
   // ==========================================
   if (activeContact) {
     const hasDoc = activeContact.hasPassport ?? (!!activeContact.passportDetails?.passportNumber && activeContact.passportDetails.passportNumber.length > 3);
-    const displayName = `${activeContact.firstName} ${activeContact.lastName}`;
+    const displayName = personFullName(activeContact);
     const breadcrumbName = `${activeContact.lastName}, ${activeContact.firstName}`;
     const accountRoleSubtitle = activeContact.roleTitle || (activeContact.associatedAccountName ? `Authorised person · ${activeContact.associatedAccountName}` : "Authorised person");
     const upcomingTripsList = activeContact.upcomingTrips || [];
@@ -750,28 +752,18 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
             <div className="bg-white rounded-xl border border-gray-200 shadow-xl max-w-lg w-full p-6 space-y-4">
               <h3 className="text-base font-bold text-gray-900">Edit Contact</h3>
               <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">First Name</label>
-                    <input
-                      type="text"
-                      value={editFormData.firstName || ""}
-                      onChange={(e) => setEditFormData({ ...editFormData, firstName: e.target.value })}
-                      className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs focus:outline-none focus:border-gray-400"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-semibold text-gray-500 uppercase mb-1">Last Name</label>
-                    <input
-                      type="text"
-                      value={editFormData.lastName || ""}
-                      onChange={(e) => setEditFormData({ ...editFormData, lastName: e.target.value })}
-                      className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs focus:outline-none focus:border-gray-400"
-                      required
-                    />
-                  </div>
-                </div>
+                <NameFields
+                  parts={{
+                    first: editFormData.firstName || "",
+                    middle: editFormData.middleName1 || editFormData.middleName || "",
+                    last: editFormData.lastName1 || editFormData.lastName || ""
+                  }}
+                  onChange={(full, p) =>
+                    setEditFormData({ ...editFormData, firstName: p.first, middleName1: p.middle, middleName: p.middle, lastName1: p.last, lastName: p.last, fullName: full })
+                  }
+                  inputClassName="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs focus:outline-none focus:border-gray-400"
+                  labelClassName="block text-[12px] font-semibold text-gray-500 uppercase mb-1"
+                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -1023,7 +1015,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     className="hover:bg-gray-50/70 transition-colors cursor-pointer group"
                   >
                     <td className="py-3.5 px-4 text-gray-900 font-semibold whitespace-nowrap">
-                      {cnt.firstName} {cnt.lastName}
+                      {personFullName(cnt)}
                     </td>
                     <td className="py-3.5 px-4 text-gray-800 whitespace-nowrap">
                       {roleDisplay}

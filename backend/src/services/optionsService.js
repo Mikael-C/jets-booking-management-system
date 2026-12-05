@@ -106,6 +106,7 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
       category: (per ? per.category : o.category) || base.category || '',
       passengers: Number((per ? per.seats : o.seats) || 0) || base.passengers,
       yearOfManufacture: (per ? per.year : o.year) || null,
+      yearOfRefurbishment: (per ? per.refurbished : o.refurbished) || null,
       registration: per ? '' : o.registration || '',
       imageExterior: (per ? per.image : o.image) || (planFor(i) && planFor(i).image) || '',
       imageInterior: (per ? per.cabinImage : o.cabinImage) || ''
@@ -127,6 +128,7 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
       categoryLabel: acFor(i).category || undefined,
       seats: acFor(i).passengers,
       yearOfMake: acFor(i).yearOfManufacture || undefined,
+      yearOfRefurbishment: acFor(i).yearOfRefurbishment || undefined,
       lavatoryOnBoard: o.lavatory !== false,
       exteriorPhoto: acFor(i).imageExterior || undefined,
       cabinPhoto: acFor(i).imageInterior || undefined,

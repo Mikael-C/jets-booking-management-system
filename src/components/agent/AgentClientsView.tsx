@@ -4,6 +4,7 @@ import Link from "next/link";
 import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
 import { Badge, GoldButton, LoadState, Modal, PageTitle, cardCls, fieldCls, goldLinkCls, labelCls, tdCls, thCls, useLoad } from "./curatorUi";
+import NameFields from "@/components/ui/NameFields";
 
 export interface CuratorClient {
   id: string;
@@ -99,8 +100,8 @@ export function AddClientModal({ onClose, onSaved }: { onClose: () => void; onSa
             </div>
           )}
           <div>
-            <label className={labelCls}>{type === "company" ? "Authorised owner" : "Full name"}</label>
-            <input className={fieldCls} value={form.ownerName} onChange={(e) => set("ownerName", e.target.value)} />
+            {type === "company" && <div className={labelCls}>Authorised owner</div>}
+            <NameFields value={form.ownerName} onChange={(full) => set("ownerName", full)} inputClassName={fieldCls} labelClassName={labelCls} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -112,11 +113,11 @@ export function AddClientModal({ onClose, onSaved }: { onClose: () => void; onSa
               <input className={fieldCls} value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} placeholder="+234…" />
             </div>
           </div>
+          <div>
+            <div className={labelCls}>Assistant (optional)</div>
+            <NameFields value={form.assistantName} onChange={(full) => set("assistantName", full)} inputClassName={fieldCls} labelClassName={labelCls} required={false} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>Assistant (optional)</label>
-              <input className={fieldCls} value={form.assistantName} onChange={(e) => set("assistantName", e.target.value)} />
-            </div>
             <div>
               <label className={labelCls}>Assistant email (optional)</label>
               <input type="email" className={fieldCls} value={form.assistantEmail} onChange={(e) => set("assistantEmail", e.target.value)} />

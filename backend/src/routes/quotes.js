@@ -560,7 +560,10 @@ router.post('/:id/share-with-curator', authorize('super_admin', 'admin', 'operat
   const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
   recordSent(booking, { kind, ref, by, bookingId: booking.id || String(booking._id) });
   await booking.save();
-  const text = `${SHARE_LABEL[kind]} ${ref} is on your trip page.`;
+  // Which document exactly: its reference, and for an invoice or credit note the amount (and due date)
+  const detail = String((req.body && req.body.detail) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const tripRef = String(booking.tripId || '').toUpperCase() || 'your trip';
+  const text = `${SHARE_LABEL[kind]} ${ref}${detail ? ` (${detail})` : ''} is on ${tripRef} under Documents.`;
   await postToCurator(booking, { text, user: req.user });
   curatorUser(booking.agentEmail)
     .then((who) => who && notify(who, { event: 'document_shared', ref, title: `${SHARE_LABEL[kind]} ${ref}`, text, link: '/agent/trips', priority: 'medium' }))
@@ -574,6 +577,66 @@ router.post('/:id/share-with-curator', authorize('super_admin', 'admin', 'operat
  * the Curator; the desk then sends a new version with a replacement. "Available" is recorded when the agreement
  * is sent (send-to-curator), or here for a direct client.
  */
+// POST /api/quotes/:id/choose-option · the desk confirms the option the client chose (by phone, email or in person).
+// Same result as the client's own choice on the quote link: the next version holds that option only, and the quote
+// and agreement are made from it. The other options close as "not chosen".
+router.post('/:id/choose-option', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
+  const O = require('../services/optionsService');
+  const { expiryOf } = require('../services/curatorPortalService');
+  const doc = await findBooking(req.params.id);
+  if (!doc) return res.status(404).json({ success: false, message: 'Quote not found' });
+  if (doc.isCancelled) {
+    return res.status(409).json({ success: false, message: doc.chosenOption ? `Option ${doc.chosenOption} is already confirmed on a newer version.` : 'This version has been replaced by a newer one.' });
+  }
+  if (isBookedStatus(doc)) return res.status(409).json({ success: false, message: 'This trip is already booked.' });
+  if (!O.isOptionsQuote(doc)) return res.status(400).json({ success: false, message: 'This quote has no options to confirm.' });
+  const letter = String((req.body && req.body.option) || '').trim().toUpperCase();
+  const opt = O.optionOf(doc, letter);
+  if (!opt || opt.closed) return res.status(400).json({ success: false, message: 'Choose one of the open options.' });
+  const exp = expiryOf(doc.toObject());
+  const renew = Boolean(req.body && req.body.evenIfExpired);
+  if (exp && exp.getTime() < Date.now() && !renew) {
+    return res.status(409).json({ success: false, code: 'expired', message: 'This quote has expired. Confirm anyway only if the operator still holds the price.' });
+  }
+  const how = String((req.body && req.body.how) || '').trim().slice(0, 60) || 'by the client';
+  const note = String((req.body && req.body.note) || '').trim().slice(0, 500);
+  const by = (req.user && (req.user.name || req.user.email)) || 'Desk';
+  const token = String(doc.tripId || '').replace(/^TRI-/i, '');
+  const out = await createNextVersion(doc, O.chosenVersionPatch(doc, letter, { by }), {
+    user: req.user,
+    action: 'QUOTE_OPTION_CHOSEN',
+    details: `Option ${letter} confirmed by ${by} (${how})${note ? ` · ${note}` : ''}`
+  });
+  if (out.error) return res.status(out.status).json({ success: false, message: out.error });
+  await Booking.updateOne(
+    { _id: doc._id },
+    {
+      $set: {
+        options: (doc.options || []).map((o) => ({ ...(o && o.toObject ? o.toObject() : o), closed: o.letter !== letter, chosen: o.letter === letter })),
+        chosenOption: letter
+      }
+    }
+  ).catch(() => {});
+  const nb = out.booking;
+  const ref = `QUO-${token}-${String(Number(nb.quoteVersion) || 2).padStart(3, '0')}`;
+  if (doc.agentEmail) {
+    // A Curator's quote: tell the Curator what the desk confirmed
+    const text = `The desk confirmed option ${letter}${opt.aircraftName ? ` (${opt.aircraftName})` : ''} for your client. ${ref} holds this option only; the charter agreement follows once the operator confirms availability.`;
+    await postToCurator(nb, { text, user: req.user }).catch(() => {});
+    curatorUser(doc.agentEmail)
+      .then((who) => who && notify(who, { event: 'option_chosen', ref, title: `Option ${letter} confirmed · ${ref}`, text, link: '/agent/quotes' }))
+      .catch(() => {});
+  }
+  await createAuditEntry({
+    user: req.user,
+    action: 'QUOTE_OPTION_CHOSEN',
+    entityType: 'Quote',
+    entityId: ref,
+    details: `Option ${letter} confirmed by the desk (${how})${note ? ` · ${note}` : ''}`
+  });
+  res.json({ success: true, data: { option: letter, ref, id: nb.id || String(nb._id) } });
+});
+
 router.post('/:id/recheck', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
   const booking = await findBooking(req.params.id);
   if (!booking) return res.status(404).json({ message: 'Quote not found' });

@@ -60,15 +60,24 @@ export default function QuotationDoc({ booking }: QuotationDocProps) {
 }
 
 /** An option's photos: its exterior, cabin and extras; per leg when each leg has its own aircraft */
-function optionPhotos(o: QuoteOption): { src: string; label: string }[] {
+function optionPhotos(o: QuoteOption, routes: string[] = []): { src: string; label: string; group?: string }[] {
+  if (o.sameAircraft === false) {
+    // Each leg's aircraft under its own heading
+    const legs = o.legs || [];
+    const perLeg = legs.length <= 2 ? 4 : 2;
+    const out: { src: string; label: string; group: string }[] = [];
+    legs.forEach((l, i) => {
+      const group = `Leg ${i + 1}${routes[i] ? ` · ${routes[i]}` : ""}${l.aircraftName ? ` · ${l.aircraftName}` : ""}`;
+      const seen = new Set<string>();
+      [String(l.image || (i === 0 ? o.image : "") || ""), String(l.cabinImage || ""), ...(l.extraPhotos || []).map(String)]
+        .filter((src) => src && !src.startsWith("__") && (seen.has(src) ? false : (seen.add(src), true)))
+        .slice(0, perLeg)
+        .forEach((src, k) => out.push({ src, label: `Leg ${i + 1} · photo ${k + 1}`, group }));
+    });
+    return out;
+  }
   const list: { src: string; label: string }[] =
-    o.sameAircraft === false
-      ? [
-          ...(o.legs || []).map((l, i) => ({ src: String(l.image || (i === 0 ? o.image : "") || ""), label: `Leg ${i + 1} · exterior` })),
-          ...(o.legs || []).map((l, i) => ({ src: String(l.cabinImage || ""), label: `Leg ${i + 1} · cabin` })),
-          ...(o.legs || []).flatMap((l, i) => (l.extraPhotos || []).map((src, k) => ({ src: String(src), label: `Leg ${i + 1} · photo ${k + 1}` })))
-        ]
-      : [
+    [
           { src: String(o.image || ""), label: "Exterior" },
           { src: String(o.cabinImage || ""), label: "Cabin" },
           ...(o.extraPhotos || []).map((src, k) => ({ src: String(src), label: `Photo ${k + 1}` }))
@@ -77,7 +86,9 @@ function optionPhotos(o: QuoteOption): { src: string; label: string }[] {
   return list.filter((p) => p.src && !p.src.startsWith("__") && (seen.has(p.src) ? false : (seen.add(p.src), true))).slice(0, 6);
 }
 
-type Spec = { letter: string; name: string; category: string; built: string; refurbished: string; seats: string; lavatory: string; smoking: string; photos: { src: string; label: string }[]; floating: boolean; charter: number; total: number; taxes?: number; perLeg: { leg: number; name: string; price?: number }[] };
+type Spec = { letter: string; name: string; category: string; built: string; refurbished: string; seats: string; lavatory: string; smoking: string; photos: { src: string; label: string; group?: string }[]; floating: boolean; charter: number; total: number; taxes?: number; perLeg: PerLegRow[] };
+/** One leg's aircraft when each leg has its own (quotation per-leg table) */
+type PerLegRow = { leg: number; route: string; name: string; category: string; built: string; seats: string; lavatory: string; price?: number };
 
 /**
  * Charter quotation (prototype documents.html · 1): page 1 with the flights and, for an options quote, the comparison;
@@ -108,9 +119,11 @@ function QuotationPages({ booking }: QuotationDocProps) {
   const l0 = legs[0];
   const acA = l0 ? legAircraft(booking, l0, 0) : null;
   const same = sameAircraftAllLegs(booking);
+  const routes = legs.map((l) => `${l?.origin?.icao || ""} → ${l?.destination?.icao || ""}`);
   const specA: Spec = {
     letter: "A",
-    name: acA?.name || "",
+    // Different aircraft per leg: every aircraft, in leg order
+    name: same ? acA?.name || "" : Array.from(new Set(legs.map((l, i) => legAircraft(booking, l, i).name).filter(Boolean))).join(" / "),
     category: acA?.category || "",
     built: acA?.built || "",
     refurbished: acA?.refurbished || "",
@@ -121,7 +134,22 @@ function QuotationPages({ booking }: QuotationDocProps) {
     floating: Boolean(b.floatingFleet),
     charter: pricing.charterTotal,
     total: pricing.total,
-    perLeg: same ? [] : pricing.legs.map((x) => ({ leg: x.legNumber, name: legAircraft(booking, x.leg, x.index).name, price: opts.showPricePerLeg ? x.price : undefined }))
+    perLeg: same
+      ? []
+      : pricing.legs.map((x) => {
+          const ac = legAircraft(booking, x.leg, x.index);
+          const lg: any = x.leg || {};
+          return {
+            leg: x.legNumber,
+            route: `${lg.origin?.icao || ""} → ${lg.destination?.icao || ""}`,
+            name: ac.name,
+            category: ac.category,
+            built: [ac.built, ac.refurbished ? `refurb. ${ac.refurbished}` : ""].filter(Boolean).join(" · "),
+            seats: ac.seats,
+            lavatory: ac.lavatory,
+            price: opts.showPricePerLeg ? x.price : undefined
+          };
+        })
   };
   const saved: QuoteOption[] = Array.isArray(b.options) ? (b.options as QuoteOption[]).filter((o) => o && !o.closed) : [];
   const isOptions = b.quoteKind === "options" && saved.length > 1;
@@ -134,18 +162,27 @@ function QuotationPages({ booking }: QuotationDocProps) {
               name: o.sameAircraft === false ? (o.legs || []).map((l) => l.aircraftName).filter(Boolean).join(" / ") : o.aircraftName,
               category: o.category || "",
               built: o.year ? String(o.year) : "",
-              refurbished: "",
+              refurbished: (o as any).refurbished ? String((o as any).refurbished) : "",
               seats: o.seats ? String(o.seats) : "",
               lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes" : "",
               smoking: "",
-              photos: optionPhotos(o),
+              photos: optionPhotos(o, routes),
               floating: Boolean(o.floatingFleet),
               charter: Number(o.charterPrice) || 0,
               total: Number(o.clientTotal) || 0,
               taxes: Number(o.taxes) || 0,
               perLeg:
                 o.sameAircraft === false
-                  ? (o.legs || []).map((l, i) => ({ leg: i + 1, name: l.aircraftName, price: Array.isArray(o.legCharter) && opts.showPricePerLeg ? Number(o.legCharter[i]) || 0 : undefined }))
+                  ? (o.legs || []).map((l: any, i) => ({
+                      leg: i + 1,
+                      route: routes[i] || "",
+                      name: l.aircraftName,
+                      category: l.category || "",
+                      built: [l.year ? String(l.year) : "", l.refurbished ? `refurb. ${l.refurbished}` : ""].filter(Boolean).join(" · "),
+                      seats: l.seats ? String(l.seats) : "",
+                      lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes" : "",
+                      price: Array.isArray(o.legCharter) && opts.showPricePerLeg ? Number(o.legCharter[i]) || 0 : undefined
+                    }))
                   : []
             }
       )
@@ -172,7 +209,7 @@ function QuotationPages({ booking }: QuotationDocProps) {
     ["Lavatory", (s) => s.lavatory || "—"],
     ["Smoking", (s) => s.smoking || "—"]
   ];
-  const specTable = (s: Spec) => (
+  const specTable = (s: Spec) => s.perLeg.length ? null : (
     <table className="w-full border-collapse mt-3 mb-2">
       <tbody>
         {specRows.slice(1).map(([label, fn]) => (
@@ -191,14 +228,25 @@ function QuotationPages({ booking }: QuotationDocProps) {
           <tr>
             <th className={thCls}>Leg</th>
             <th className={thCls}>Aircraft</th>
+            <th className={thCls}>Category</th>
+            <th className={thCls}>Built</th>
+            <th className={thCls}>Seats</th>
+            <th className={thCls}>Lavatory</th>
             {s.perLeg.some((x) => x.price !== undefined) && <th className={`${thCls} text-right`}>Charter</th>}
           </tr>
         </thead>
         <tbody>
           {s.perLeg.map((x) => (
             <tr key={x.leg}>
-              <td className={tdCls}>{x.leg}</td>
+              <td className={`${tdCls} whitespace-nowrap`}>
+                {x.leg}
+                {x.route ? <div className="text-[10px] text-[#7a838d]">{x.route}</div> : null}
+              </td>
               <td className={tdCls}>{x.name || "—"}</td>
+              <td className={tdCls}>{x.category || "—"}</td>
+              <td className={tdCls}>{x.built || "—"}</td>
+              <td className={tdCls}>{x.seats || "—"}</td>
+              <td className={tdCls}>{x.lavatory || "—"}</td>
               {x.price !== undefined && <td className={`${tdCls} text-right whitespace-nowrap`}>{docMoney(x.price, cur)}</td>}
             </tr>
           ))}

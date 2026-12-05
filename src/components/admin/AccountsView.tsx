@@ -7,6 +7,7 @@ import { useAviation } from "@/lib/aviationContext";
 import NewAccountModal from "./NewAccountModal";
 import NewContactModal from "./NewContactModal";
 import { AccountRecord, AuthorizedPerson } from "@/types/aviation";
+import { personFullName } from "@/lib/personName";
 
 interface AccountsViewProps {
   selectedAccountId?: string;
@@ -114,7 +115,7 @@ export default function AccountsView({ selectedAccountId }: AccountsViewProps = 
 
   const handleOpenContact = (contactIdOrName: string) => {
     // Find contact by id or fullName
-    const match = contacts.find((c) => c.id === contactIdOrName || c.fullName === contactIdOrName || `${c.firstName} ${c.lastName}` === contactIdOrName);
+    const match = contacts.find((c) => c.id === contactIdOrName || c.fullName === contactIdOrName || personFullName(c) === contactIdOrName || `${c.firstName} ${c.lastName}` === contactIdOrName);
     const targetId = match ? match.id : contactIdOrName;
     setActiveNav("contacts");
     if (typeof window !== "undefined") {

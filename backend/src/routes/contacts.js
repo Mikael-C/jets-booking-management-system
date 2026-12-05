@@ -13,11 +13,29 @@ const findContact = async (id) => {
   return Contact.findOne({ id, isDeleted: false });
 };
 
+// Full name from the parts: first, both middle names and both last names (the middle name is never dropped)
 const getContactName = (contact) =>
-  [contact.prefix, contact.firstName, contact.middleName1, contact.middleName2, contact.lastName1, contact.lastName2, contact.suffix]
+  [
+    contact.prefix,
+    contact.firstName,
+    contact.middleName1 || contact.middleName,
+    contact.middleName2,
+    contact.lastName1 || contact.lastName,
+    contact.lastName2,
+    contact.suffix
+  ]
+    .map((x) => String(x || '').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join(' ')
     .trim();
+
+// Forms send lastName / middleName; the model keeps lastName1 / middleName1
+const nameParts = (b) => {
+  const out = { ...b };
+  if (out.lastName !== undefined && (out.lastName1 === undefined || out.lastName1 === '')) out.lastName1 = out.lastName;
+  if (out.middleName !== undefined && (out.middleName1 === undefined || out.middleName1 === '')) out.middleName1 = out.middleName;
+  return out;
+};
 
 router.get('/', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
   const { search, accountNumber, page = 1, limit = 100 } = req.query;
@@ -78,11 +96,12 @@ router.get('/:id/trips', authorize('super_admin', 'admin', 'operations'), async 
 });
 
 router.post('/', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
-  const body = req.body || {};
+  const body = nameParts(req.body || {});
   const contact = await Contact.create({
     ...body,
     id: body.id || `contact-${Date.now()}`,
-    fullName: body.fullName || getContactName(body)
+    // Saved from the parts when they are there, so the full name always matches first, middle and last
+    fullName: (body.firstName && getContactName(body)) || body.fullName || getContactName(body)
   });
   return res.status(201).json({ success: true, data: contact });
 });
@@ -90,12 +109,12 @@ router.post('/', authorize('super_admin', 'admin', 'operations'), async (req, re
 router.put('/:id', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
   const contact = await findContact(req.params.id);
   if (!contact) return res.status(404).json({ success: false, message: 'Contact not found' });
-  const updates = { ...req.body };
+  const updates = nameParts(req.body || {});
   delete updates._id;
   delete updates.id;
   delete updates.tripsFlown;
   Object.assign(contact, updates);
-  contact.fullName = req.body.fullName || getContactName(contact);
+  contact.fullName = (contact.firstName && getContactName(contact)) || req.body.fullName || getContactName(contact);
   await contact.save();
   return res.json({ success: true, data: contact });
 });

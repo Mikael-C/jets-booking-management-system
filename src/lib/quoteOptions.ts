@@ -24,6 +24,7 @@ export interface QuoteOptionLeg {
   category?: string;
   year?: number | null;
   seats?: number | null;
+  refurbished?: number | null;
   buying: number;
   /** This leg's own photos (different aircraft per leg): exterior, cabin, extras */
   image?: string;
@@ -39,6 +40,7 @@ export interface QuoteOption {
   aircraftName: string;
   category?: string;
   year?: number | null;
+  refurbished?: number | null;
   seats?: number | null;
   lavatory?: boolean;
   /** Floating fleet: the documents print the floating-fleet line for this option (§20) */

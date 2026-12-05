@@ -241,16 +241,40 @@ export function useLedger(bookingId?: string) {
 }
 
 /** Aircraft photos on a document: every stored photo, in a grid (no empty boxes). */
-export function DocPhotos({ photos, height = 110 }: { photos: { src: string; label: string }[]; height?: number }) {
+export function DocPhotos({ photos, height = 110 }: { photos: { src: string; label: string; group?: string }[]; height?: number }) {
   if (!photos.length) return null;
-  const cols = photos.length <= 2 ? photos.length : photos.length === 3 ? 3 : 2;
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 8 }}>
-      {photos.map((p) => (
-        <div key={p.src} className="rounded-[6px] border border-[#D1D5DB] bg-[#F3F4F6] overflow-hidden" style={{ height: photos.length > 3 ? Math.round(height * 0.8) : height }}>
-          <img src={p.src} alt={p.label} className="w-full h-full object-cover" />
-        </div>
-      ))}
-    </div>
-  );
+  const grid = (list: { src: string; label: string }[], h: number) => {
+    const cols = list.length <= 2 ? list.length : list.length === 3 ? 3 : 2;
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 8 }}>
+        {list.map((p) => (
+          <div key={p.src} className="rounded-[6px] border border-[#D1D5DB] bg-[#F3F4F6] overflow-hidden" style={{ height: list.length > 3 ? Math.round(h * 0.8) : h }}>
+            <img src={p.src} alt={p.label} className="w-full h-full object-cover" />
+          </div>
+        ))}
+      </div>
+    );
+  };
+  // Different aircraft per leg: each leg's photos under its own heading, so it is clear which aircraft flies which leg
+  if (photos.some((p) => p.group)) {
+    const groups: { title: string; list: { src: string; label: string }[] }[] = [];
+    photos.forEach((p) => {
+      const title = p.group || "";
+      const g = groups.find((x) => x.title === title);
+      if (g) g.list.push(p);
+      else groups.push({ title, list: [p] });
+    });
+    const h = groups.length > 2 ? Math.round(height * 0.7) : Math.round(height * 0.85);
+    return (
+      <div style={{ display: "grid", gap: 10 }}>
+        {groups.map((g) => (
+          <div key={g.title} style={{ breakInside: "avoid" }}>
+            {g.title && <div className="text-[11px] font-bold text-[#111827] mb-[4px]">{g.title}</div>}
+            {grid(g.list, h)}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return grid(photos, height);
 }

@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useAviation } from "@/lib/aviationContext";
 import { toast } from "@/components/ui/Toaster";
 import { agreementLinksFor, agreementNo, fmtDate } from "@/lib/documentData";
+import NameFields from "@/components/ui/NameFields";
 
 const MAX_FILE = 6 * 1024 * 1024;
 
@@ -160,10 +161,16 @@ export default function AgreementSigningBar({ booking }: { booking: Booking }) {
             Signed copy (PDF or image)
             <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => pick(e.target.files?.[0])} className="block w-full text-[12px] text-slate-200 mt-1" />
           </label>
-          <label className="text-[12px] text-slate-400">
-            Signed by
-            <input value={signerName} onChange={(e) => setSignerName(e.target.value)} className="block w-full mt-1 rounded-md bg-white/10 border border-white/15 px-2 py-1.5 text-white" />
-          </label>
+          <div className="text-[12px] text-slate-400">
+            <NameFields
+              value={signerName}
+              onChange={(full) => setSignerName(full)}
+              labels={["Signed by · first name", "Middle", "Last name"]}
+              required={false}
+              labelClassName="block"
+              inputClassName="block w-full mt-1 rounded-md bg-white/10 border border-white/15 px-2 py-1.5 text-white"
+            />
+          </div>
           <label className="text-[12px] text-slate-400">
             Position
             <input value={signerPosition} onChange={(e) => setSignerPosition(e.target.value)} className="block w-full mt-1 rounded-md bg-white/10 border border-white/15 px-2 py-1.5 text-white" />

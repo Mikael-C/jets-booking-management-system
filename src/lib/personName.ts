@@ -62,3 +62,26 @@ export function newAccountNumber(taken: string[]): string {
   }
   return `ACC-${Date.now().toString().slice(-6)}`;
 }
+
+/**
+ * A person's full name from the parts stored on a contact (or any record): prefix, first, both middle names,
+ * both last names, suffix. Falls back to the stored full name, so the middle name always shows when there is one.
+ */
+export function personFullName(c: any): string {
+  if (!c) return "";
+  const parts = [
+    c.prefix,
+    c.firstName,
+    c.middleName1 || c.middleName,
+    c.middleName1 && c.middleName2 ? c.middleName2 : "",
+    c.lastName1 || c.lastName,
+    c.lastName1 && c.lastName2 ? c.lastName2 : "",
+    c.suffix
+  ]
+    .map((x) => String(x || "").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const built = parts.join(" ");
+  const stored = String(c.fullName || c.name || "").replace(/\s*\(lead\)\s*$/i, "").trim();
+  // The stored full name wins only when the parts are missing or say less
+  return built && built.split(" ").length >= stored.split(" ").filter(Boolean).length ? built : stored || built;
+}

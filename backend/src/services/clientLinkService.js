@@ -110,6 +110,57 @@ function placeQuery(l, side) {
 }
 
 /** Everything the client sees, and nothing else. */
+/** Full name from its parts: first, middle and last (the middle name is kept when there is one). */
+const joinName = (...parts) => parts.map((x) => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+
+/**
+ * The services on one leg as the client sees them (no prices, no suppliers): the car or helicopter with where it
+ * picks up and drops off, catering, anything else. Services stay on the leg they were booked for.
+ */
+function legServices(b, legNo, leg) {
+  const list = (Array.isArray(b.tripServices) ? b.tripServices : []).filter(
+    (s) => s && s.status !== 'cancelled' && (Number(s.legNumber) === legNo || (Number(s.legNumber) === 0 && s.type === 'catering'))
+  );
+  const airportName = (side) => {
+    const a = side === 'departure' ? leg.origin : leg.destination;
+    return (a && (a.name || a.icao)) || '';
+  };
+  return list.map((s) => {
+    const when = s.timing === 'departure' ? 'departure' : s.timing === 'arrival' || s.timing === 'both' ? 'arrival' : '';
+    if (s.type === 'limousine') {
+      const ap = airportName(when || 'arrival');
+      const place = String(s.location || '').trim();
+      return {
+        kind: 'car',
+        title: when === 'departure' ? 'Car to the airport' : 'Car on arrival',
+        detail:
+          when === 'departure'
+            ? [place ? `Pick-up at ${place}` : 'Pick-up place to be confirmed', ap ? `to ${ap}` : ''].filter(Boolean).join(' · ')
+            : [ap ? `Your driver meets you at ${ap}` : 'Your driver meets you at the aircraft', place ? `to ${place}` : ''].filter(Boolean).join(' · '),
+        extra: [s.vehicle || '', Number(s.passengers) ? `${s.passengers} passengers` : '', s.instructions || ''].filter(Boolean).join(' · '),
+        from: when === 'departure' ? place : ap,
+        to: when === 'departure' ? ap : place,
+        confirmed: s.status === 'confirmed'
+      };
+    }
+    if (s.type === 'helicopter') {
+      return {
+        kind: 'helicopter',
+        title: when === 'departure' ? 'Helicopter to the airport' : 'Helicopter on arrival',
+        detail: [s.from, s.to].filter(Boolean).join(' → ') || 'Route to be confirmed',
+        extra: [s.helicopterType || '', Number(s.passengers) ? `${s.passengers} passengers` : '', s.luggage || ''].filter(Boolean).join(' · '),
+        from: s.from || '',
+        to: s.to || '',
+        confirmed: s.status === 'confirmed'
+      };
+    }
+    if (s.type === 'catering') {
+      return { kind: 'catering', title: 'Catering on board', detail: [s.menu || '', s.dietary ? `dietary: ${s.dietary}` : ''].filter(Boolean).join(' · '), extra: '', confirmed: s.status === 'confirmed' };
+    }
+    return { kind: 'other', title: s.title || 'Service', detail: s.instructions || '', extra: '', confirmed: s.status === 'confirmed' };
+  });
+}
+
 async function publicView(b, { company = {}, curator = null } = {}) {
   const legs = (b.legs || []).filter((l) => l && !l.isCancelled);
   const showPrices = Boolean(b.clientLink && b.clientLink.showPrices);
@@ -194,7 +245,8 @@ async function publicView(b, { company = {}, curator = null } = {}) {
         // Passengers per leg (client change 8): names only; unnamed seats show "Name to follow"
         pax: Math.max(Number(l.paxCount) || 0, (l.passengers || []).length),
         names: (l.passengers || []).map((p) => String(p.fullName || '').replace(/\s*\(lead\)\s*$/i, '')).filter(Boolean),
-        pets: l.pets && (l.pets.hasPets || Number(l.pets.petCount) > 0) ? Math.max(1, Number(l.pets.petCount) || 0) : 0
+        pets: l.pets && (l.pets.hasPets || Number(l.pets.petCount) > 0) ? Math.max(1, Number(l.pets.petCount) || 0) : 0,
+        services: legServices(b, i + 1, l)
       };
     }),
     ground,
@@ -250,4 +302,62 @@ async function savePassport(doc, { index, passportNumber, nationality, passportE
   return { name: String(who.fullName || '').replace(/\s*\(lead\)\s*$/i, '') };
 }
 
-module.exports = { linkState, share, revoke, publicView, savePassport };
+/**
+ * A passenger added by the client on the trip page: first, middle and last name. They take a seat that has no
+ * name yet on each leg chosen (every leg with a free seat when none is chosen), and are saved as a contact.
+ */
+async function addPassenger(doc, { firstName, middleName, lastName, legs: legNos } = {}) {
+  const first = String(firstName || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const middle = String(middleName || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const last = String(lastName || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!first || !last) return { error: 'Enter the first and last name.' };
+  if (/[<>{}]/.test(first + middle + last)) return { error: 'Use letters only in the name.' };
+  const fullName = joinName(first, middle, last);
+  const legs = (doc.legs || []).map((l) => (typeof l.toObject === 'function' ? l.toObject() : l));
+  const wanted = Array.isArray(legNos) && legNos.length ? new Set(legNos.map(Number)) : null;
+  let liveNo = 0;
+  const free = [];
+  legs.forEach((l, i) => {
+    if (l.isCancelled) return;
+    liveNo += 1;
+    const named = (l.passengers || []).length;
+    const seats = Math.max(Number(l.paxCount) || 0, named);
+    if ((!wanted || wanted.has(liveNo)) && named < seats) free.push({ i, n: liveNo });
+  });
+  if (!free.length) return { error: 'Every seat already has a name. Ask the desk if a seat should be added.' };
+  const already = free.filter(({ i }) => (legs[i].passengers || []).some((p) => String(p.fullName || '').trim().toLowerCase() === fullName.toLowerCase()));
+  if (already.length === free.length) return { error: `${fullName} is already on this trip.` };
+  // Saved as a contact, linked to the client's account
+  const contactId = `cnt-${crypto.randomBytes(6).toString('hex')}`;
+  try {
+    await Contact.create({
+      id: contactId,
+      firstName: first,
+      middleName1: middle,
+      lastName1: last,
+      fullName,
+      associatedAccountName: (doc.client && (doc.client.companyName || doc.client.fullName)) || '',
+      accountNumber: doc.accountNumber || undefined,
+      notes: `Added by the client on the trip page TRI-${tokenOf(doc)}`
+    });
+  } catch {
+    // the trip still gets the passenger
+  }
+  const person = { id: `pax-${crypto.randomBytes(5).toString('hex')}`, fullName, firstName: first, middleName: middle, lastName: last, contactId, addedBy: 'client page' };
+  const legsAdded = [];
+  free.forEach(({ i, n }) => {
+    if ((legs[i].passengers || []).some((p) => String(p.fullName || '').trim().toLowerCase() === fullName.toLowerCase())) return;
+    legs[i] = { ...legs[i], passengers: [...(legs[i].passengers || []), { ...person }] };
+    legsAdded.push(n);
+  });
+  doc.legs = legs;
+  if (Array.isArray(doc.passengers) && doc.passengers.length && !doc.passengers.some((p) => String(p.fullName || '').trim().toLowerCase() === fullName.toLowerCase())) {
+    doc.passengers = [...doc.passengers.map((p) => (typeof p.toObject === 'function' ? p.toObject() : p)), { ...person }];
+    doc.markModified('passengers');
+  }
+  doc.markModified('legs');
+  await doc.save();
+  return { name: fullName, legs: legsAdded };
+}
+
+module.exports = { linkState, share, revoke, publicView, savePassport, addPassenger, joinName };

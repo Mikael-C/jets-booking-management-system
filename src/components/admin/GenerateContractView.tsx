@@ -32,6 +32,7 @@ import {
   X,
   Users
 } from "lucide-react";
+import NameFields from "@/components/ui/NameFields";
 
 export default function GenerateContractView() {
   const { bookings, addBooking, openDocument, setActiveNav, addAuditEntry, currentUser, createContract, getContracts } = useAviation();
@@ -743,13 +744,14 @@ export default function GenerateContractView() {
 
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Charterer Full Name</label>
-                <input
-                  type="text"
+              <div className="col-span-2">
+                <NameFields
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  className="w-full bg-[#FBF9F5] border border-gray-300 rounded-xl px-3 py-2 font-medium focus:border-[#C9A052] outline-none"
+                  onChange={(full) => setClientName(full)}
+                  labels={["Charterer first name", "Middle name", "Last name"]}
+                  required={false}
+                  inputClassName="w-full bg-[#FBF9F5] border border-gray-300 rounded-xl px-3 py-2 font-medium focus:border-[#C9A052] outline-none"
+                  labelClassName="block text-[12px] font-mono uppercase text-gray-500 mb-1"
                 />
               </div>
               <div>

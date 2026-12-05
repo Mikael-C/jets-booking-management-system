@@ -10,6 +10,7 @@ import React, { useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
 import { GoldButton, Modal, fieldCls, labelCls } from "./curatorUi";
+import NameFields from "@/components/ui/NameFields";
 
 const MAX_FILE = 6 * 1024 * 1024;
 
@@ -146,11 +147,8 @@ export function UploadSignedModal({
             {file ? file.name : "Choose the file…"}
           </button>
         </div>
+        <NameFields value={signerName} onChange={(full) => setSignerName(full)} inputClassName={fieldCls} labelClassName={labelCls} labels={["Signed by · first name", "Middle name", "Last name"]} required={false} />
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={labelCls}>Signed by</label>
-            <input className={fieldCls} value={signerName} onChange={(e) => setSignerName(e.target.value)} />
-          </div>
           <div>
             <label className={labelCls}>Position</label>
             <input className={fieldCls} value={signerPosition} onChange={(e) => setSignerPosition(e.target.value)} />

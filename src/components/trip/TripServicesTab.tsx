@@ -269,9 +269,9 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
       disabled={locked}
       onChange={(e) => {
         const n = parseInt(e.target.value, 10);
-        const leg = legs[n - 1];
-        const airport = s.timing === "departure" ? leg?.origin?.icao : leg?.destination?.icao;
-        commit(s.id, { legNumber: n, ...(s.timing ? { airport } : {}) });
+        // The service moves to that leg with its details; the airport follows the new leg
+        if (s.timing && n > 0) commit(s.id, placeFor(s, s.timing === "departure" ? "departure" : "arrival", n));
+        else commit(s.id, { legNumber: n });
       }}
       className={inputCls}
     >
@@ -284,20 +284,43 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
     </select>
   );
 
+  /**
+   * Where a service happens follows its leg and its timing: on arrival at the leg's destination, on departure at its
+   * origin. For a helicopter the airport side of From / To changes with it; the place the desk typed is kept.
+   */
+  const placeFor = (s: TripServiceItem, timing: "arrival" | "departure", legNumber: number): Partial<TripServiceItem> => {
+    const leg = legs[(legNumber || 1) - 1];
+    const ap = timing === "departure" ? leg?.origin : leg?.destination;
+    const airport = ap?.icao || "";
+    if (s.type !== "helicopter") return { timing, legNumber, airport };
+    const label = String(ap?.name || ap?.icao || "");
+    // The non-airport end (hotel, villa, …) as typed, whichever side it was on before
+    const airportsBefore = new Set(
+      [legs[(s.legNumber || 1) - 1]?.origin, legs[(s.legNumber || 1) - 1]?.destination]
+        .flatMap((a: any) => [a?.name, a?.icao])
+        .filter(Boolean)
+        .map((x: string) => x.toLowerCase())
+    );
+    const isAirport = (v?: string) => Boolean(v && (airportsBefore.has(v.toLowerCase()) || v.toUpperCase() === s.airport));
+    const place = s.timing === "departure" ? s.from : s.timing === "arrival" ? s.to : !isAirport(s.to) ? s.to : s.from;
+    const clean = isAirport(place) ? "" : place || "";
+    return timing === "arrival" ? { timing, legNumber, airport, from: label, to: clean } : { timing, legNumber, airport, from: clean, to: label };
+  };
+
   const timingPills = (s: TripServiceItem, locked: boolean) => (
     <div className="flex items-center gap-1.5 flex-wrap">
-      {(["arrival", "departure", "both"] as const).map((t) => (
+      {(["arrival", "departure"] as const).map((t) => (
         <button
           key={t}
           type="button"
           disabled={locked}
           onClick={() => {
-            const leg = legs[(s.legNumber || 1) - 1];
-            commit(s.id, { timing: t, airport: t === "departure" ? leg?.origin?.icao : leg?.destination?.icao });
+            if (s.timing === t) return;
+            commit(s.id, placeFor(s, t, s.legNumber || 1));
           }}
-          className={pillCls(s.timing === t)}
+          className={pillCls(s.timing === t || (t === "arrival" && s.timing === "both"))}
         >
-          {t === "arrival" ? "On arrival" : t === "departure" ? "On departure" : "Both"}
+          {t === "arrival" ? "On arrival" : "On departure"}
         </button>
       ))}
     </div>
@@ -431,12 +454,12 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               {timingPills(s, isCancelled)}
             </div>
             <div>
-              <label className={labelCls}>From</label>
-              {text(s, "from", "e.g. LFMN Nice", isCancelled)}
+              <label className={labelCls}>From{s.timing === "departure" ? " · pick-up" : " · airport"}</label>
+              {text(s, "from", s.timing === "departure" ? "e.g. Marriott hotel, heliport" : "the arrival airport", isCancelled)}
             </div>
             <div>
-              <label className={labelCls}>To</label>
-              {text(s, "to", "e.g. Monaco Heliport", isCancelled)}
+              <label className={labelCls}>To{s.timing === "departure" ? " · airport" : " · drop-off"}</label>
+              {text(s, "to", s.timing === "departure" ? "the departure airport" : "e.g. Monaco Heliport, Marriott hotel", isCancelled)}
             </div>
             <div>
               <label className={labelCls}>Helicopter type</label>

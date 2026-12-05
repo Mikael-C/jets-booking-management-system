@@ -7,6 +7,7 @@ import { api, type CuratorRow, type StaffRow } from "@/lib/api";
 import { useAviation } from "@/lib/aviationContext";
 import { toast } from "@/components/ui/Toaster";
 import { DeskModal, deskBtn, deskGhostBtn, deskField, deskLabel } from "./deskUi";
+import NameFields from "@/components/ui/NameFields";
 
 const TIER_ORDER = ["Founding", "Patron", "Associate"];
 
@@ -254,10 +255,9 @@ function InviteCuratorModal({ superAdmin, onClose, onDone }: { superAdmin: boole
     <DeskModal title="Invite Curator" onClose={onClose}>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <label className="col-span-2">
-            <span className={deskLabel}>Name</span>
-            <input className={deskField} value={form.name} onChange={set("name")} autoFocus />
-          </label>
+          <div className="col-span-2">
+            <NameFields value={form.name} onChange={(full) => setForm((f: any) => ({ ...f, name: full }))} inputClassName={deskField} labelClassName={deskLabel} autoFocus />
+          </div>
           <label className="col-span-2">
             <span className={deskLabel}>Email</span>
             <input className={deskField} type="email" value={form.email} onChange={set("email")} />

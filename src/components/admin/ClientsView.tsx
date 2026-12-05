@@ -24,6 +24,7 @@ import {
   Send,
   Check
 } from "lucide-react";
+import NameFields from "@/components/ui/NameFields";
 
 interface AgentRecord {
   id: string;
@@ -560,17 +561,13 @@ export default function ClientsView() {
             </div>
 
             <form onSubmit={handleAddClientSubmit} className="space-y-3 text-xs">
+              <NameFields
+                value={newFullName}
+                onChange={(full) => setNewFullName(full)}
+                inputClassName="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3 py-2 text-xs text-[#0F1420] focus:outline-none focus:border-[#C9A052]"
+                labelClassName="block text-[12px] font-mono uppercase text-gray-500 mb-1"
+              />
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newFullName}
-                    onChange={(e) => setNewFullName(e.target.value)}
-                    className="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3 py-2 text-xs text-[#0F1420] focus:outline-none focus:border-[#C9A052]"
-                  />
-                </div>
                 <div>
                   <label className="block text-[12px] font-mono uppercase text-gray-500 mb-1">Company Name</label>
                   <input

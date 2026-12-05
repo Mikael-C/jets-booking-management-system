@@ -580,7 +580,7 @@ export function agreementLinksFor(b: Booking, settings?: Partial<AppSettings>): 
 /* ───────────── photos, floating fleet, brand (§20, client changes 10–11) ───────────── */
 
 /** Every stored photo of the trip's aircraft: exterior, cabin, then extras added in the builder. No empty boxes. */
-export function aircraftPhotos(b: Booking): { src: string; label: string }[] {
+export function aircraftPhotos(b: Booking): { src: string; label: string; group?: string }[] {
   const legs: any[] = liveLegs(b).length ? liveLegs(b) : b.legs || [];
   const ok = (p: { src: string }) => p.src && !p.src.startsWith("__");
   const dedupe = (list: { src: string; label: string }[]) => {
@@ -599,13 +599,19 @@ export function aircraftPhotos(b: Booking): { src: string; label: string }[] {
       ...extras.map((src, i) => ({ src: String(src), label: `Photo ${i + 1}` }))
     ]);
   }
-  // Different aircraft per leg: each leg's own photos (exteriors first), at most 6 on the page
-  const views = legs.map((leg, i) => ({ i, ac: legAircraft(b, leg, i), extras: legExtras(leg) || [] }));
-  return dedupe([
-    ...views.map((v) => ({ src: String(v.ac.exterior || ""), label: `Leg ${v.i + 1} · ${v.ac.name} · exterior` })),
-    ...views.map((v) => ({ src: String(v.ac.cabin || ""), label: `Leg ${v.i + 1} · ${v.ac.name} · cabin` })),
-    ...views.flatMap((v) => v.extras.map((src, k) => ({ src: String(src), label: `Leg ${v.i + 1} · photo ${k + 1}` })))
-  ]).slice(0, 6);
+  // Different aircraft per leg: each leg's own photos under "Leg 1 · DNMM → DNAA · aircraft"
+  const perLeg = legs.length <= 2 ? 4 : 2;
+  const out: { src: string; label: string; group: string }[] = [];
+  legs.forEach((leg, i) => {
+    const ac = legAircraft(b, leg, i);
+    const group = `Leg ${i + 1} · ${leg?.origin?.icao || ""} → ${leg?.destination?.icao || ""}${ac.name ? ` · ${ac.name}` : ""}`;
+    const seen = new Set<string>();
+    [String(ac.exterior || ""), String(ac.cabin || ""), ...(legExtras(leg) || []).map(String)]
+      .filter((src) => src && !src.startsWith("__") && (seen.has(src) ? false : (seen.add(src), true)))
+      .slice(0, perLeg)
+      .forEach((src, k) => out.push({ src, label: `Leg ${i + 1} · photo ${k + 1}`, group }));
+  });
+  return out;
 }
 
 export const FLOATING_FLEET_TEXT =

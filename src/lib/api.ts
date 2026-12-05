@@ -1044,13 +1044,19 @@ export const api = {
       }),
     /** The quote or the charter agreement to the Curator: a message in their conversation, the document on their pages, an email. */
     /** Recheck after the Curator's choice: "not_available" tells the Curator a replacement follows. */
+    /** The desk confirms the option the client chose (phone, email, in person): the next version holds it */
+    chooseOption: (id: string, option: string, data: { how?: string; note?: string; evenIfExpired?: boolean } = {}) =>
+      request<{ success: boolean; data: { option: string; ref: string; id: string } }>(`/quotes/${encodeURIComponent(id)}/choose-option`, {
+        method: "POST",
+        body: JSON.stringify({ option, ...data })
+      }),
     recheck: (id: string, result: "available" | "not_available", note?: string) =>
       request<{ success: boolean; data: any }>(`/quotes/${encodeURIComponent(id)}/recheck`, { method: "POST", body: JSON.stringify({ result, note }) }),
     /** "→ Curator" on a trip's Documents tab: the document shows on the Curator's trip page. */
-    shareWithCurator: (id: string, document: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief", ref: string) =>
+    shareWithCurator: (id: string, document: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief", ref: string, detail?: string) =>
       request<{ success: boolean; data: { kind: string; ref: string; sentAt: string } }>(`/quotes/${encodeURIComponent(id)}/share-with-curator`, {
         method: "POST",
-        body: JSON.stringify({ document, ref })
+        body: JSON.stringify({ document, ref, detail })
       }),
     sendToCurator: (id: string, document: "quotation" | "charter_agreement") =>
       request<{ success: boolean; data: { ref: string; sentAt: string; emailed: boolean; curator: string } }>(
@@ -1110,7 +1116,13 @@ export const api = {
   publicTrip: {
     get: (token: string) => request<{ success: boolean; data: any }>(`/public/trip/${encodeURIComponent(token)}`),
     passport: (token: string, body: { index: number; passportNumber: string; nationality?: string; passportExpiry?: string; dateOfBirth?: string }) =>
-      request<{ success: boolean }>(`/public/trip/${encodeURIComponent(token)}/passport`, { method: "POST", body: JSON.stringify(body) })
+      request<{ success: boolean }>(`/public/trip/${encodeURIComponent(token)}/passport`, { method: "POST", body: JSON.stringify(body) }),
+    /** The client adds a passenger (first, middle, last name) to seats with no name yet */
+    addPassenger: (token: string, body: { firstName: string; middleName?: string; lastName: string; legs?: number[] }) =>
+      request<{ success: boolean; data: { name: string; legs: number[] } }>(`/public/trip/${encodeURIComponent(token)}/passengers`, {
+        method: "POST",
+        body: JSON.stringify(body)
+      })
   },
   /** Client quote link (direct clients): see the options and choose one. Public: the token is the key. */
   /** Card scan (public): a Founding Curator's card code. */

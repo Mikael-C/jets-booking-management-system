@@ -45,6 +45,7 @@ import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
 import { getQuoteIterationGroupKey } from "@/lib/quoteIterations";
 import { extractFeToken } from "@/lib/idGenerator";
+import { personFullName } from "@/lib/personName";
 
 export type DocumentType = "quotation" | "invoice" | "flight_brief" | "charter_agreement" | "passenger_manifest" | "credit_note" | "balance_statement";
 
@@ -2802,7 +2803,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       action: "CONTACT_CREATED",
       entityType: "Contact",
       entityId: contact.id,
-      details: `Created contact profile for ${contact.firstName} ${contact.lastName} (${contact.country})${contact.isAgent ? " [Agent Contact]" : ""}`
+      details: `Created contact profile for ${personFullName(contact)} (${contact.country})${contact.isAgent ? " [Agent Contact]" : ""}`
     });
   };
 
@@ -3159,7 +3160,13 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
     if (!contact) return [];
 
     const pPassport = contact.passportDetails?.passportNumber?.toLowerCase();
-    const cFull = `${contact.firstName} ${contact.lastName}`.toLowerCase().trim();
+    const cFull = personFullName(contact).toLowerCase().trim();
+    // Older records may hold the name without the middle name
+    const cShort = `${contact.firstName || ""} ${contact.lastName1 || contact.lastName || ""}`.toLowerCase().replace(/\s+/g, " ").trim();
+    const sameName = (v?: string) => {
+      const n = String(v || "").replace(/\s*\(lead\)\s*$/i, "").toLowerCase().replace(/\s+/g, " ").trim();
+      return Boolean(n && (n === cFull || (cShort.length > 2 && n === cShort)));
+    };
     const cEmail = contact.email?.toLowerCase().trim();
 
     return bookings.filter((b) => {
@@ -3171,7 +3178,7 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
       if (cEmail && b.client?.email?.toLowerCase().trim() === cEmail) return true;
-      if (cFull && b.client?.fullName?.toLowerCase().trim() === cFull) return true;
+      if (sameName(b.client?.fullName)) return true;
 
       if (Array.isArray(b.legs)) {
         for (const leg of b.legs) {
@@ -3179,8 +3186,8 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
             for (const p of leg.passengers) {
               const passNo = (p.passportNumber || "").toLowerCase();
               if (pPassport && passNo && passNo === pPassport) return true;
-              const paxName = (p.fullName || `${(p as any).firstName || ""} ${(p as any).lastName || ""}`).toLowerCase().trim();
-              if (cFull && (paxName === cFull || (p.fullName && p.fullName.toLowerCase().trim() === cFull))) return true;
+              if ((p as any).contactId && (p as any).contactId === contact.id) return true;
+              if (sameName(p.fullName || personFullName(p))) return true;
             }
           }
         }

@@ -29,6 +29,7 @@ import {
   RefreshCw,
   Sparkles
 } from "lucide-react";
+import NameFields from "@/components/ui/NameFields";
 
 export default function UserManagementView() {
   const { users, addUser, updateUser, deleteUser, refreshUsers, role: currentRole, currentUser } = useAviation();
@@ -505,19 +506,13 @@ export default function UserManagementView() {
             )}
 
             <form onSubmit={handleCreateSubmit} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold text-[#0F1420] mb-1">
-                  Full Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Jean-Luc Moreau"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  required
-                  className="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3.5 py-2 text-xs text-[#0F1420] focus:outline-none focus:border-[#C9A052]"
-                />
-              </div>
+              <NameFields
+                value={newName}
+                onChange={(full) => setNewName(full)}
+                inputClassName="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3.5 py-2 text-xs text-[#0F1420] focus:outline-none focus:border-[#C9A052]"
+                labelClassName="block text-xs font-bold text-[#0F1420] mb-1"
+                placeholders={["e.g. Jean-Luc", "optional", "e.g. Moreau"]}
+              />
 
               <div>
                 <label className="block text-xs font-bold text-[#0F1420] mb-1">
@@ -640,16 +635,7 @@ export default function UserManagementView() {
             </div>
 
             <form onSubmit={handleEditSubmit} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold text-[#0F1420] mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  required
-                  className="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3.5 py-2 text-xs text-[#0F1420] focus:outline-none focus:border-[#C9A052]"
-                />
-              </div>
+              <NameFields value={editName} onChange={(full) => setEditName(full)} inputClassName="w-full bg-[#FDFCFA] border border-[#E0DAD0] rounded-xl px-3.5 py-2 text-xs text-[#0F1420] focus:outline-none focus:border-[#C9A052]" labelClassName="block text-xs font-bold text-[#0F1420] mb-1" />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

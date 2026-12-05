@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useAviation } from "@/lib/aviationContext";
 import { toast } from "@/components/ui/Toaster";
+import NameFields from "@/components/ui/NameFields";
 
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "Super admin",
@@ -77,11 +78,8 @@ export default function ProfileView() {
         </div>
       </div>
       <div className="card">
+        <NameFields value={name} onChange={(full) => setName(full)} style={{ marginBottom: 12 }} />
         <div className="grid3">
-          <div>
-            <label className="f">Name</label>
-            <input className="in" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-          </div>
           <div>
             <label className="f">Role</label>
             <input className="in" value={ROLE_LABEL[String(role || me.role || "")] || String(role || me.role || "")} disabled />

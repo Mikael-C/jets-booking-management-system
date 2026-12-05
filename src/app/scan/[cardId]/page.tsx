@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import NameFields from "@/components/ui/NameFields";
 
 /**
  * Card scan (public, phone screen · prototype scanPage): who introduced the person, and "Send me to the desk".
@@ -65,10 +66,7 @@ export default function ScanPage({ params }: { params: { cardId: string } }) {
               <div style={{ fontSize: 20, fontWeight: 600, margin: "4px 0" }}>{curator.name}</div>
               <div className="s">{curator.tier || "Founding"} Curator · OrbAero private aviation</div>
               <div style={{ margin: "16px 0", display: "flex", flexDirection: "column", gap: 10, textAlign: "left" }}>
-                <div>
-                  <label className="f">Your name</label>
-                  <input className="in" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-                </div>
+                <NameFields value={name} onChange={(full) => setName(full)} labels={["Your first name", "Middle name", "Last name"]} />
                 <div>
                   <label className="f">Phone or WhatsApp</label>
                   <input className="in" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" />

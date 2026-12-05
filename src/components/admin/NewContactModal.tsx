@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useAviation } from "@/lib/aviationContext";
 import { countriesList } from "@/data/countries";
-import { joinName, nameOk, newContactRecord } from "@/lib/personName";
+import { joinName, nameOk, newContactRecord, personFullName } from "@/lib/personName";
 import type { ContactRecord } from "@/types/aviation";
 
 const inCls = "w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-900 focus:outline-none focus:border-gray-400";
@@ -296,7 +296,7 @@ export default function NewContactModal({
 
           {duplicate && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-              {duplicate.fullName || `${duplicate.firstName} ${duplicate.lastName}`} is already in Contacts
+              {personFullName(duplicate)} is already in Contacts
               {duplicate.associatedAccountName ? ` (${duplicate.associatedAccountName})` : ""}. You can still save a new one if this is a different person.
             </div>
           )}

@@ -1481,8 +1481,10 @@ router.get('/trips/:id', async (req, res) => {
     .filter((i) => !['combined', 'void'].includes(i.status))
     .forEach((i) => {
       const m = String(i.number).match(/^INV-([A-Z0-9]+)-(\d{3}-\d+)$/i);
+      // Which invoice: what it is for and its amount (charter, an added service, a remainder…)
+      const forWhat = String(i.line || (i.kind === 'charter' ? 'Charter' : i.purpose || '')).split(' · ')[0].trim();
       documents.push({
-        label: 'Invoice',
+        label: `Invoice${forWhat ? ` · ${forWhat}` : ''} · ${P.money(i.amount, ledger.currency || currency)}`,
         ref: m ? { prefix: 'INV', token: m[1], suffix: `-${m[2]}` } : { prefix: '', token: i.number, suffix: '' },
         bookingId: b.id || String(b._id),
         docType: 'invoice',

@@ -48,6 +48,8 @@ import {
   UserCheck,
   X
 } from "lucide-react";
+import { personFullName } from "@/lib/personName";
+import NameFields from "@/components/ui/NameFields";
 
 export interface MultiLegItem {
   id: string;
@@ -2408,6 +2410,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         aircraftName: name,
         category: String((o.sameAircraft === false ? ol.category : o.category) || rec?.categoryLabel || ""),
         year: Number(o.sameAircraft === false ? ol.year : o.year) || Number(rec?.yearOfManufacture) || null,
+        refurbished: Number(o.sameAircraft === false ? ol.refurbished : (o as any).refurbished) || null,
         seats: Number(o.sameAircraft === false ? ol.seats : o.seats) || Number(rec?.passengers) || null,
         lavatory: o.lavatory !== false,
         // Uploaded photos are kept only when small; otherwise the aircraft file's photo is shown
@@ -2763,7 +2766,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         (acc?.accountNumber && c.associatedAccountId === acc.accountNumber) ||
         (acc?.name && c.associatedAccountName === acc.name);
       if (!linked) return;
-      const name = String(c.fullName || `${c.firstName || ""} ${c.lastName || ""}`).trim();
+      const name = personFullName(c).trim();
       const key = name.toLowerCase();
       if (!key || key === ownerName || seen.has(key)) return;
       seen.add(key);
@@ -2890,6 +2893,24 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   const curatorName =
     sourceRequest?.agentName || (sourceTrip as any)?.agentName || searchParams.get("curatorName") || pickedCurator?.name || (activeAccount as any)?.agentName || "";
+  // A direct client (no Curator on the quote) never carries a Curator mark-up: not on the charter, fees or services
+  const noCuratorOnQuote = !curatorName && !sourceRequest?.agentName && !(sourceTrip as any)?.agentEmail && !pickedCurator && !searchParams.get("curator");
+  const lastCuratorPctRef = React.useRef<number>(10);
+  useEffect(() => {
+    if (noCuratorOnQuote) {
+      if (agentMarginTierPct > 0) lastCuratorPctRef.current = agentMarginTierPct;
+      setAgentMarginTierPct(0);
+      setAgentMarginOverride(false);
+      setAgentMarginOverrideAmount(0);
+      setAgentMarginText("0 % · no Curator");
+    } else if (agentMarginTierPct === 0 && !sourceRequest && !sourceTrip) {
+      // A Curator was picked after all: back to their mark-up
+      const pct = lastCuratorPctRef.current || 10;
+      setAgentMarginTierPct(pct);
+      setAgentMarginText(`${pct} % · set by the Curator`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noCuratorOnQuote]);
 
   // Submission handler
   // The quote exactly as it is saved (also used for the live document preview on step 7)
@@ -4458,7 +4479,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             <b>Apply trip margins to services</b>
             <div className="mu">
               {servicesApplyMargins
-                ? `On · company ${marginTier.pct} % and Curator ${agentMarginTierPct} % are added on top of each selling price`
+                ? noCuratorOnQuote
+                  ? `On · company ${marginTier.pct} % added on top of each selling price (direct client, no Curator mark-up)`
+                  : `On · company ${marginTier.pct} % and Curator ${agentMarginTierPct} % are added on top of each selling price`
                 : "Off · client pays the selling price; the company keeps the difference you keyed in"}
             </div>
           </div>
@@ -5629,7 +5652,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               ))}
             </select>
           ) : (
-            <input className="in" value={leadPaxName} placeholder="Full name" onChange={(e) => setLeadPaxName(e.target.value)} />
+            <NameFields value={leadPaxName} onChange={(full) => setLeadPaxName(full)} required={false} labelClassName="mu" labels={["First", "Middle", "Last"]} />
           )}
         </div>
         <div>
@@ -5679,9 +5702,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               </select>
             ) : null}
             {(!assistantCandidates.length || paContactId === "__manual__") && (
-              <div className="qbp-g2" style={{ marginTop: assistantCandidates.length ? 8 : 0 }}>
-                <input className="in" value={paName} placeholder="Assistant name" onChange={(e) => setPaName(e.target.value)} />
-                <input className="in" value={paEmail} placeholder="Email" onChange={(e) => setPaEmail(e.target.value)} />
+              <div style={{ marginTop: assistantCandidates.length ? 8 : 0, display: "grid", gap: 8 }}>
+                <NameFields value={paName} onChange={(full) => setPaName(full)} required={false} labelClassName="mu" labels={["Assistant · first name", "Middle", "Last name"]} />
+                <input className="in" value={paEmail} placeholder="Assistant email" onChange={(e) => setPaEmail(e.target.value)} />
               </div>
             )}
           </div>
@@ -6303,6 +6326,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 <input className="in" value={o.year ?? ""} onChange={(e) => patchOpt(o.letter, { year: Number(e.target.value.replace(/[^0-9]/g, "").slice(0, 4)) || null })} />
               </div>
               <div>
+                <label className="f">Refurbished</label>
+                <input
+                  className="in"
+                  placeholder="year"
+                  value={(o as any).refurbished ?? ""}
+                  onChange={(e) => patchOpt(o.letter, { refurbished: Number(e.target.value.replace(/[^0-9]/g, "").slice(0, 4)) || null } as any)}
+                />
+              </div>
+              <div>
                 <label className="f">Seats</label>
                 <input className="in" value={o.seats ?? ""} onChange={(e) => patchOpt(o.letter, { seats: Number(e.target.value.replace(/[^0-9]/g, "")) || null })} />
               </div>
@@ -6376,6 +6408,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       <div>
                         <label className="f">Built</label>
                         <input className="in" value={ol.year ?? ""} onChange={(e) => patchOptLeg(o.letter, i, { year: Number(e.target.value.replace(/[^0-9]/g, "").slice(0, 4)) || null })} />
+                      </div>
+                      <div>
+                        <label className="f">Refurbished</label>
+                        <input
+                          className="in"
+                          placeholder="year"
+                          value={ol.refurbished ?? ""}
+                          onChange={(e) => patchOptLeg(o.letter, i, { refurbished: Number(e.target.value.replace(/[^0-9]/g, "").slice(0, 4)) || null })}
+                        />
                       </div>
                       <div>
                         <label className="f">Seats</label>
@@ -6479,7 +6520,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             <b>Apply trip margins to services</b>
             <div className="mu">
               {servicesApplyMargins
-                ? `On · company ${marginTier.pct} % and Curator ${agentMarginTierPct} % added on top of each selling price`
+                ? noCuratorOnQuote
+                  ? `On · company ${marginTier.pct} % added on top of each selling price (direct client, no Curator mark-up)`
+                  : `On · company ${marginTier.pct} % and Curator ${agentMarginTierPct} % added on top of each selling price`
                 : "Off · client pays the selling price; the company keeps the difference"}
             </div>
           </div>
@@ -6510,11 +6553,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       <br />
                       margin
                     </th>
-                    <th>
-                      Curator
-                      <br />
-                      mark-up
-                    </th>
+                    {!noCuratorOnQuote && (
+                      <th>
+                        Curator
+                        <br />
+                        mark-up
+                      </th>
+                    )}
                   </>
                 )}
                 <th style={{ textAlign: "right" }}>
@@ -6578,7 +6623,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                       {showMargins && (
                         <>
                           <td style={{ whiteSpace: "nowrap" }}>{ovCell(`line:${x.key}`, "cm", x.cm, x.selling, x.cmOverridden)}</td>
-                          <td style={{ whiteSpace: "nowrap" }}>{hasCuratorOnQuote || x.mk > 0 ? ovCell(`line:${x.key}`, "mk", x.mk, r2(x.selling + x.cm), x.mkOverridden) : "—"}</td>
+                          {!noCuratorOnQuote && (
+                            <td style={{ whiteSpace: "nowrap" }}>{hasCuratorOnQuote || x.mk > 0 ? ovCell(`line:${x.key}`, "mk", x.mk, r2(x.selling + x.cm), x.mkOverridden) : "—"}</td>
+                          )}
                         </>
                       )}
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
