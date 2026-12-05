@@ -485,7 +485,7 @@ function EditClientModal({ client, onClose, onSaved }: { client: ClientCard; onC
           <div>
             <label className="f">Preferred aircraft</label>
             <select className="in" value={f.preferredJetCategory} onChange={(e) => set("preferredJetCategory", e.target.value)}>
-              {[...new Set([...JET_CATEGORIES, f.preferredJetCategory])].map((j) => (
+              {(JET_CATEGORIES.includes(f.preferredJetCategory) ? JET_CATEGORIES : [...JET_CATEGORIES, f.preferredJetCategory]).map((j) => (
                 <option key={j} value={j}>
                   {j === "any" ? "Any" : j}
                 </option>
