@@ -22,6 +22,7 @@ import AgreementSigningBar from "@/components/documents/AgreementSigningBar";
 import { downloadDocumentAsPdf } from "@/lib/pdfExporter";
 import { agreementNo, quoteNo } from "@/lib/documentData";
 import SignedCopyReview from "@/components/documents/SignedCopyReview";
+import UploadSignedAgreementModal from "@/components/documents/UploadSignedAgreementModal";
 import {
   FileText,
   Plane,
@@ -71,6 +72,8 @@ export default function QuoteDetailPage() {
   const [isSending, setIsSending] = useState(false);
   // Charter agreement pop-up (Advance to Charter Agreement): read it, send it to the Curator, confirm the signed copy
   const [agreementOpen, setAgreementOpen] = useState(false);
+  // The client signed outside the app: the desk uploads the signed copy (and an MD/admin books it)
+  const [uploadSignedOpen, setUploadSignedOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [sendingAgreement, setSendingAgreement] = useState(false);
   const [downloadingAgreement, setDownloadingAgreement] = useState(false);
@@ -329,7 +332,7 @@ export default function QuoteDetailPage() {
       Signed · <Link className="link" href={`/trips/${encodeURIComponent(tripToken)}/itinerary`}>open trip TRI-{tripToken}</Link>
     </>
   ) : agreementSent ? (
-    `Agreement ${agreementNo(quote)} sent${signedCopyWaiting ? " · signed copy uploaded, review it" : " for signature"}`
+    `Agreement ${agreementNo(quote)} sent${signedCopyWaiting ? " · signed copy uploaded, review it" : " for signature. If the client signs outside the app (WhatsApp, email), upload the signed copy to book the trip."}`
   ) : recheck === "not_available" ? (
     `Marked not available${q.recheck?.note ? ` · ${q.recheck.note}` : ""}. Send a new version with a replacement aircraft.`
   ) : awaitingRecheck ? (
@@ -399,6 +402,11 @@ export default function QuoteDetailPage() {
               { label: isSending ? "Sending…" : "Send quote to Curator", onClick: handleSendToCurator, hidden: !hasCurator || isBooked },
               { label: "Revise", onClick: handleReviseQuote, hidden: isBooked || (!awaitingRecheck && !agreementSent && recheck !== "not_available") },
               { label: "Charter agreement", onClick: handleAdvanceToContract, hidden: !isSuperAdminOrAdmin || isBooked || agreementBlocked },
+              {
+                label: "Upload signed agreement…",
+                onClick: () => setUploadSignedOpen(true),
+                hidden: !isSuperAdminOrAdmin || isBooked || agreementBlocked || signedCopyWaiting || agreementSent || (isOptions && !q.chosenOption) || Boolean(q.declinedAt) || Boolean(quote.isCancelled)
+              },
               { label: "Client declined…", onClick: () => setDeclineOpen(true), hidden: !isSuperAdminOrAdmin || isBooked || Boolean(declined) || quote.isCancelled },
               { label: "Versions", onClick: () => document.getElementById("quote-versions")?.scrollIntoView({ behavior: "smooth" }) }
             ]}
@@ -420,6 +428,15 @@ export default function QuoteDetailPage() {
             <button type="button" className="btn p" onClick={() => setReviewOpen(true)}>
               Review signed agreement
             </button>
+          ) : agreementSent && isSuperAdminOrAdmin ? (
+            <>
+              <button type="button" className="btn" onClick={handleAdvanceToContract}>
+                Agreement
+              </button>
+              <button type="button" className="btn p" onClick={() => setUploadSignedOpen(true)}>
+                Upload signed agreement
+              </button>
+            </>
           ) : agreementSent ? (
             <span className="pill warn">Waiting for client signature</span>
           ) : (
@@ -634,6 +651,28 @@ export default function QuoteDetailPage() {
           </div>
         )}
       </div>
+      {uploadSignedOpen && (
+        <UploadSignedAgreementModal
+          bookingId={quote.id}
+          agreementRef={agreementNo(quote)}
+          defaultSigner={(quote as any).authorisedOwnerName || quote.client?.fullName || ""}
+          canBook={role === "super_admin" || role === "admin"}
+          onClose={() => setUploadSignedOpen(false)}
+          onUploaded={() => {
+            setUploadSignedOpen(false);
+            refreshBookings().catch(() => undefined);
+          }}
+          onBooked={(trip) => {
+            setUploadSignedOpen(false);
+            const token = extractFeToken(trip || "") || tripToken;
+            refreshBookings()
+              .catch(() => undefined)
+              .finally(() => {
+                if (token) router.push(`/trips/${encodeURIComponent(token)}/itinerary`);
+              });
+          }}
+        />
+      )}
       {reviewOpen && wet?.uploadedAt && (
         <SignedCopyReview
           bookingId={quote.id}

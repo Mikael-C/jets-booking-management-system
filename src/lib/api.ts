@@ -777,7 +777,7 @@ export const api = {
 
   /** Desk side of the agreement: wet-signed copies and the signed files. */
   agreements: {
-    uploadWet: (id: string, body: { file: string; fileName: string; signerName: string; signerPosition?: string }) =>
+    uploadWet: (id: string, body: { file: string; fileName: string; signerName: string; signerPosition?: string; signedAt?: string; receivedVia?: string; note?: string }) =>
       request<{ success: boolean; message: string }>(`/agreements/${encodeURIComponent(id)}/wet-signed`, { method: "POST", body: JSON.stringify(body) }),
     confirmWet: (id: string, origin?: string) =>
       request<{ success: boolean; data: any }>(`/agreements/${encodeURIComponent(id)}/wet-signed/confirm`, {

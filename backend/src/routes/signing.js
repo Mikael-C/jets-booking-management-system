@@ -321,7 +321,7 @@ async function finalizeSignature(doc, record, { pdf = '', origin = '', user = nu
   doc.set('contractSignature', { ...record, signatureImage: record.signatureImage });
   doc.set('countersignature', counter);
   doc.set('isContractSigned', true);
-  doc.set('contractSignedDate', new Date().toISOString().slice(0, 10));
+  doc.set('contractSignedDate', new Date(record.signedAt || Date.now()).toISOString().slice(0, 10));
   doc.set('contractSignedBy', record.name);
   const certificate = await certificatePdf(b0, record, counter).catch(() => null);
   const files = [];
@@ -472,6 +472,15 @@ deskRouter.post('/:id/wet-signed', authorize('super_admin', 'admin', 'operations
     return res.status(400).json({ success: false, message: 'Upload the signed agreement as a PDF or image (max. 6 MB).' });
   }
   if (!String(b.signerName || '').trim()) return res.status(400).json({ success: false, message: 'Enter the name of the person who signed.' });
+  // When the client signed (the desk may upload days later); never in the future
+  let signedAt = null;
+  if (b.signedAt) {
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(b.signedAt)) ? `${b.signedAt}T12:00:00Z` : b.signedAt);
+    if (isNaN(d.getTime())) return res.status(400).json({ success: false, message: 'The signing date is not valid.' });
+    if (d.getTime() > Date.now() + 36 * 3600 * 1000) return res.status(400).json({ success: false, message: 'The signing date cannot be in the future.' });
+    signedAt = d;
+  }
+  const receivedVia = ['WhatsApp', 'Email', 'In person', 'Courier', 'Other'].includes(b.receivedVia) ? b.receivedVia : '';
   doc.set('wetSignature', {
     uploadedAt: new Date(),
     uploadedBy: req.user.name || req.user.email,
@@ -479,10 +488,38 @@ deskRouter.post('/:id/wet-signed', authorize('super_admin', 'admin', 'operations
     file,
     signerName: String(b.signerName).trim(),
     signerPosition: String(b.signerPosition || '').trim(),
+    signedAt,
+    receivedVia,
+    note: String(b.note || '').trim().slice(0, 500),
+    byDesk: true,
     confirmedAt: null,
   });
   await doc.save();
-  await createAuditEntry({ user: req.user, action: 'AGREEMENT_WET_UPLOADED', entityType: 'booking', entityId: agreementNumber(doc), req });
+  await createAuditEntry({
+    user: req.user,
+    action: 'AGREEMENT_WET_UPLOADED',
+    entityType: 'booking',
+    entityId: agreementNumber(doc),
+    details: [receivedVia && `received via ${receivedVia}`, signedAt && `signed ${signedAt.toISOString().slice(0, 10)}`].filter(Boolean).join(' · '),
+    req,
+  });
+  // Operations cannot book: tell the MD and admins there is a signed copy to confirm
+  if (!['super_admin', 'admin'].includes(req.user.role)) {
+    try {
+      const { usersByRole } = require('../services/notificationService');
+      const ref = agreementNumber(doc);
+      await notify(await usersByRole(['super_admin', 'admin']), {
+        event: 'signed_copy_uploaded',
+        ref,
+        title: `Signed agreement to confirm · ${ref}`,
+        text: `${req.user.name || req.user.email} uploaded the signed ${ref}${receivedVia ? ` (received via ${receivedVia})` : ''}. Confirm it to book the trip.`,
+        link: `/quotes/${encodeURIComponent(doc.id || doc._id)}`,
+        priority: 'high',
+      });
+    } catch {
+      /* the quote page still shows the copy waiting */
+    }
+  }
   res.json({ success: true, message: 'Uploaded. The MD confirms it to book the trip.' });
 });
 
@@ -500,7 +537,8 @@ deskRouter.post('/:id/wet-signed/confirm', authorize('super_admin', 'admin'), as
     name: wet.signerName,
     position: wet.signerPosition,
     email: signer.email,
-    signedAt: new Date(wet.uploadedAt).toISOString(),
+    signedAt: new Date(wet.signedAt || wet.uploadedAt).toISOString(),
+    receivedVia: wet.receivedVia || '',
     ip: '',
     uploadedBy: wet.uploadedBy,
     confirmedBy: req.user.name || req.user.email,
