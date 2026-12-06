@@ -167,6 +167,8 @@ export interface CrewMember {
   name: string;
   phone: string;
   email?: string;
+  /** the crew member's contact in the directory */
+  contactId?: string;
 }
 
 export interface HandlingAgent {
@@ -917,7 +919,7 @@ export interface ClientRecord {
 export interface MessageAttachment {
   name: string;
   url?: string;
-  type?: "quotation" | "flight_brief" | "invoice" | "charter_agreement" | "passenger_manifest" | "credit_note" | "balance_statement" | "document" | "image";
+  type?: "quotation" | "flight_brief" | "invoice" | "charter_agreement" | "passenger_manifest" | "credit_note" | "credit_note_summary" | "balance_statement" | "document" | "image";
   tripNumber?: string;
   docType?: string;
   fileSize?: string;
@@ -1037,6 +1039,16 @@ export interface PetRecord {
   passportCertificateNumber?: string;
   vaccinationExpiry?: string;
   specialCareNotes?: string;
+  /** Pets directory (Contacts → Pets): how it travels, its document, the account and trips it belongs to */
+  travels?: string;
+  documentType?: string;
+  passportExpiry?: string;
+  dateOfBirth?: string;
+  colour?: string;
+  accountId?: string;
+  accountName?: string;
+  tripIds?: string[];
+  createdAt?: string;
 }
 
 export interface ContactRecord {

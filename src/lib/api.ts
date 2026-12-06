@@ -1109,7 +1109,7 @@ export const api = {
     recheck: (id: string, result: "available" | "not_available", note?: string) =>
       request<{ success: boolean; data: any }>(`/quotes/${encodeURIComponent(id)}/recheck`, { method: "POST", body: JSON.stringify({ result, note }) }),
     /** "→ Curator" on a trip's Documents tab: the document shows on the Curator's trip page. */
-    shareWithCurator: (id: string, document: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief", ref: string, detail?: string) =>
+    shareWithCurator: (id: string, document: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "credit_note_summary" | "flight_brief", ref: string, detail?: string) =>
       request<{ success: boolean; data: { kind: string; ref: string; sentAt: string } }>(`/quotes/${encodeURIComponent(id)}/share-with-curator`, {
         method: "POST",
         body: JSON.stringify({ document, ref, detail })

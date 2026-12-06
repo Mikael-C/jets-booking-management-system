@@ -13,10 +13,11 @@ import {
 } from "./tripTabUtils";
 import LegPassengersPanel from "./LegPassengersPanel";
 import SeatCountsCard from "./SeatCountsCard";
-import { applyLegPassengers, legPassengerView } from "@/lib/legPassengers";
+import { applyLegPassengers, legPassengerView, type LegPerson } from "@/lib/legPassengers";
 import { useAviation } from "@/lib/aviationContext";
-import { newContactRecord } from "@/lib/personName";
+import { newContactRecord, personFullName, splitFullName } from "@/lib/personName";
 import NewContactModal from "@/components/admin/NewContactModal";
+import { allPets, toTripPet, tripPetId } from "@/components/admin/PetsDirectory";
 
 interface TripPassengersTabProps {
   trip: Booking;
@@ -88,7 +89,7 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [weaponDraft, setWeaponDraft] = useState<WeaponOnBoardRecord | null>(null);
   const [isNewContactOpen, setNewContactOpen] = useState(false);
-  const { accounts, addContact: saveContact } = useAviation();
+  const { accounts, addContact: saveContact, updateContact } = useAviation();
   // The booking's account, so new passengers are saved in Contacts linked to it
   const tripAccount = useMemo(() => {
     const no = String(trip.accountNumber || "").toLowerCase();
@@ -110,6 +111,131 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
     });
     saveContact(contact);
     return contact.id;
+  };
+  /**
+   * What is keyed in on the trip goes to the person's contact too (name, date of birth, nationality, passport),
+   * so the directory and every later trip have it. A passenger without a contact is matched by name on this
+   * account, or saved as a new contact.
+   */
+  const syncPeopleToContacts = (people: LegPerson[]): LegPerson[] => {
+    const norm = (v: any) => String(v == null ? "" : v).trim();
+    const lower = (v: any) => norm(v).toLowerCase();
+    const accId = lower(tripAccount?.id);
+    const accName = lower(tripAccount?.name || trip.client?.companyName);
+    return people.map((p) => {
+      if (!norm(p.name)) return p;
+      let contact: any = p.contactId ? contacts.find((c: any) => norm(c.id) === norm(p.contactId) || norm(c._id) === norm(p.contactId)) : null;
+      if (!contact && !p.contactId) {
+        const same = contacts.filter((c: any) => lower(personFullName(c) || c.fullName) === lower(p.name));
+        contact =
+          same.find((c: any) => (accId && lower(c.associatedAccountId) === accId) || (accName && lower(c.associatedAccountName) === accName)) ||
+          (same.length === 1 ? same[0] : null);
+        if (!contact) {
+          try {
+            const id = createPassengerContact(splitFullName(p.name));
+            if (!id) return p;
+            contact = { id, passportDetails: {} };
+          } catch {
+            return p;
+          }
+        }
+        p = { ...p, contactId: String(contact.id) };
+      }
+      if (!contact) return p;
+      const pp: any = contact.passportDetails || {};
+      const updates: any = {};
+      const currentName = lower(personFullName(contact) || contact.fullName);
+      if (norm(p.name) && currentName && lower(p.name) !== currentName) {
+        const n = splitFullName(p.name);
+        Object.assign(updates, { firstName: n.first, middleName: n.middle, middleName1: n.middle, middleName2: "", lastName: n.last, lastName1: n.last, lastName2: "", fullName: p.name });
+      }
+      if (norm(p.nationality) && norm(p.nationality) !== norm(contact.nationality)) updates.nationality = norm(p.nationality);
+      const nextPp = {
+        passportNumber: norm(p.passport) || norm(pp.passportNumber),
+        issuingCountry: norm(pp.issuingCountry),
+        placeOfBirth: norm(pp.placeOfBirth),
+        dateOfBirth: norm(p.dob) || norm(pp.dateOfBirth),
+        expirationDate: norm(p.expiry) || norm(pp.expirationDate),
+        issueDate: norm(pp.issueDate) || undefined
+      };
+      if (nextPp.passportNumber !== norm(pp.passportNumber) || nextPp.dateOfBirth !== norm(pp.dateOfBirth) || nextPp.expirationDate !== norm(pp.expirationDate)) {
+        updates.passportDetails = nextPp;
+        updates.hasPassport = Boolean(nextPp.passportNumber);
+      }
+      if (Object.keys(updates).length) {
+        try {
+          updateContact(String(contact.id), updates);
+        } catch {
+          /* the trip still saves */
+        }
+      }
+      return p;
+    });
+  };
+  // Pets directory (Contacts → Pets): pets of the people on this trip and of its account can be added to the trip
+  const directoryPets = useMemo(() => allPets(contacts as any[]), [contacts]);
+  const petChoices = useMemo(() => {
+    const onTrip = new Set((trip.pets || []).map((p) => p && p.id));
+    const accNo = String(trip.accountNumber || "").toLowerCase();
+    const accName = String(trip.client?.companyName || "").toLowerCase();
+    const paxIds = new Set<string>();
+    (trip.legs || []).forEach((l: any) => (l.passengers || []).forEach((p: any) => p && p.contactId && paxIds.add(String(p.contactId))));
+    const rank = (p: any) => (paxIds.has(p.ownerId) ? 0 : (accNo && String(p.accountId || "").toLowerCase() === accNo) || (accName && String(p.accountName || "").toLowerCase() === accName) ? 1 : 2);
+    return directoryPets.filter((p) => !onTrip.has(tripPetId(p.ownerId, p.id))).sort((a, b) => rank(a) - rank(b) || a.petName.localeCompare(b.petName));
+  }, [directoryPets, trip.pets, trip.legs, trip.accountNumber, trip.client?.companyName]);
+  const addPetFromDirectory = (key: string) => {
+    const pet = directoryPets.find((p) => tripPetId(p.ownerId, p.id) === key);
+    if (!pet) return;
+    const next = [...(trip.pets || []).filter((x) => x && x.id !== key), toTripPet(pet.ownerId, pet)];
+    const pd: any = trip.petDetails || {};
+    onSave({
+      pets: next,
+      petDetails: { ...pd, hasPets: true, petCount: Math.max(Number(pd.petCount) || 0, next.length) },
+      itineraryActivity: [makeActivity(userName, `${pet.petName} (${pet.ownerName}'s ${String(pet.petType || "pet").toLowerCase()}) added from Pets`, "manifest", "pets"), ...(trip.itineraryActivity || [])]
+    });
+    const owner: any = contacts.find((c: any) => c.id === pet.ownerId);
+    if (owner) updateContact(owner.id, { pets: (owner.pets || []).map((x: any) => (x.id === pet.id ? { ...x, tripIds: Array.from(new Set([...(x.tripIds || []), trip.id])) } : x)) });
+  };
+  // A pet entered on the trip only (e.g. by the Curator): keep it in Pets under the lead passenger (or the first named one)
+  const leadOwner: any = useMemo(() => {
+    const pax: any[] = [];
+    (trip.legs || []).forEach((l: any) => (l.passengers || []).forEach((p: any) => p && p.contactId && pax.push(p)));
+    const lead = pax.find((p) => p.isLeadPassenger) || pax[0];
+    return lead ? contacts.find((c: any) => String(c.id) === String(lead.contactId)) || null : null;
+  }, [trip.legs, contacts]);
+  const savePetToDirectory = (tp: any) => {
+    if (!leadOwner) return;
+    const rec: any = {
+      id: `pet-${Date.now().toString(36)}`,
+      petName: tp.name || "Pet",
+      petType: tp.species || "Other",
+      breed: tp.breed || "",
+      weightKg: Number(tp.weightKg) || 0,
+      travels: tp.travels || "In cabin, in carrier",
+      documentType: tp.documents || "Pet passport",
+      passportCertificateNumber: tp.documentNumber || undefined,
+      specialCareNotes: tp.notes || undefined,
+      accountId: tripAccount ? String(tripAccount.accountNumber || tripAccount.id) : undefined,
+      accountName: tripAccount?.name || trip.client?.companyName || undefined,
+      tripIds: [trip.id],
+      createdAt: new Date().toISOString()
+    };
+    updateContact(String(leadOwner.id), { pets: [...(leadOwner.pets || []), rec] });
+    const key = tripPetId(String(leadOwner.id), rec.id);
+    onSave({
+      pets: (trip.pets || []).map((x) => (x && x.id === tp.id ? { ...x, id: key } : x)),
+      itineraryActivity: [makeActivity(userName, `${rec.petName} saved in Pets under ${personFullName(leadOwner)}`, "manifest", "pets"), ...(trip.itineraryActivity || [])]
+    });
+  };
+  const removePetFromTrip = (key: string, label: string) => {
+    if (!window.confirm(`Take ${label} off this trip? The pet stays in Pets.`)) return;
+    onSave({
+      pets: (trip.pets || []).filter((x) => x && x.id !== key),
+      itineraryActivity: [makeActivity(userName, `${label} taken off the trip`, "manifest", "pets"), ...(trip.itineraryActivity || [])]
+    });
+    const m = /^pet:(.+):([^:]+)$/.exec(key);
+    const owner: any = m ? contacts.find((c: any) => c.id === m[1]) : null;
+    if (owner && m) updateContact(owner.id, { pets: (owner.pets || []).map((x: any) => (x.id === m[2] ? { ...x, tripIds: (x.tripIds || []).filter((t: string) => t !== trip.id) } : x)) });
   };
   const searchRef = useRef<HTMLDivElement>(null);
   const uploadRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -353,12 +479,13 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
           people={legView.people}
           canEdit={!trip.isCancelled}
           onCreateContact={createPassengerContact}
-          onSave={(people, what) =>
-            onSave({
-              legs: applyLegPassengers(trip.legs || [], people) as any,
+          onSave={(people, what) => {
+            const synced = syncPeopleToContacts(people);
+            return onSave({
+              legs: applyLegPassengers(trip.legs || [], synced) as any,
               itineraryActivity: [makeActivity(userName, `${what} · logged, version stays`, "manifest", "passengers"), ...(trip.itineraryActivity || [])]
-            })
-          }
+            });
+          }}
         />
       )}
 
@@ -544,7 +671,24 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
                   <td className="px-3 py-3">
                     <span className="text-[12px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">Pet</span>
                   </td>
-                  <td className="px-3 py-3 text-slate-900">{pet.line}</td>
+                  <td className="px-3 py-3 text-slate-900">
+                    {pet.line}
+                    {String(pet.id).indexOf("pet:") === 0 ? (
+                      <span className="block text-[12px] text-slate-500">from Pets</span>
+                    ) : (
+                      leadOwner &&
+                      (trip.pets || []).some((x) => x && x.id === pet.id) && (
+                        <button
+                          type="button"
+                          className="block text-[12px] text-slate-600 underline"
+                          onClick={() => savePetToDirectory((trip.pets || []).find((x) => x && x.id === pet.id))}
+                          title={`Keep this pet in Pets under ${personFullName(leadOwner)}`}
+                        >
+                          Save in Pets
+                        </button>
+                      )
+                    )}
+                  </td>
                   <td className="px-3 py-3 text-slate-800">—</td>
                   <td className="px-3 py-3 text-slate-800">{pet.weight ? `${pet.weight} kg` : "—"}</td>
                   <td className="px-3 py-3">
@@ -570,6 +714,11 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
                         ▲ Document missing
                       </span>
                     )}
+                    {(trip.pets || []).some((x) => x && x.id === pet.id) && (
+                      <button type="button" className="ml-2 text-slate-400 hover:text-slate-700" title="Take off this trip" onClick={() => removePetFromTrip(pet.id, pet.line.split(" · ")[0] || "the pet")}>
+                        ×
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -583,6 +732,27 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
             </tbody>
           </table>
         </div>
+        {!trip.isCancelled && (
+          <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-slate-100 text-[13px]">
+            <span className="text-slate-600">Pet on board?</span>
+            <select
+              className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-[13px] text-slate-900"
+              value=""
+              onChange={(e) => e.target.value && addPetFromDirectory(e.target.value)}
+            >
+              <option value="">{petChoices.length ? "Add a pet from Pets…" : "No pets in the directory yet"}</option>
+              {petChoices.map((p) => (
+                <option key={tripPetId(p.ownerId, p.id)} value={tripPetId(p.ownerId, p.id)}>
+                  {p.petName} · {String(p.petType || "").toLowerCase()} · {p.ownerName}
+                  {p.passportCertificateNumber ? "" : " · no document"}
+                </option>
+              ))}
+            </select>
+            <Link href="/contacts?view=pets" className="text-slate-600 underline">
+              Pets directory
+            </Link>
+          </div>
+        )}
         <p className="text-[13px] text-slate-500 px-5 py-3.5 m-0 border-t border-slate-100">
           Passengers can only be picked from Contacts, never typed in here, so their documents follow them into every trip. Clicking a
           name opens the contact. The ▲ stays until the details are added to the contact.

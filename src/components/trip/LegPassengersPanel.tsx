@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { PAX_FIELDS, legInfo, missingOf, whenLabel, type LegPerson, type LegRow } from "@/lib/legPassengers";
 import { joinName, nameOk, type NameParts } from "@/lib/personName";
+import NationalitySelect from "@/components/ui/NationalitySelect";
 
 const dot = (sev: string) => ({ ok: "#5d9a6c", warn: "#d9a23a", bad: "#c9473e", flown: "#aab1b8" })[sev] || "#aab1b8";
 const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
@@ -210,6 +211,18 @@ export default function LegPassengersPanel({
                             const id = `${p.key}:${k}`;
                             const value = draft[id] ?? String(p[k] || "");
                             const date = k === "dob" || k === "expiry";
+                            if (k === "nationality")
+                              return (
+                                <div key={k}>
+                                  <div className="mu">{label}</div>
+                                  <NationalitySelect
+                                    value={String(p.nationality || "")}
+                                    disabled={saving}
+                                    style={!p.nationality ? { borderColor: "#e0a59f", background: "#fffafa" } : undefined}
+                                    onChange={(v) => setField(p.key, "nationality", v)}
+                                  />
+                                </div>
+                              );
                             return (
                               <div key={k}>
                                 <div className="mu">{label}</div>

@@ -26,6 +26,8 @@ type Flight = {
   pets?: number;
   /** Services on this flight: car or helicopter with pick-up and drop-off, catering, other */
   services?: { kind: string; title: string; detail: string; extra: string; from?: string; to?: string; confirmed: boolean }[];
+  /** Crew once assigned: role and name */
+  crew?: { role: string; name: string }[];
 };
 type Trip = {
   trip: string;
@@ -169,6 +171,18 @@ function FlightCards({ flights }: { flights: Flight[] }) {
           <span className="s">Aircraft</span>
           <span style={{ textAlign: "right" }}>{[f.aircraft || "To be confirmed", f.registration, f.flightNumber ? `flight ${f.flightNumber}` : ""].filter(Boolean).join(" · ")}</span>
         </div>
+        {(f.crew || []).length > 0 && (
+          <div className="row" style={{ alignItems: "flex-start" }}>
+            <span className="s">Your crew</span>
+            <span style={{ textAlign: "right" }}>
+              {(f.crew || []).map((m, k) => (
+                <div key={k}>
+                  {m.name} <span className="s">· {m.role}</span>
+                </div>
+              ))}
+            </span>
+          </div>
+        )}
         {f.follow && (
           <div className="row">
             <span className="s">Live</span>
@@ -418,7 +432,6 @@ export default function ClientTripPage({ params }: { params: { token: string } }
 
   return page(
     <>
-      {preview && <div className="note">Preview · the page your client opens from the link. Nothing here is saved or sent.</div>}
       <div style={{ background: "#16202b", color: "#fff", borderRadius: 16, padding: "18px 20px" }}>
         <div style={{ letterSpacing: ".14em", fontSize: 12, opacity: 0.8 }}>ORBELO · YOUR TRIP</div>
         <div style={{ fontSize: 24, fontWeight: 600, marginTop: 6 }}>{routeTitle}</div>

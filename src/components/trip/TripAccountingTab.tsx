@@ -47,7 +47,7 @@ interface Ledger {
 
 interface Props {
   trip: Booking;
-  openDocument: (booking: Booking, docType: "invoice" | "credit_note" | "quotation" | "flight_brief" | "balance_statement") => void;
+  openDocument: (booking: Booking, docType: "invoice" | "credit_note" | "credit_note_summary" | "quotation" | "flight_brief" | "balance_statement") => void;
   /** Called after the ledger changes so the trip page refreshes its own copy of the booking. */
   onChanged?: (ledger: Ledger) => void;
   /** Saves trip fields (the "To review" notes) */
@@ -78,6 +78,7 @@ const parseMoney = (v: string) => Math.max(0, parseFloat(String(v).replace(/[^0-
 
 export default function TripAccountingTab({ trip, openDocument, onChanged, onSaveTrip, userName = "" }: Props) {
   const [ledger, setLedger] = useState<Ledger | null>(null);
+  const creditCount = (ledger?.creditNotes || []).filter((n) => n && n.direction !== "charge").length;
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [errorText, setErrorText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -412,6 +413,11 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
               <button type="button" className="btn" onClick={() => openDocument(trip, "balance_statement")} title="Every invoice, credit note and payment with a running balance">
                 Balance statement
               </button>
+              {creditCount > 0 && (
+                <button type="button" className="btn" onClick={() => openDocument(trip, "credit_note_summary")} title="Every credit note of this trip in one document, to download or send to the Curator">
+                  All credit notes · one PDF
+                </button>
+              )}
               <button type="button" className="btn" onClick={() => setIsInvOpen((v) => !v)}>
                 New invoice
               </button>

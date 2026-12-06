@@ -2,6 +2,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Booking, CrewMember, FlightLeg, ItineraryActivityEntry, OpeningHoursOverride } from "@/types/aviation";
+import CrewEditor, { CREW_ROLES } from "./CrewEditor";
+import { useAviation } from "@/lib/aviationContext";
+import { newContactRecord, personFullName, splitFullName } from "@/lib/personName";
 import {
   airportCity,
   arrivalFor,
@@ -88,6 +91,7 @@ export default function TripItineraryTab({
   companyName,
   briefNumber
 }: TripItineraryTabProps) {
+  const { contacts, addContact, updateContact } = useAviation();
   const [legs, setLegs] = useState<FlightLeg[]>(() => trip.legs || []);
   const [overrideDrafts, setOverrideDrafts] = useState<Record<number, OverrideDraft>>({});
   const [briefLegs, setBriefLegs] = useState<number[]>(() =>
@@ -285,6 +289,42 @@ export default function TripItineraryTab({
     if (!before || !now) return;
     if (JSON.stringify(before.crew || []) === JSON.stringify(now.crew || [])) return;
     save(legs, [makeActivity(userName, `${legName(idx)} crew details updated`, "other", `leg ${idx + 1} crew`)]);
+  };
+
+  // Crew from the crew editor: saved on the leg and kept in Contacts (role "Captain", "First officer", "Flight attendant")
+  const saveCrew = (idx: number, next: CrewMember[]) => {
+    const before = saved[idx];
+    const linked = next.map((m) => {
+      if (!m.name) return m;
+      const roleLabel = CREW_ROLES.find((r) => r.role === m.role)?.label || "Crew";
+      const low = (v: any) => String(v || "").trim().toLowerCase();
+      let c: any = m.contactId ? contacts.find((x: any) => String(x.id) === String(m.contactId)) : null;
+      if (c && low(personFullName(c) || c.fullName) !== low(m.name)) c = null; // a different person now holds the role
+      if (!c) c = contacts.find((x: any) => low(personFullName(x) || x.fullName) === low(m.name) && /captain|officer|attendant|crew|pilot/i.test(String(x.roleTitle || x.title || "")));
+      try {
+        if (c) {
+          if (m.phone && m.phone !== c.phone) updateContact(String(c.id), { phone: m.phone });
+          return { ...m, contactId: String(c.id) };
+        }
+        const n = splitFullName(m.name);
+        const rec = newContactRecord({
+          ...n,
+          roleTitle: roleLabel,
+          title: "Crew",
+          phone: m.phone || "",
+          notes: `Crew · ${(trip as any).operatorName || (trip as any).operator?.name || "operator"} · first on ${(trip as any).tripNumber || trip.id}`
+        } as any);
+        addContact(rec);
+        return { ...m, contactId: rec.id };
+      } catch {
+        return m;
+      }
+    });
+    if (before && JSON.stringify(before.crew || []) === JSON.stringify(linked)) return;
+    save(
+      legs.map((l, i) => (i === idx ? { ...l, crew: linked } : l)),
+      [makeActivity(userName, `${legName(idx)} crew: ${linked.filter((m) => m.name).map((m) => `${CREW_ROLES.find((r) => r.role === m.role)?.label} ${m.name}`).join(", ") || "none"}`, "other", `leg ${idx + 1} crew`)]
+    );
   };
 
   const setBriefContact = (idx: number, choice: ContactChoice) => {
@@ -596,32 +636,8 @@ export default function TripItineraryTab({
               </div>
             </div>
 
-            {/* Row 2 · crew, contact on the brief, FBO (prototype) */}
-            <div className="grid4" style={{ marginTop: 10 }}>
-              <div>
-                <label className="f">Captain</label>
-                <input
-                  className="in"
-                  type="text"
-                  value={captain?.name || ""}
-                  disabled={idx > 0 && sameCrew}
-                  onChange={(e) => patchLocal(idx, { crew: setCrew(leg, "CMDR", { name: e.target.value }) })}
-                  onBlur={() => commitCrew(idx)}
-                  placeholder="Name"
-                />
-              </div>
-              <div>
-                <label className="f">First officer</label>
-                <input
-                  className="in"
-                  type="text"
-                  value={fo?.name || ""}
-                  disabled={idx > 0 && sameCrew}
-                  onChange={(e) => patchLocal(idx, { crew: setCrew(leg, "F/O", { name: e.target.value }) })}
-                  onBlur={() => commitCrew(idx)}
-                  placeholder="Name"
-                />
-              </div>
+            {/* Row 2 · contact on the brief and the two FBOs of the leg: departure (origin) and arrival (destination) */}
+            <div className="grid3" style={{ marginTop: 10 }}>
               <div>
                 <label className="f">Contact on brief</label>
                 <select className="in" value={contact} onChange={(e) => setBriefContact(idx, e.target.value as ContactChoice)} title={contact === "desk_24_7" ? `Prints the ${companyName} 24/7 number instead of crew numbers` : undefined}>
@@ -632,12 +648,31 @@ export default function TripItineraryTab({
               </div>
               <div>
                 <label className="f">
-                  FBO{savedLeg.arrivalFboChanged && <span className="pill inf" style={{ marginLeft: 6, fontSize: 11, padding: "0 6px" }}>changed</span>}
+                  Departure FBO · {leg.origin?.icao || leg.origin?.iata || "origin"}
+                  {savedLeg.departureFboChanged && <span className="pill inf" style={{ marginLeft: 6, fontSize: 11, padding: "0 6px" }}>changed</span>}
                 </label>
-                <select className="in" value={leg.arrivalHandling?.name || ""} onChange={(e) => changeFbo(idx, "arrival", e.target.value)} title="Arrival FBO">
+                <select className="in" value={leg.departureHandling?.name || ""} onChange={(e) => changeFbo(idx, "departure", e.target.value)} title="FBO at the departure airport">
+                  {!depFbos.some((f) => f.name === leg.departureHandling?.name) && (
+                    <option value={leg.departureHandling?.name || ""}>
+                      {leg.departureHandling?.name ? fboLabel(leg.origin, leg.departureHandling.name) : depFbos.length ? "Choose the departure FBO" : "No FBO on file for this airport"}
+                    </option>
+                  )}
+                  {depFbos.map((f) => (
+                    <option key={f.id} value={f.name}>
+                      {fboLabel(leg.origin, f.name)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="f">
+                  Arrival FBO · {leg.destination?.icao || leg.destination?.iata || "destination"}
+                  {savedLeg.arrivalFboChanged && <span className="pill inf" style={{ marginLeft: 6, fontSize: 11, padding: "0 6px" }}>changed</span>}
+                </label>
+                <select className="in" value={leg.arrivalHandling?.name || ""} onChange={(e) => changeFbo(idx, "arrival", e.target.value)} title="FBO at the arrival airport">
                   {!arrFbos.some((f) => f.name === leg.arrivalHandling?.name) && (
                     <option value={leg.arrivalHandling?.name || ""}>
-                      {leg.arrivalHandling?.name ? fboLabel(leg.destination, leg.arrivalHandling.name) : "No FBO chosen"}
+                      {leg.arrivalHandling?.name ? fboLabel(leg.destination, leg.arrivalHandling.name) : arrFbos.length ? "Choose the arrival FBO" : "No FBO on file for this airport"}
                     </option>
                   )}
                   {arrFbos.map((f) => (
@@ -649,80 +684,28 @@ export default function TripItineraryTab({
               </div>
             </div>
 
-            {/* Extras kept from the trip file: same crew, attendant, crew mobiles, departure FBO, flight time */}
-            <div className="mu" style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", alignItems: "center", marginTop: 10 }}>
-              {idx > 0 && (
-                <label style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
-                  <input type="checkbox" checked={sameCrew} onChange={(e) => toggleSameCrew(idx, e.target.checked)} />
-                  Same crew as leg {idx}
-                </label>
-              )}
-              <span>
-                Flight time {formatDuration(flight)} · {internalNote}
-              </span>
-              <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                Departure FBO
-                <select
-                  className="in"
-                  style={{ width: "auto", padding: "3px 8px", fontSize: 12 }}
-                  value={leg.departureHandling?.name || ""}
-                  onChange={(e) => changeFbo(idx, "departure", e.target.value)}
-                >
-                  {!depFbos.some((f) => f.name === leg.departureHandling?.name) && (
-                    <option value={leg.departureHandling?.name || ""}>
-                      {leg.departureHandling?.name ? fboLabel(leg.origin, leg.departureHandling.name) : "No FBO chosen"}
-                    </option>
-                  )}
-                  {depFbos.map((f) => (
-                    <option key={f.id} value={f.name}>
-                      {fboLabel(leg.origin, f.name)}
-                    </option>
-                  ))}
-                </select>
-                {savedLeg.departureFboChanged && <span className="pill inf" style={{ fontSize: 11, padding: "0 6px" }}>changed</span>}
-              </span>
-            </div>
-            {!(idx > 0 && sameCrew) && (
-              <div className="grid4" style={{ marginTop: 10 }}>
-                <div>
-                  <label className="f">Flight attendant</label>
-                  <input
-                    className="in"
-                    type="text"
-                    value={fa?.name || ""}
-                    onChange={(e) => patchLocal(idx, { crew: setCrew(leg, "Cabin Attendant", { name: e.target.value }) })}
-                    onBlur={() => commitCrew(idx)}
-                    placeholder="None on this flight"
-                  />
-                </div>
-                {contact === "crew_mobile" && (
-                  <>
-                    <div>
-                      <label className="f">Captain mobile</label>
-                      <input
-                        className="in"
-                        type="tel"
-                        value={captain?.phone || ""}
-                        onChange={(e) => patchLocal(idx, { crew: setCrew(leg, "CMDR", { phone: e.target.value }) })}
-                        onBlur={() => commitCrew(idx)}
-                        placeholder="Optional"
-                      />
-                    </div>
-                    <div>
-                      <label className="f">First officer mobile</label>
-                      <input
-                        className="in"
-                        type="tel"
-                        value={fo?.phone || ""}
-                        onChange={(e) => patchLocal(idx, { crew: setCrew(leg, "F/O", { phone: e.target.value }) })}
-                        onBlur={() => commitCrew(idx)}
-                        placeholder="Optional"
-                      />
-                    </div>
-                  </>
+            {/* Crew: one line folded; Edit crew opens first / middle / last name per role */}
+            <div style={{ marginTop: 10 }}>
+              <div className="mu" style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", alignItems: "center", marginBottom: 6 }}>
+                <span className="f" style={{ margin: 0 }}>Crew</span>
+                {idx > 0 && (
+                  <label style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+                    <input type="checkbox" checked={sameCrew} onChange={(e) => toggleSameCrew(idx, e.target.checked)} />
+                    Same crew as leg {idx}
+                  </label>
                 )}
+                <span>
+                  Flight time {formatDuration(flight)} · {internalNote}
+                </span>
               </div>
-            )}
+              <CrewEditor
+                crew={crewSource.crew || []}
+                disabled={idx > 0 && sameCrew}
+                disabledNote={`Same crew as leg ${idx}`}
+                showMobiles={contact === "crew_mobile"}
+                onDone={(next) => saveCrew(idx, next)}
+              />
+            </div>
 
             {showLimoBanner && (
               <div className="mt-3 bg-[#FCEFD2] rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">

@@ -966,7 +966,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             <div className="card">
               {(() => {
                 const hasCurator = Boolean((currentTrip as any).agentEmail || (currentTrip as any).sourceAgentRequestId);
-                const rows: { kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "flight_brief"; ref: string; label: string; state: string; tone: string; detail?: string; open: () => void }[] = [
+                const rows: { kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "credit_note_summary" | "flight_brief"; ref: string; label: string; state: string; tone: string; detail?: string; open: () => void }[] = [
                   {
                     kind: "quotation",
                     ref: formatDocumentId("Q", rootId, versionNum),
@@ -1037,6 +1037,23 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                               detail: "",
                               open: () => openDocument(currentTrip, "credit_note")
                             }))),
+                        // All credit notes in one document (the separate ones stay as they are)
+                        ...(docLedger && docLedger.creditNotes.filter((cn: any) => cn.direction !== "charge").length > 1
+                          ? [
+                              {
+                                kind: "credit_note_summary" as const,
+                                ref: `CNS-${rootId}-${versionNum}`,
+                                label: `Credit notes · consolidated (${docLedger.creditNotes.filter((cn: any) => cn.direction !== "charge").length})`,
+                                state: "Issued",
+                                tone: "ok",
+                                detail: `total ${docMoneyOf(
+                                  docLedger.creditNotes.filter((cn: any) => cn.direction !== "charge").reduce((sum: number, cn: any) => sum + (Number(cn.amount) || 0), 0),
+                                  docLedger.currency
+                                )}`,
+                                open: () => openDocument(currentTrip, "credit_note_summary")
+                              }
+                            ]
+                          : []),
                         {
                           kind: "flight_brief" as const,
                           ref: formatDocumentId("FB", rootId, versionNum),

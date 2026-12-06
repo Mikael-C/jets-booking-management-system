@@ -48,7 +48,7 @@ import {
   UserCheck,
   X
 } from "lucide-react";
-import { personFullName } from "@/lib/personName";
+import { newAccountNumber, personFullName } from "@/lib/personName";
 import NameFields from "@/components/ui/NameFields";
 
 export interface MultiLegItem {
@@ -365,6 +365,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     updateAgentRequestStatus,
     sendMessage,
     addOperator,
+    addAccount,
     updateAccount,
     currentUser,
     isBookingsLoading
@@ -2721,6 +2722,71 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     return effectiveReviseId ? undefined : accounts[0];
   }, [accounts, selectedAccountId, sourceRequest, sourceTrip, effectiveReviseId]);
 
+  // ===== The Curator's client is not in the desk's accounts yet: add it (from the request) and select it =====
+  const [addingAccount, setAddingAccount] = useState(false);
+  const addRequestClientToAccounts = () => {
+    if (!sourceRequest || addingAccount) return;
+    const r: any = sourceRequest;
+    const company = String(r.companyName || "").trim();
+    const owner = String(r.clientName || "").trim();
+    const name = company || owner;
+    if (!name) {
+      toast("The request has no client name to save.", "error");
+      return;
+    }
+    // Saved already under the same name (e.g. added in another tab): just select it
+    const same = accounts.find((a: any) => String(a.name || "").trim().toLowerCase() === name.toLowerCase());
+    if (same) {
+      handleSelectAccount(same);
+      toast(`${same.name} is already in Accounts · selected.`);
+      return;
+    }
+    setAddingAccount(true);
+    try {
+      const number = newAccountNumber(accounts.map((a: any) => a.accountNumber || ""));
+      const now = new Date().toISOString();
+      const acc: any = {
+        id: number,
+        accountNumber: number,
+        accountType: company ? "entity" : "individual",
+        name,
+        legalName: company || undefined,
+        country: String(r.clientCityCountry || "").trim(),
+        email: String(r.clientEmail || "").trim(),
+        phone: String(r.clientPhone || "").trim(),
+        billingAddress: [r.clientAddress, r.clientCityCountry].filter(Boolean).join(", "),
+        vatTaxNumber: String(r.clientVatNumber || "").trim() || undefined,
+        isAgent: false,
+        agentName: r.agentName || undefined,
+        preferredContactName: owner || name,
+        preferredContactEmail: String(r.clientEmail || "").trim(),
+        preferredContactPhone: String(r.clientPhone || "").trim(),
+        authorizedPersons: owner
+          ? [
+              {
+                id: `ap-${Date.now().toString(36)}`,
+                fullName: owner,
+                roleTitle: "Authorised owner",
+                isPrimaryAccountName: true,
+                email: String(r.clientEmail || "").trim(),
+                phone: String(r.clientPhone || "").trim(),
+                idDocumentType: "passport"
+              }
+            ]
+          : [],
+        notes: `Added from ${r.requestId || r.id}${r.agentName ? ` · client of Curator ${r.agentName}` : ""}`,
+        createdAt: now
+      };
+      addAccount(acc);
+      handleSelectAccount(acc);
+      toast(`${name} added to Accounts (${number}) and selected.`);
+    } catch (err: any) {
+      toast(err?.message || "The account could not be added.", "error");
+    } finally {
+      setAddingAccount(false);
+    }
+  };
+
   // ===== Step 01 · people on the selected account =====
   const accountPeople = useMemo(() => {
     const persons: any[] = (activeAccount as any)?.authorizedPersons || [];
@@ -3907,8 +3973,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   };
 
   // Checks shown in the right panel; each points to the stage that fixes it
-  const quoteWarnings: { stage: number; text: string }[] = [];
-  if (!accountPicked) quoteWarnings.push({ stage: 1, text: sourceRequest ? `No account matches ${sourceRequest.companyName || sourceRequest.clientName || "the client"} yet. Pick or create it.` : "Pick the client account." });
+  const quoteWarnings: { stage: number; text: string; addAccount?: boolean }[] = [];
+  if (!accountPicked)
+    quoteWarnings.push(
+      sourceRequest
+        ? { stage: 1, text: `${sourceRequest.companyName || sourceRequest.clientName || "The client"} is not in your accounts yet (added by the Curator). Add it, or pick an existing account.`, addAccount: true }
+        : { stage: 1, text: "Pick the client account." }
+    );
   if (!leadPaxName.trim()) quoteWarnings.push({ stage: 1, text: "The Authorised Owner is missing." });
   displayLegs.forEach((l: any, i) => {
     if (!l.origin?.icao || !l.destination?.icao) quoteWarnings.push({ stage: 2, text: `Leg ${i + 1} needs both airports.` });
@@ -5639,6 +5710,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               </option>
             ))}
           </select>
+          {!accountPicked && sourceRequest && (
+            <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span className="mu">Not in your accounts yet · entered by the Curator.</span>
+              <button type="button" className="btn sm" onClick={addRequestClientToAccounts} disabled={addingAccount}>
+                {addingAccount ? "Adding…" : "+ Add to accounts"}
+              </button>
+            </div>
+          )}
         </div>
         <div>
           <label className="f">Authorised owner</label>
@@ -5795,7 +5874,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               <th style={{ width: 34 }}>Leg</th>
               <th>From</th>
               <th>To</th>
-              <th style={{ width: "13%" }}>Date</th>
+              <th style={{ width: 150 }}>Date</th>
               <th style={{ width: "10.5%" }}>Departs</th>
               <th style={{ width: "10.5%" }}>Arrives</th>
               <th style={{ width: "8.5%" }}>Pax</th>
@@ -5826,21 +5905,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                   <td>
                     <input
                       className="in"
-                      placeholder="dd mm"
-                      value={dateDraft[i] !== undefined ? dateDraft[i] : fmtLegDate(l.flightDate)}
-                      onFocus={() => setDateDraft((d) => ({ ...d, [i]: l.flightDate ? fmtLegDate(l.flightDate) : "" }))}
-                      onChange={(e) => setDateDraft((d) => ({ ...d, [i]: e.target.value }))}
-                      onBlur={(e) => {
-                        const iso = parseLegDate(e.target.value, l.flightDate);
-                        if (iso) setLegRoute(i, "flightDate", iso);
-                        else if (e.target.value.trim()) toast("Type the date as dd mm, e.g. 18 12.", "error");
-                        setDateDraft((d) => {
-                          const n = { ...d };
-                          delete n[i];
-                          return n;
-                        });
+                      type="date"
+                      style={{ paddingRight: 6 }}
+                      title={l.flightDate ? fmtLegDate(l.flightDate) : "Flight date (dd/mm/yyyy)"}
+                      min={i > 0 && displayLegs[i - 1]?.flightDate ? displayLegs[i - 1].flightDate : undefined}
+                      value={l.flightDate && /^\d{4}-\d{2}-\d{2}$/.test(l.flightDate) ? l.flightDate : ""}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        // Only whole dates (the picker sends "" while a part is still being typed)
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(v) && Number(v.slice(0, 4)) >= 2000) setLegRoute(i, "flightDate", v);
                       }}
-                      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                     />
                   </td>
                   <td>
@@ -7269,9 +7343,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           quoteWarnings.map((w, i) => (
             <div className="row" key={`${w.stage}-${i}`}>
               <span className="s">{w.text}</span>
-              <span className="link" onClick={() => goToStage(w.stage)}>
-                Fix
-              </span>
+              {w.addAccount ? (
+                <span className="link" onClick={addRequestClientToAccounts} title="Save this client in Accounts and select it">
+                  {addingAccount ? "Adding…" : "Add to accounts"}
+                </span>
+              ) : (
+                <span className="link" onClick={() => goToStage(w.stage)}>
+                  Fix
+                </span>
+              )}
             </div>
           ))
         )}

@@ -9,6 +9,7 @@ import CharterAgreementDoc from "./CharterAgreementDoc";
 import AgreementSigningBar from "./AgreementSigningBar";
 import PassengerManifestDoc from "./PassengerManifestDoc";
 import CreditNoteDoc from "./CreditNoteDoc";
+import CreditNoteSummaryDoc from "./CreditNoteSummaryDoc";
 import BalanceStatementDoc from "./BalanceStatementDoc";
 import { downloadDocumentAsPdf } from "@/lib/pdfExporter";
 import { api } from "@/lib/api";
@@ -111,6 +112,7 @@ export default function DocumentViewerModal() {
       charter_agreement: "Charter_Agreement",
       passenger_manifest: "Passenger_Manifest",
       credit_note: "Credit_Note",
+      credit_note_summary: "Credit_Notes_Consolidated",
       balance_statement: "Balance_Statement"
     };
 
@@ -252,6 +254,7 @@ export default function DocumentViewerModal() {
     { type: "charter_agreement" as DocumentType, label: "Charter Agreement", icon: ScrollText },
     { type: "passenger_manifest" as DocumentType, label: "Manifest", icon: Users },
     { type: "credit_note" as DocumentType, label: "Credit Note", icon: RotateCcw },
+    { type: "credit_note_summary" as DocumentType, label: "Credit Notes · all", icon: RotateCcw },
     { type: "balance_statement" as DocumentType, label: "Balance", icon: Receipt },
   ];
 
@@ -410,6 +413,7 @@ export default function DocumentViewerModal() {
           )}
           {currentDoc === "passenger_manifest" && <PassengerManifestDoc booking={activeBooking} />}
           {currentDoc === "credit_note" && <CreditNoteDoc booking={activeBooking} />}
+          {currentDoc === "credit_note_summary" && <CreditNoteSummaryDoc booking={activeBooking} />}
           {currentDoc === "balance_statement" && <BalanceStatementDoc booking={activeBooking} />}
         </div>
       </div>

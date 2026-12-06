@@ -107,7 +107,9 @@ function apply(doc, settings, { feePct, reason, note, by, requestedBy }) {
       cancellationFeePct: p.feePct,
       amount: amt,
       issuedAt: now,
-      sharedWithCurator: false
+      // The cancellation is confirmed by the desk and the Curator is told: its credit notes go to the trip page
+      sharedWithCurator: true,
+      sharedAt: now
     });
     seq = bump(seq);
     left = round2(left - amt);

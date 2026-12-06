@@ -301,6 +301,14 @@ async function postFromCurator(req, t, text) {
 
 /* ─────────────────────────── top bar ─────────────────────────── */
 
+/** Credit notes the Curator sees: those the desk sent (→ Curator), older ones without the flag, and those of a confirmed trip cancellation */
+const curatorSeesCreditNote = (n, b) => {
+  if (!n || !n.number || n.direction === 'charge') return false;
+  if (n.sharedWithCurator !== false) return true;
+  const cx = (b && b.tripCancellation) || null;
+  return Boolean(cx && Array.isArray(cx.creditNotes) && cx.creditNotes.includes(n.number));
+};
+
 router.get('/me', async (req, res) => {
   const user = await User.findById(req.userId);
   if (!user) return res.status(404).json({ success: false, message: 'User not found' });
@@ -1543,7 +1551,7 @@ router.get('/trips/:id', async (req, res) => {
     });
   (b.creditNotes || [])
     // Only credit notes the desk has sent (older ones without the flag count as sent)
-    .filter((n) => n && n.direction !== 'charge' && n.number && n.sharedWithCurator !== false)
+    .filter((n) => curatorSeesCreditNote(n, b))
     .forEach((n) => {
       const m = String(n.number).match(/^CN-([A-Z0-9]+)-(\d{3}-\d+)$/i);
       documents.push({
@@ -1555,6 +1563,17 @@ router.get('/trips/:id', async (req, res) => {
         ready: true
       });
     });
+  // The consolidated credit note, once the desk has sent it
+  if (b.creditNoteSummary && b.creditNoteSummary.sharedAt) {
+    const cnCount = (b.creditNotes || []).filter((n) => curatorSeesCreditNote(n, b)).length;
+    documents.push({
+      label: `Credit notes · consolidated${cnCount ? ` (${cnCount})` : ''}`,
+      ref: docRef('CNS', g.token, v),
+      bookingId: b.id || String(b._id),
+      docType: 'credit_note_summary',
+      ready: true
+    });
+  }
   documents.push({ label: 'Flight brief', ref: null, bookingId: b.id || String(b._id), docType: 'flight_brief', ready: Boolean(b.lastBriefIssuedAt) });
   // The signature certificate of the online signing
   const signedFiles = signedFilesForRow;
@@ -2252,7 +2271,7 @@ router.get('/documents', async (req, res) => {
             });
           });
         (v.creditNotes || [])
-          .filter((n) => n && n.number && n.direction !== 'charge')
+          .filter((n) => curatorSeesCreditNote(n, v))
           .forEach((n) => {
             const m = String(n.number).match(/^CN-([A-Z0-9]+)-(\d{3}-\d+)$/i);
             desk.push({
@@ -2267,6 +2286,9 @@ router.get('/documents', async (req, res) => {
               creditNote: { number: n.number, amount: n.amount, against: n.against, reasonCategory: n.reasonCategory, issuedAt: n.issuedAt }
             });
           });
+        if (v.creditNoteSummary && v.creditNoteSummary.sharedAt) {
+          desk.push({ key: `cns-${v._id}`, label: 'Credit notes · consolidated', ref: docRef('CNS', g.token, ver), title, version: `-${ver}`, at: v.creditNoteSummary.sharedAt, bookingId: id, docType: 'credit_note_summary' });
+        }
         if (v.lastBriefIssuedAt) {
           desk.push({ key: `fb-${v._id}`, label: 'Flight brief', ref: docRef('FB', g.token, ver), title, version: `-${ver}`, at: v.lastBriefIssuedAt, bookingId: id, docType: 'flight_brief' });
         }

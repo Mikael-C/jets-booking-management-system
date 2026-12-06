@@ -246,7 +246,9 @@ async function publicView(b, { company = {}, curator = null } = {}) {
         pax: Math.max(Number(l.paxCount) || 0, (l.passengers || []).length),
         names: (l.passengers || []).map((p) => String(p.fullName || '').replace(/\s*\(lead\)\s*$/i, '')).filter(Boolean),
         pets: l.pets && (l.pets.hasPets || Number(l.pets.petCount) > 0) ? Math.max(1, Number(l.pets.petCount) || 0) : 0,
-        services: legServices(b, i + 1, l)
+        services: legServices(b, i + 1, l),
+        // The crew once the desk has assigned them (names and role only; same crew as the leg before when set so)
+        crew: crewOfLeg(legs, i)
       };
     }),
     ground,
@@ -306,6 +308,19 @@ async function savePassport(doc, { index, passportNumber, nationality, passportE
  * A passenger added by the client on the trip page: first, middle and last name. They take a seat that has no
  * name yet on each leg chosen (every leg with a free seat when none is chosen), and are saved as a contact.
  */
+const CREW_LABEL = { CMDR: 'Captain', 'F/O': 'First officer', 'Cabin Attendant': 'Flight attendant' };
+function crewOfLeg(legs, i) {
+  let k = i;
+  // "Same crew as leg before" legs may carry no crew of their own
+  while (k > 0 && !(Array.isArray(legs[k].crew) && legs[k].crew.some((c) => c && c.name)) && legs[k].sameCrewAsPreviousLeg !== false) k -= 1;
+  const crew = Array.isArray(legs[k] && legs[k].crew) ? legs[k].crew : [];
+  const order = ['CMDR', 'F/O', 'Cabin Attendant'];
+  return crew
+    .filter((c) => c && String(c.name || '').trim())
+    .sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))
+    .map((c) => ({ role: CREW_LABEL[c.role] || 'Crew', name: String(c.name).trim() }));
+}
+
 async function addPassenger(doc, { firstName, middleName, lastName, legs: legNos } = {}) {
   const first = String(firstName || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const middle = String(middleName || '').replace(/\s+/g, ' ').trim().slice(0, 60);

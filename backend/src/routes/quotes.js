@@ -549,7 +549,7 @@ router.post('/:id/send-to-curator', authorize('super_admin', 'admin', 'operation
  * A document of a booked trip goes to the Curator (prototype "→ Curator"): it shows on their trip page, a message
  * tagged with the trip lands in their conversation, and their bell rings. Nothing about the trip changes.
  */
-const SHARE_LABEL = { quotation: 'Quote', charter_agreement: 'Charter agreement', invoice: 'Invoice', credit_note: 'Credit note', flight_brief: 'Flight brief' };
+const SHARE_LABEL = { quotation: 'Quote', charter_agreement: 'Charter agreement', invoice: 'Invoice', credit_note: 'Credit note', credit_note_summary: 'Consolidated credit note', flight_brief: 'Flight brief' };
 router.post('/:id/share-with-curator', authorize('super_admin', 'admin', 'operations', 'finance'), async (req, res) => {
   const booking = await findBooking(req.params.id);
   if (!booking) return res.status(404).json({ message: 'Trip not found' });
@@ -566,6 +566,16 @@ router.post('/:id/share-with-curator', authorize('super_admin', 'admin', 'operat
       return v && (v.number === ref || v.creditNoteNumber === ref) ? { ...v, sharedWithCurator: true, sharedAt: new Date().toISOString() } : v;
     });
     booking.markModified('creditNotes');
+  }
+  // The consolidated credit note lists every credit note: sending it shows them all to the Curator
+  if (kind === 'credit_note_summary') {
+    const at = new Date().toISOString();
+    booking.creditNotes = (booking.creditNotes || []).map((n) => {
+      const v = n && typeof n.toObject === 'function' ? n.toObject() : n;
+      return v && v.direction !== 'charge' && v.sharedWithCurator === false ? { ...v, sharedWithCurator: true, sharedAt: at } : v;
+    });
+    booking.markModified('creditNotes');
+    booking.set('creditNoteSummary', { ref, sharedAt: at, sharedBy: by });
   }
   await booking.save();
   // Which document exactly: its reference, and for an invoice or credit note the amount (and due date)

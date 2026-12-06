@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useAviation } from "@/lib/aviationContext";
 import { countriesList } from "@/data/countries";
+import NationalitySelect from "@/components/ui/NationalitySelect";
 import { joinName, nameOk, newContactRecord, personFullName } from "@/lib/personName";
 import type { ContactRecord } from "@/types/aviation";
 
@@ -208,14 +209,7 @@ export default function NewContactModal({
             </div>
             <div>
               <label className={lbCls}>Nationality</label>
-              <select className={inCls} value={f.nationality} onChange={(e) => set("nationality", e.target.value)}>
-                <option value="">Choose</option>
-                {countriesList.map((c) => (
-                  <option key={c.code} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <NationalitySelect className={inCls} value={f.nationality} onChange={(v) => set("nationality", v)} />
             </div>
             <div>
               <label className={lbCls}>Gender</label>

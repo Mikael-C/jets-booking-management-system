@@ -47,7 +47,7 @@ import { getQuoteIterationGroupKey } from "@/lib/quoteIterations";
 import { extractFeToken } from "@/lib/idGenerator";
 import { personFullName } from "@/lib/personName";
 
-export type DocumentType = "quotation" | "invoice" | "flight_brief" | "charter_agreement" | "passenger_manifest" | "credit_note" | "balance_statement";
+export type DocumentType = "quotation" | "invoice" | "flight_brief" | "charter_agreement" | "passenger_manifest" | "credit_note" | "credit_note_summary" | "balance_statement";
 
 export interface UserProfile {
   id?: string;

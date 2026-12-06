@@ -7,6 +7,8 @@ import { useAviation } from "@/lib/aviationContext";
 import NewContactModal from "./NewContactModal";
 import { ContactRecord, PetRecord, BioIdType } from "@/types/aviation";
 import { countriesList } from "@/data/countries";
+import NationalitySelect from "@/components/ui/NationalitySelect";
+import PetsDirectory from "@/components/admin/PetsDirectory";
 import { personFullName } from "@/lib/personName";
 import NameFields from "@/components/ui/NameFields";
 
@@ -31,6 +33,15 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPill, setFilterPill] = useState<"all" | "authorised" | "passengers" | "agents">("all");
   const [accountFilter, setAccountFilter] = useState("all");
+  const petCount = contacts.reduce((n, c) => n + ((c as any).pets || []).length, 0);
+  // Contacts list: people or the pets directory (/contacts?view=pets)
+  const [listView, setListView] = useState<"people" | "pets">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "pets" ? "pets" : "people"
+  );
+  const switchList = (v: "people" | "pets") => {
+    setListView(v);
+    if (typeof window !== "undefined") window.history.replaceState(null, "", v === "pets" ? "/contacts?view=pets" : "/contacts");
+  };
 
   // Passport inline edit state
   const [passportNumber, setPassportNumber] = useState("");
@@ -155,12 +166,13 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
     }
   };
 
-  const handleSavePassport = () => {
+  const handleSavePassport = (nat?: string) => {
     if (!activeContact) return;
+    const nationalityNow = nat !== undefined ? nat || "Choose" : nationality;
     const hasDoc = passportNumber.trim() !== "" && passportNumber.trim().toLowerCase() !== "not provided";
     updateContact(activeContact.id, {
       hasPassport: hasDoc,
-      nationality: nationality !== "Choose" ? nationality : activeContact.nationality,
+      nationality: nationalityNow !== "Choose" ? nationalityNow : activeContact.nationality,
       passportDetails: {
         passportNumber: hasDoc ? passportNumber : "",
         issuingCountry: issuingCountry !== "Choose country" ? issuingCountry : activeContact.country,
@@ -342,7 +354,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     )}
                     <button
                       type="button"
-                      onClick={handleSavePassport}
+                      onClick={() => handleSavePassport()}
                       className="bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 text-xs font-medium px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
                     >
                       Upload copy
@@ -361,7 +373,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                       type="text"
                       value={passportNumber}
                       onChange={(e) => setPassportNumber(e.target.value)}
-                      onBlur={handleSavePassport}
+                      onBlur={() => handleSavePassport()}
                       className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400"
                     />
                   </div>
@@ -375,7 +387,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                       onChange={(e) => {
                         setIssuingCountry(e.target.value);
                       }}
-                      onBlur={handleSavePassport}
+                      onBlur={() => handleSavePassport()}
                       className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400"
                     >
                       <option value="Choose country">Choose country</option>
@@ -396,7 +408,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                       placeholder="DD.MM.YYYY"
                       value={issueDate}
                       onChange={(e) => setIssueDate(e.target.value)}
-                      onBlur={handleSavePassport}
+                      onBlur={() => handleSavePassport()}
                       className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400"
                     />
                   </div>
@@ -410,7 +422,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                       placeholder="DD.MM.YYYY"
                       value={expiryDate}
                       onChange={(e) => setExpiryDate(e.target.value)}
-                      onBlur={handleSavePassport}
+                      onBlur={() => handleSavePassport()}
                       className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400"
                     />
                   </div>
@@ -425,7 +437,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                       placeholder="DD.MM.YYYY"
                       value={dateOfBirth}
                       onChange={(e) => setDateOfBirth(e.target.value)}
-                      onBlur={handleSavePassport}
+                      onBlur={() => handleSavePassport()}
                       className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400"
                     />
                   </div>
@@ -438,7 +450,7 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                       type="text"
                       value={placeOfBirth}
                       onChange={(e) => setPlaceOfBirth(e.target.value)}
-                      onBlur={handleSavePassport}
+                      onBlur={() => handleSavePassport()}
                       className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400"
                     />
                   </div>
@@ -447,21 +459,14 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
                     <label className="block text-[12px] font-semibold text-gray-400 uppercase tracking-wider mb-1">
                       NATIONALITY
                     </label>
-                    <select
-                      value={nationality}
-                      onChange={(e) => {
-                        setNationality(e.target.value);
+                    <NationalitySelect
+                      value={nationality === "Choose" ? "" : nationality}
+                      onChange={(v) => {
+                        setNationality(v || "Choose");
+                        handleSavePassport(v);
                       }}
-                      onBlur={handleSavePassport}
                       className="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400"
-                    >
-                      <option value="Choose">Choose</option>
-                      {countriesList.map((c) => (
-                        <option key={c.name} value={c.name}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
 
@@ -674,21 +679,8 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
         {/* Tab 3: PETS */}
         {activeTab === "pets" && (
           <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-4">
-            <h2 className="text-sm font-bold text-gray-900">Registered Pets & Service Animals</h2>
-            {activeContact.pets && activeContact.pets.length > 0 ? (
-              <div className="divide-y divide-gray-100">
-                {activeContact.pets.map((pet) => (
-                  <div key={pet.id} className="py-3 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-bold text-gray-900">{pet.petName} ({pet.petType})</div>
-                      <div className="text-gray-500">{pet.breed} · {pet.weightKg} kg · {pet.specialCareNotes}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-gray-400">No pets currently registered with this passenger.</p>
-            )}
+            <h2 className="text-sm font-bold text-gray-900">Pets</h2>
+            <PetsDirectory ownerId={activeContact.id} />
           </div>
         )}
 
@@ -891,12 +883,32 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
     <div className="space-y-5 max-w-6xl mx-auto pb-12">
       {/* Title */}
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Contacts</h1>
-        <button type="button" onClick={() => setNewContactOpen(true)} className="px-3.5 py-1.5 rounded-lg bg-[#111827] text-white text-xs font-semibold hover:bg-black shadow-sm">
-          + New contact
-        </button>
+        <div className="flex items-center gap-4">
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Contacts</h1>
+          <div className="flex items-center bg-gray-100 rounded-lg p-0.5 text-xs font-semibold">
+            {(["people", "pets"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => switchList(v)}
+                className={`px-3 py-1 rounded-md transition-all ${listView === v ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}
+              >
+                {v === "people" ? "People" : `Pets${petCount ? ` ${petCount}` : ""}`}
+              </button>
+            ))}
+          </div>
+        </div>
+        {listView === "people" && (
+          <button type="button" onClick={() => setNewContactOpen(true)} className="px-3.5 py-1.5 rounded-lg bg-[#111827] text-white text-xs font-semibold hover:bg-black shadow-sm">
+            + New contact
+          </button>
+        )}
       </div>
       <NewContactModal open={isNewContactOpen} onClose={() => setNewContactOpen(false)} onCreated={(c) => handleOpenContact(c)} />
+      {listView === "pets" ? (
+        <PetsDirectory />
+      ) : (
+      <>
 
       {/* Top Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1093,6 +1105,8 @@ export default function ContactsView({ selectedContactId }: ContactsViewProps = 
           <span>Create a private account with this person as authorised owner (Accounts → New account); history kept, no duplicate</span>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }
