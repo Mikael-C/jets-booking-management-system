@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { preloadAirportDirectory } from "@/lib/airportDirectory";
 import LoginScreen from "@/components/auth/LoginScreen";
@@ -80,7 +80,23 @@ export function Crumb({ parts }: { parts: (string | [string, string])[] }) {
 }
 
 export default function AppShell({ children, navKey, crumb }: AppShellProps) {
-  const { isAuthenticated, sessionChecked, currentUser, setActiveNav, role, activeNav } = useAviation();
+  const { isAuthenticated, sessionChecked, currentUser, setActiveNav, role, activeNav, isDocumentModalOpen, activeBooking } = useAviation();
+  // Documents open in the page on the desk, not as a pop-up (P2-10); the page underneath keeps its state
+  const docInPage = Boolean(isDocumentModalOpen && activeBooking);
+  const { closeDocument } = useAviation();
+  const shellPath = usePathname();
+  // Going to another page closes the document shown in the page
+  const lastPathRef = React.useRef(shellPath);
+  useEffect(() => {
+    if (lastPathRef.current !== shellPath) {
+      lastPathRef.current = shellPath;
+      if (isDocumentModalOpen) closeDocument();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shellPath]);
+  useEffect(() => {
+    if (docInPage && typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }, [docInPage]);
   const router = useRouter();
   const [pageCrumb, setPageCrumb] = useState<React.ReactNode | null>(null);
   const [chanCrumb, setChanCrumb] = useState<React.ReactNode | null>(null);
@@ -135,12 +151,12 @@ export default function AppShell({ children, navKey, crumb }: AppShellProps) {
             </div>
           </div>
           <ChannelBar onCrumb={setChanCrumb} />
-          {children}
+          {docInPage && <DocumentViewerModal inline />}
+          <div style={{ display: docInPage ? "none" : "contents" }}>{children}</div>
         </main>
       </div>
 
       {/* Global Modals & Drawers */}
-      <DocumentViewerModal />
       <BookingDetailDrawer />
       <ChecklistDrawer />
       <NewQuoteModal />

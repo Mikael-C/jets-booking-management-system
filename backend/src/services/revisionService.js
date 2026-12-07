@@ -34,12 +34,24 @@ const paxOf = (b) =>
   Number(b.passengerCount) ||
   0;
 
+/** Seats booked per leg: from the leg's count, else its named passengers */
+const legPax = (b) => liveLegs(b).map((l) => Number(l.paxCount) || (Array.isArray(l.passengers) ? l.passengers.length : 0) || 0);
+
+// Aircraft and operator as flown: per leg when the legs carry their own, else the version's
 const aircraftOf = (b) => {
+  const perLeg = liveLegs(b).map((l) => (l.aircraft && (l.aircraft.model || l.aircraft.name)) || l.aircraftName || '').filter(Boolean);
+  if (perLeg.length) return [...new Set(perLeg)].join(' / ');
   const a = b.aircraft || {};
   return [a.model || a.name || a.type || '', a.registration || ''].filter(Boolean).join(' · ');
 };
 
-const operatorOf = (b) => (b.operator && (b.operator.companyName || b.operator.name)) || '';
+const operatorOf = (b) => {
+  const perLeg = liveLegs(b).map((l) => l.operatorName || (l.operator && (l.operator.companyName || l.operator.name)) || '').filter(Boolean);
+  const fromLegOps = Array.isArray(b.legOperators) ? b.legOperators.map((o) => (o && (o.operatorName || o.name)) || '').filter(Boolean) : [];
+  const list = perLeg.length ? perLeg : fromLegOps;
+  if (list.length) return [...new Set(list)].join(' / ');
+  return (b.operator && (b.operator.companyName || b.operator.name)) || '';
+};
 
 const totalOf = (b) => round2(b.pricing && b.pricing.totalFlightPrice);
 
@@ -94,16 +106,31 @@ function differences(a, b, { short = false } = {}) {
     if (prev.time && leg.time && prev.time !== leg.time) out.push(short ? `Departure ${prev.time} → ${leg.time}` : `${leg.route}: departure ${prev.time} → ${leg.time}`);
   });
 
-  const aa = aircraftOf(a);
-  const ab = aircraftOf(b);
-  if (aa !== ab && (aa || ab)) out.push(`Aircraft: ${aa || '—'} → ${ab || '—'}`);
-  const oa = operatorOf(a);
-  const ob = operatorOf(b);
-  if (oa !== ob && (oa || ob)) out.push(`Operator: ${oa || '—'} → ${ob || '—'}`);
+  // The label says what actually changed (P2-5): a choice between options is "option B chosen", not an
+  // aircraft change; passengers are compared leg by leg
+  const optionsBefore = a.quoteKind === 'options' && Array.isArray(a.options) && a.options.length > 1;
+  const chose = b.chosenOption && (optionsBefore || b.chosenOption !== a.chosenOption);
+  if (chose) out.push(`Option ${b.chosenOption} chosen`);
+  if (!chose) {
+    const aa = aircraftOf(a);
+    const ab = aircraftOf(b);
+    if (aa && ab && aa !== ab) out.push(`Aircraft: ${aa} → ${ab}`);
+    const oa = operatorOf(a);
+    const ob = operatorOf(b);
+    if (oa && ob && oa !== ob) out.push(`Operator: ${oa} → ${ob}`);
+  }
 
-  const pa = paxOf(a);
-  const pb = paxOf(b);
-  if (pa !== pb && pb) out.push(`Passengers: ${pa} → ${pb}`);
+  const lpa = legPax(a);
+  const lpb = legPax(b);
+  if (lpa.length === lpb.length && lpb.length > 0) {
+    lpb.forEach((n, i) => {
+      if (n && lpa[i] !== n) out.push(`${lpb.length > 1 ? `Leg ${i + 1} passengers` : 'Passengers'} ${lpa[i] || 0} → ${n}`);
+    });
+  } else {
+    const pa = paxOf(a);
+    const pb = paxOf(b);
+    if (pa !== pb && pb) out.push(`Passengers: ${pa} → ${pb}`);
+  }
 
   const sa = servicesOf(a);
   const sb = servicesOf(b);

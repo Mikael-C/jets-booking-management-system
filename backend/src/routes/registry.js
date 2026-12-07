@@ -368,6 +368,7 @@ async function loadTrip(req, res) {
     }
   }
   if (ensureLedger(doc)) await doc.save();
+  res.locals.tripToken = String(doc.tripId || doc.tripNumber || doc.quoteReference || '');
   return doc;
 }
 
@@ -458,7 +459,8 @@ router.post('/trips/:id/invoices', async (req, res) => {
     currency: l.currency,
     versionLabel: l.versionLabel,
     issuedAt: new Date().toISOString(),
-    dueDate: req.body.dueDate || (dep ? new Date(dep.getTime() - 2 * DAY).toISOString() : null),
+    // Later invoices are due on issue (Obi: 100 % on signature); never a date before the issue day
+    dueDate: req.body.dueDate && new Date(req.body.dueDate).getTime() >= new Date(new Date().toISOString().slice(0, 10)).getTime() ? req.body.dueDate : new Date().toISOString(),
     status: 'open',
     reminders: []
   };
@@ -496,7 +498,9 @@ router.post('/trips/:id/invoices/:number/reissue', async (req, res) => {
     internalNote: `Open balance moved to a new invoice`,
     amount: balance,
     issuedAt: now,
-    sharedWithCurator: false
+    // Issued documents go to the Curator's trip page with a message (P1-7)
+    sharedWithCurator: true,
+    sharedAt: now
   };
   doc.creditNotes = [note, ...(doc.creditNotes || [])];
   const tmp = computeLedger(doc.toObject());
@@ -509,7 +513,7 @@ router.post('/trips/:id/invoices/:number/reissue', async (req, res) => {
     currency: l.currency,
     versionLabel: l.versionLabel,
     issuedAt: now,
-    dueDate: inv.dueDate || new Date(Date.now() + 7 * DAY).toISOString(),
+    dueDate: new Date().toISOString(),
     status: 'open',
     reissuedFrom: inv.number,
     reminders: []
@@ -583,8 +587,9 @@ router.post('/trips/:id/credit-notes', async (req, res) => {
     cancellationFeePct: Number(req.body.cancellationFeePct) || 0,
     amount: fullCredit,
     issuedAt: now,
-    // Stays with the desk until it is sent ("→ Curator" on the Documents tab)
-    sharedWithCurator: false
+    // Issued documents go to the Curator's trip page with a message, as invoices do (P1-7)
+    sharedWithCurator: true,
+    sharedAt: now
   });
   doc.creditNotes = [...notes, ...(doc.creditNotes || [])];
   let remainderInvoice = null;
@@ -601,7 +606,7 @@ router.post('/trips/:id/credit-notes', async (req, res) => {
         currency: l.currency,
         versionLabel: l.versionLabel,
         issuedAt: now,
-        dueDate: new Date(Date.now() + 7 * DAY).toISOString(),
+        dueDate: new Date().toISOString(),
         status: 'open',
         reminders: []
       };
@@ -609,12 +614,26 @@ router.post('/trips/:id/credit-notes', async (req, res) => {
     }
   }
   if (req.body.reasonCategory === 'Cancellation' && req.body.cancelTrip) {
+    // A cancelled trip keeps its version live (isCancelled means "replaced by a newer version" and would hide it)
     doc.status = 'cancelled';
-    doc.isCancelled = true;
     doc.cancellationReason = req.body.internalNote || 'Cancelled by client';
+    if (!doc.tripCancellation) {
+      doc.set('tripCancellation', {
+        at: now,
+        by: (req.user && (req.user.name || req.user.email)) || 'Desk',
+        reason: 'Cancelled by client',
+        note: req.body.internalNote || '',
+        feePct: Number(req.body.cancellationFeePct) || 0,
+        creditNotes: notes.map((n) => n.number)
+      });
+    }
   }
   await audit(req, 'CREDIT_NOTE_ISSUED', doc.id || doc._id, `Credit note ${notes[0].number} · ${fullCredit} against ${against.number}${remainderInvoice ? ` · invoice ${remainderInvoice.number} for ${remainderInvoice.amount}` : ''}`);
   await saveAndRespond(doc, res);
+  tellCurator(doc, req, {
+    title: `New credit note ${notes[0].number}`,
+    text: `Credit note ${notes[0].number} · ${moneyText(fullCredit, l.currency)} against ${against.number}${req.body.reasonCategory ? ` (${req.body.reasonCategory})` : ''} is on ${String(doc.tripId || 'the trip').toUpperCase()} under Documents.`
+  });
   if (remainderInvoice) {
     tellCurator(doc, req, {
       title: `New invoice ${remainderInvoice.number}`,
@@ -680,6 +699,10 @@ router.post('/trips/:id/cancellation/request', async (req, res) => {
 });
 
 router.post('/trips/:id/cancellation/confirm', async (req, res) => {
+  res.on('finish', () => {
+    // Handled: the "Cancellation requested" bell entries are done for everyone (P2-15)
+    if (res.statusCode < 400) require('../services/notificationService').resolveNotifications(res.locals.tripToken, { events: ['cancellation_requested'] }).catch(() => {});
+  });
   if (!isDesk(req)) return res.status(403).json({ success: false, message: 'Only the desk confirms a cancellation' });
   const doc = await loadTrip(req, res);
   if (!doc) return;
@@ -711,6 +734,9 @@ router.post('/trips/:id/cancellation/confirm', async (req, res) => {
 });
 
 router.post('/trips/:id/cancellation/decline', async (req, res) => {
+  res.on('finish', () => {
+    if (res.statusCode < 400) require('../services/notificationService').resolveNotifications(res.locals.tripToken, { events: ['cancellation_requested'] }).catch(() => {});
+  });
   if (!isDesk(req)) return res.status(403).json({ success: false, message: 'Only the desk answers a cancellation request' });
   const doc = await loadTrip(req, res);
   if (!doc) return;
@@ -800,32 +826,55 @@ router.post('/trips/:id/invoices/:number/payment-link', async (req, res) => {
   const inv = l.invoices.find((i) => i.number === req.params.number);
   if (!inv) return res.status(404).json({ success: false, message: 'Invoice not found' });
   if (!(inv.open > 0)) return res.status(400).json({ success: false, message: 'This invoice has nothing left to pay' });
+  // Bank transfer or card (P2-8): a card link adds the card fee from Settings (3.5 %) and turns the invoice
+  // green when Stripe confirms; a bank link shows the company's bank details (never the operator's)
+  const st = await require('../services/settingsService').getSettings();
+  const method = req.body && req.body.method === 'card' ? 'card' : 'bank';
+  const cardFeePct = Number(st.pricing && st.pricing.cardFeePercent != null ? st.pricing.cardFeePercent : 3.5) || 0;
+  const banks = Array.isArray(st.bankAccounts) ? st.bankAccounts : [];
+  const bankOk = banks.some((a) => a && String(a.iban || a.accountNumber || '').trim() && (!a.currency || a.currency === l.currency || a.isDefault));
+  if (method === 'bank' && !bankOk) {
+    return res.status(400).json({
+      success: false,
+      message: `Add the company bank account (${l.currency}) in Settings → Company before creating a pay link. The client pays ${((st.company || {}).legalEntity || (st.company || {}).name || 'the company')}, never the operator.`,
+    });
+  }
+  if (method === 'card' && !process.env.STRIPE_SECRET_KEY) {
+    return res.status(400).json({ success: false, message: 'Card payments are not set up yet (the Stripe key is missing on the server). Send a bank transfer link instead.' });
+  }
   const existing = (doc.invoices || []).find((i) => i.number === inv.number);
   const token = (existing && existing.paymentLink && existing.paymentLink.token) || crypto.randomBytes(18).toString('base64url');
   const base = frontendBase(req);
   const payPage = `${base}/pay/${token}`;
   let provider = 'Bank transfer';
   let checkout = null;
-  try {
-    checkout = await createStripeCheckout({
-      amount: inv.open,
-      currency: l.currency,
-      description: `${inv.number} · ${inv.purpose || 'Charter'} · TRI-${l.tripToken}`,
-      successUrl: `${payPage}?paid=1`,
-      cancelUrl: payPage,
-      metadata: { bookingId: l.bookingId, invoiceNumber: inv.number, token }
-    });
-    if (checkout) provider = 'Stripe';
-  } catch (err) {
-    checkout = null; // card checkout unavailable: the link still offers bank transfer and proof upload
+  const cardAmount = round2(inv.open * (1 + cardFeePct / 100));
+  if (method === 'card') {
+    try {
+      checkout = await createStripeCheckout({
+        amount: cardAmount,
+        currency: l.currency,
+        description: `${inv.number} · ${inv.purpose || 'Charter'} · TRI-${l.tripToken}${cardFeePct ? ` · incl. card fee ${cardFeePct} %` : ''}`,
+        successUrl: `${payPage}?paid=1`,
+        cancelUrl: payPage,
+        metadata: { bookingId: l.bookingId, invoiceNumber: inv.number, token, baseAmount: String(inv.open), cardFeePct: String(cardFeePct) }
+      });
+      if (checkout) provider = 'Stripe';
+    } catch (err) {
+      return res.status(502).json({ success: false, message: 'The card checkout could not be created at Stripe. Try again, or send a bank transfer link.' });
+    }
   }
   const link = {
     token,
     url: payPage,
+    method,
     provider,
     checkoutUrl: checkout ? checkout.url : '',
     checkoutId: checkout ? checkout.id : '',
     amount: inv.open,
+    cardFeePct: method === 'card' ? cardFeePct : 0,
+    cardAmount: method === 'card' ? cardAmount : 0,
+    bankReady: bankOk,
     currency: l.currency,
     createdAt: new Date().toISOString(),
     createdBy: req.user?.email || ''
@@ -834,7 +883,7 @@ router.post('/trips/:id/invoices/:number/payment-link', async (req, res) => {
   await audit(req, 'PAYMENT_LINK_CREATED', doc.id || doc._id, `Payment link for ${inv.number} · ${inv.open}`);
   doc.markModified('invoices');
   await doc.save();
-  res.json({ success: true, data: { url: payPage, provider, checkoutUrl: link.checkoutUrl, amount: inv.open, currency: l.currency, invoiceNumber: inv.number } });
+  res.json({ success: true, data: { url: payPage, provider, method, checkoutUrl: link.checkoutUrl, amount: inv.open, cardAmount: link.cardAmount, cardFeePct: link.cardFeePct, currency: l.currency, invoiceNumber: inv.number } });
 });
 
 router.post('/trips/:id/invoices/:number/remind', async (req, res) => {

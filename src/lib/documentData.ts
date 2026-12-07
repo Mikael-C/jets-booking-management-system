@@ -75,6 +75,25 @@ export interface Party {
   phone: string;
 }
 
+/** Accounts known to the app, so a document can print the ACC number for an account stored by its id (P2-10) */
+let DOC_ACCOUNTS: any[] = [];
+export function setDocAccounts(list: any[]) {
+  DOC_ACCOUNTS = Array.isArray(list) ? list : [];
+}
+const looksInternal = (x: string) => /^[a-f0-9]{24}$/i.test(x) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(x) || /^[a-f0-9]{16,}$/i.test(x);
+/** The client's account number as printed (ACC-…), never an internal id */
+export function accountNo(b: Booking): string {
+  const c: any = b.client || {};
+  const raw = [(b as any).clientAccountNumber, b.accountNumber, c.accountNumber, (b as any).accountId].map((x) => String(x || "").trim()).filter(Boolean);
+  const acc = raw.find((x) => /^ACC-/i.test(x));
+  if (acc) return acc.toUpperCase();
+  for (const x of raw) {
+    const hit = DOC_ACCOUNTS.find((a: any) => a && (a.id === x || a._id === x || a.accountNumber === x));
+    if (hit && hit.accountNumber) return String(hit.accountNumber);
+  }
+  return raw.find((x) => !looksInternal(x)) || "";
+}
+
 export function clientParty(b: Booking): Party {
   const c: any = b.client || {};
   const name = c.companyName || c.fullName || "";
@@ -84,7 +103,8 @@ export function clientParty(b: Booking): Party {
     name,
     attn: person ? `${person}${title ? `, ${title}` : ""}` : "",
     lines: [c.streetAddress, c.cityPostalCountry].filter((x: string) => x && String(x).trim()),
-    account: b.accountNumber || c.accountNumber || "",
+    // An internal id (24 hex) is never printed as the account number (P2-10)
+    account: accountNo(b),
     email: c.email || "",
     phone: c.phone || ""
   };
@@ -100,7 +120,16 @@ export function representative(b: Booking, users: any[] = [], company?: AppSetti
       phone: (u && u.phone) || (b as any).agentPhone || ""
     };
   }
-  return { name: company?.representativeName || "", email: company?.email || "", phone: company?.phone || "" };
+  // Direct client (D-3): the desk owner of the trip (who made the quote), else the first on the direct-client
+  // duty rota, else the company's representative; never a placeholder
+  const ownerEmail = String((b as any).createdByEmail || (b as any).ownerEmail || "").toLowerCase();
+  const rota: string[] = Array.isArray((company as any)?.__rota) ? (company as any).__rota : [];
+  const owner =
+    (ownerEmail && users.find((x) => String(x?.email || "").toLowerCase() === ownerEmail)) ||
+    (rota.length ? users.find((x) => rota.includes(String(x?._id || x?.id || ""))) : null) ||
+    null;
+  if (owner && owner.name) return { name: owner.name, email: owner.email || company?.email || "", phone: owner.phone || company?.phone || "" };
+  return { name: company?.representativeName || company?.name || "", email: company?.email || "", phone: company?.phone || "" };
 }
 
 /* ───────────── legs ───────────── */

@@ -110,7 +110,8 @@ router.get('/', async (req, res) => {
   const requests = open.filter((i) => i.category === 'request');
   const rechecks = open.filter(isRecheck);
   const curatorTasks = open.filter(isCurator);
-  const directTasks = open.filter((i) => !isCurator(i) && (i.category === 'request' || isRecheck(i)));
+  // Direct clients: what the Direct clients page lists (new direct requests); rechecks count under Quotes (P2-15)
+  const directTasks = open.filter((i) => !isCurator(i) && i.category === 'request');
   const role = req.user.role;
   const sales = role === 'super_admin' || role === 'admin';
 

@@ -37,9 +37,29 @@ function merge(base, over) {
   return out;
 }
 
+/**
+ * Obi's decision (6 Dec 2026): the cancellation boundary is 72 hours, not 48. Applied once to the stored
+ * policy (a later change in Settings is kept): a 2-day (48 h) boundary becomes 3 days (72 h).
+ */
+async function applyCancellation72h(doc) {
+  const v = (doc && doc.value) || null;
+  if (!v || (v.migrations && v.migrations.cancellation72h) || !Array.isArray(v.cancellationPolicy)) return doc;
+  const policy = v.cancellationPolicy.map((st) => {
+    if (!st || typeof st !== 'object') return st;
+    const out = { ...st };
+    if (Number(out.daysPriorMin) === 2) out.daysPriorMin = 3;
+    if (Number(out.daysPriorMax) === 2) out.daysPriorMax = 3;
+    if (typeof out.description === 'string') out.description = out.description.replace(/48 hours to 7 days/i, '7 days to 72 hours').replace(/48 hours/gi, '72 hours');
+    return out;
+  });
+  const value = { ...v, cancellationPolicy: policy, migrations: { ...(v.migrations || {}), cancellation72h: new Date().toISOString() } };
+  await AppSetting.updateOne({ key: 'app' }, { $set: { value } }).catch(() => {});
+  return { ...doc, value };
+}
+
 async function getSettings() {
   if (cache && Date.now() - cacheAt < 30000) return cache;
-  const doc = await AppSetting.findOne({ key: 'app' }).lean();
+  const doc = await applyCancellation72h(await AppSetting.findOne({ key: 'app' }).lean());
   cache = merge(DEFAULTS, (doc && doc.value) || {});
   cacheAt = Date.now();
   return cache;

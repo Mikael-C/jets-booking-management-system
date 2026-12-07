@@ -52,6 +52,15 @@ const SEED = [
   { code: 'NG-VAT-DOM', jurisdiction: 'Nigeria', rate: 7.5, wording: 'Nigerian VAT 7.5 % on domestic passenger transport.', source: 'Seed · to confirm' },
   { code: 'CH-VAT-DOM', jurisdiction: 'Switzerland', rate: 8.1, wording: 'Swiss VAT 8.1 % on domestic passenger transport.', source: 'Seed · to confirm' },
   { code: 'GB-VAT-DOM', jurisdiction: 'United Kingdom', rate: 20, wording: 'UK VAT 20 % on domestic passenger transport.', source: 'Seed · to confirm' },
+  { code: 'AT-VAT-SVC', jurisdiction: 'Austria', appliesTo: 'services', rate: 20, wording: 'Austrian VAT 20 % on services provided in Austria (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'DE-VAT-SVC', jurisdiction: 'Germany', appliesTo: 'services', rate: 19, wording: 'German VAT 19 % on services provided in Germany (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'FR-VAT-SVC', jurisdiction: 'France', appliesTo: 'services', rate: 20, wording: 'French VAT 20 % on services provided in France (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'IT-VAT-SVC', jurisdiction: 'Italy', appliesTo: 'services', rate: 22, wording: 'Italian VAT 22 % on services provided in Italy (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'ES-VAT-SVC', jurisdiction: 'Spain', appliesTo: 'services', rate: 21, wording: 'Spanish VAT 21 % on services provided in Spain (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'MT-VAT-SVC', jurisdiction: 'Malta', appliesTo: 'services', rate: 18, wording: 'Maltese VAT 18 % on services provided in Malta (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'NG-VAT-SVC', jurisdiction: 'Nigeria', appliesTo: 'services', rate: 7.5, wording: 'Nigerian VAT 7.5 % on services provided in Nigeria (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'CH-VAT-SVC', jurisdiction: 'Switzerland', appliesTo: 'services', rate: 8.1, wording: 'Swiss VAT 8.1 % on services provided in Switzerland (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
+  { code: 'GB-VAT-SVC', jurisdiction: 'United Kingdom', appliesTo: 'services', rate: 20, wording: 'UK VAT 20 % on services provided in the United Kingdom (ground transfers, meet and assist).', source: 'Seed · to confirm (services on the ground, P2-11)' },
   {
     code: 'US-FET-DOM',
     jurisdiction: 'United States',
@@ -82,7 +91,14 @@ const SEED = [
 
 async function ensureSeed() {
   const count = await TaxRule.countDocuments({});
-  if (count > 0) return;
+  if (count > 0) {
+    // Rows added after the first seed (services on the ground, P2-11): added once, "to confirm", never overwritten
+    const later = SEED.filter((r) => r.appliesTo === 'services');
+    const have = await TaxRule.find({ code: { $in: later.map((r) => r.code) } }).select('code').lean();
+    const missing = later.filter((r) => !have.some((h) => h.code === r.code));
+    if (missing.length) await TaxRule.insertMany(missing.map((r) => ({ ...r, history: [{ at: new Date(), by: 'system', what: 'Seed row' }] })), { ordered: false }).catch(() => {});
+    return;
+  }
   await TaxRule.insertMany(SEED.map((r) => ({ ...r, history: [{ at: new Date(), by: 'system', what: 'Seed row' }] })), { ordered: false }).catch(() => {});
 }
 

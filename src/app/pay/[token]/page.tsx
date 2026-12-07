@@ -18,6 +18,11 @@ interface PayInfo {
   card: boolean;
   checkoutUrl: string;
   bank: { accountHolder: string; bankName: string; iban: string; bic: string; reference: string };
+  bankReady?: boolean;
+  payee?: string;
+  method?: string;
+  cardFeePct?: number;
+  cardAmount?: number;
 }
 
 const MAX_FILE = 5 * 1024 * 1024;
@@ -117,13 +122,17 @@ export default function PayPage({ params }: { params: { token: string } }) {
                 href={info.checkoutUrl}
                 className="block w-full text-center bg-[#0B1320] hover:bg-slate-800 text-white px-4 py-3 rounded-lg font-semibold"
               >
-                Pay {money(info.open, info.currency)} by card
+                Pay {money(info.cardAmount && info.cardAmount > 0 ? info.cardAmount : info.open, info.currency)} by card
+                {info.cardFeePct ? <span className="block text-xs font-normal opacity-80">includes the {info.cardFeePct} % card fee</span> : null}
               </a>
             )}
 
             {info.open > 0.005 && (
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
                 <h2 className="text-lg font-bold text-slate-900 m-0">Pay by bank transfer</h2>
+                {info.bankReady === false ? (
+                  <div className="text-sm text-slate-600">Our bank details are not on this page yet. Please contact your Orbelo representative for them.</div>
+                ) : (
                 <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-y-1.5 text-sm">
                   <span className="text-slate-500">Account holder</span>
                   <span className="text-slate-900">{info.bank.accountHolder || "—"}</span>
@@ -136,6 +145,7 @@ export default function PayPage({ params }: { params: { token: string } }) {
                   <span className="text-slate-500">Reference</span>
                   <span className="text-slate-900 font-mono">{info.bank.reference}</span>
                 </div>
+                )}
 
                 <form onSubmit={sendProof} className="space-y-3 pt-2 border-t border-slate-100">
                   <div className="text-sm font-semibold text-slate-900 pt-2">Already paid? Send us the confirmation</div>

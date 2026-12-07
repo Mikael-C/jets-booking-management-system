@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
+import { useAviation } from "@/lib/aviationContext";
+import { extractFeToken } from "@/lib/idGenerator";
 
 interface InboxMessage {
   id: string;
@@ -99,6 +101,21 @@ export default function CuratorInboxPanel({
   channelHref?: (email: string) => string | null;
 }) {
   const [threads, setThreads] = useState<Thread[] | null>(null);
+  // A message keeps the tag it was written under (REQ, QUO, TRI) as history; the tag opens the live record of
+  // that trip: the trip once booked, else the latest quote, else the request (P2-16)
+  const { bookings } = useAviation();
+  const liveHref = (t: Thread): string | null => {
+    const base = threadHref(t);
+    if (!base) return null;
+    const token = extractFeToken(String(t.requestId || ""));
+    if (!token) return base;
+    const family = bookings.filter((b) => extractFeToken(b.tripId || b.tripNumber || b.quoteReference || b.id) === token && !(b as any).isDeleted);
+    if (!family.length) return base;
+    const booked = family.some((b) => b.isBooked || ["confirmed", "dispatched", "in_flight", "completed", "flown", "cancelled"].includes(String(b.status)));
+    if (booked) return `/trips/${encodeURIComponent(token)}/itinerary`;
+    const latest = [...family].filter((b) => !(b as any).isDraft).sort((a, b) => (b.quoteVersion || 1) - (a.quoteVersion || 1))[0];
+    return latest ? `/quotes/${encodeURIComponent(latest.id)}` : base;
+  };
   const [accounts, setAccounts] = useState<{ name: string; email: string; active: boolean }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -275,7 +292,7 @@ export default function CuratorInboxPanel({
       <div style={{ maxHeight: onlyEmail ? 460 : 520, overflowY: "auto" }}>
         {chat.length === 0 && <p className="s">{pinned ? "No messages on this one yet. Write the first below." : "No messages yet."}</p>}
         {chat.map((m) => {
-          const href = threadHref(m.thread);
+          const href = liveHref(m.thread);
           return (
             <div key={`${m.thread.requestId}-${m.id}`} className={`bub ${m.fromCurator ? "them" : "mine"}`}>
               {href ? (

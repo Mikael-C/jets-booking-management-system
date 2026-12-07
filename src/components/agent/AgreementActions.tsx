@@ -9,7 +9,7 @@
 import React, { useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
-import { GoldButton, Modal, fieldCls, labelCls } from "./curatorUi";
+import { GoldButton, Modal, fieldCls, labelCls, useConfirm } from "./curatorUi";
 import NameFields from "@/components/ui/NameFields";
 
 const MAX_FILE = 6 * 1024 * 1024;
@@ -31,10 +31,11 @@ export function ConfirmQuoteButton({
   className?: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [ask, confirmEl] = useConfirm();
   const confirm = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (busy) return;
-    if (!window.confirm(`Confirm ${refLabel}? The desk is told the client agrees and prepares the charter agreement.`)) return;
+    if (!(await ask(`Confirm ${refLabel}? The desk is told the client agrees and prepares the charter agreement.`, { title: "Client agrees", ok: "Yes, confirm" }))) return;
     setBusy(true);
     try {
       await api.curator.confirmQuote(quoteId);
@@ -48,14 +49,17 @@ export function ConfirmQuoteButton({
     }
   };
   return (
-    <button
-      type="button"
-      onClick={confirm}
-      disabled={busy}
-      className={`bg-[#C9A24A] hover:bg-[#D7B05A] text-[#0B121C] font-bold text-[13px] px-3.5 py-1.5 rounded-lg transition-colors disabled:opacity-50 ${className}`}
-    >
-      {busy ? "Confirming…" : "Confirm"}
-    </button>
+    <span onClick={(e) => e.stopPropagation()}>
+      {confirmEl}
+      <button
+        type="button"
+        onClick={confirm}
+        disabled={busy}
+        className={`bg-[#C9A24A] hover:bg-[#D7B05A] text-[#0B121C] font-bold text-[13px] px-3.5 py-1.5 rounded-lg transition-colors disabled:opacity-50 ${className}`}
+      >
+        {busy ? "Confirming…" : "Confirm"}
+      </button>
+    </span>
   );
 }
 

@@ -277,6 +277,16 @@ table.dense-table tbody tr.clickable-row:hover {
     display: none !important;
   }
 
+  /* A document opened in the page (desk): print only the document, not the page around it */
+  main.ob-main:has(#document-viewer-modal-backdrop) {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  main.ob-main:has(#document-viewer-modal-backdrop) > :not(#document-viewer-modal-backdrop) {
+    display: none !important;
+  }
+
   /* Reset document modal container to static flow so pagination is never clipped */
   #document-viewer-modal-backdrop {
     position: static !important;

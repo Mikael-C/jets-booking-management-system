@@ -22,6 +22,8 @@ export default function CuratorAirportInput({
   const [airports] = useAirportDirectory();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  // Keyboard: arrows move through the suggestions, Enter picks one (P3)
+  const [hi, setHi] = useState(0);
   const deferred = useDeferredValue(text);
   const box = useRef<HTMLDivElement>(null);
   const selected = useMemo(() => airports.find((a) => a.icao === value) || null, [airports, value]);
@@ -47,8 +49,26 @@ export default function CuratorAirportInput({
           setOpen(true);
           e.target.select();
         }}
+        onKeyDown={(e) => {
+          if (!open || !results.length) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setHi((h) => Math.min(results.length - 1, h + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setHi((h) => Math.max(0, h - 1));
+          } else if (e.key === "Enter" || e.key === "Tab") {
+            const a = results[Math.min(hi, results.length - 1)];
+            if (!a) return;
+            if (e.key === "Enter") e.preventDefault();
+            onChange(a.icao, a);
+            setText(airportLabel(a));
+            setOpen(false);
+          } else if (e.key === "Escape") setOpen(false);
+        }}
         onChange={(e) => {
           setText(e.target.value);
+          setHi(0);
           setOpen(true);
           const code = e.target.value.trim().toUpperCase();
           if (/^[A-Z0-9]{4}$/.test(code)) {
@@ -60,9 +80,10 @@ export default function CuratorAirportInput({
       />
       {open && results.length > 0 && (
         <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-[#111A27] border border-[#263345] rounded-xl shadow-2xl py-1.5 max-h-72 overflow-y-auto">
-          {results.map((a) => (
+          {results.map((a, i) => (
             <button
               key={a.icao}
+              onMouseEnter={() => setHi(i)}
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
@@ -70,7 +91,7 @@ export default function CuratorAirportInput({
                 setText(airportLabel(a));
                 setOpen(false);
               }}
-              className="w-full text-left px-4 py-2 hover:bg-white/[0.05] flex items-center justify-between gap-3"
+              className={`w-full text-left px-4 py-2 hover:bg-white/[0.05] flex items-center justify-between gap-3 ${i === hi ? "bg-white/[0.07]" : ""}`}
             >
               <span className="text-[14px] text-white truncate">
                 {a.city || a.name} <span className="text-[#93A1B5]">· {a.name}</span>

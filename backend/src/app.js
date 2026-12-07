@@ -45,6 +45,7 @@ const clientLinksRoutes = require('./routes/clientLinks');
 const publicTripRoutes = require('./routes/publicTrip');
 const publicQuoteRoutes = require('./routes/publicQuote');
 const publicScanRoutes = require('./routes/publicScan');
+const publicRequestRoutes = require('./routes/publicRequest');
 const signingRoutes = require('./routes/signing');
 const notificationRoutes = require('./routes/notifications');
 const auditLogRoutes = require('./routes/auditLog');
@@ -212,6 +213,7 @@ app.use('/api/payouts', authenticate, payoutsRoutes);
 app.use('/api/client-links', authenticate, clientLinksRoutes);
 app.use('/api/public/trip', publicTripRoutes); // public: the link carries a long random token
 app.use('/api/public/quote', publicQuoteRoutes); // public: the quote's signing key
+app.use('/api/public/request', publicRequestRoutes); // public: the website request form (D-1a)
 app.use('/api/public/scan', publicScanRoutes); // public: a Founding Curator's card code (renewed after every scan)
 app.use('/api/curator', authenticate, curatorPortalRoutes);
 app.use('/api/curator-inbox', authenticate, authorize('super_admin', 'admin', 'operations', 'finance'), curatorInboxRoutes);

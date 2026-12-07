@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
  *  appliesTo     domestic (departure and arrival in this country)
  *                international (any leg between two countries)
  *                segment (per passenger per domestic leg, e.g. US segment fee)
+ *                services (services on the ground in this country: transfers, meet and assist…)
  *  rateType      percent | per_pax
  *  rate          percent (10 = 10 %) or an amount per passenger
  *  status        confirmed | to_confirm  — a row "to confirm" is never used on a live document
@@ -27,7 +28,7 @@ const taxRuleSchema = new mongoose.Schema(
     code: { type: String, required: true, unique: true, trim: true, uppercase: true },
     jurisdiction: { type: String, required: true, trim: true },
     type: { type: String, enum: ['VAT', 'US_FET', 'EXEMPT', 'OUTSIDE_SCOPE'], default: 'VAT' },
-    appliesTo: { type: String, enum: ['domestic', 'international', 'segment', 'any'], default: 'domestic' },
+    appliesTo: { type: String, enum: ['domestic', 'international', 'segment', 'services', 'any'], default: 'domestic' },
     rateType: { type: String, enum: ['percent', 'per_pax'], default: 'percent' },
     rate: { type: Number, default: 0 },
     currency: { type: String, default: '' },

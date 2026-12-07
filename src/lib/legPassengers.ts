@@ -72,7 +72,27 @@ export function legPassengerView(legsRaw: any[], contacts: any[] = []): { legs: 
     (Array.isArray(l.passengers) ? l.passengers : []).forEach((p: any) => {
       const key = keyOfPassenger(p);
       if (!key) return;
+      // One record per person (P2-13): the same name without a conflicting contact is the same person
+      const nameKey = str(p.fullName).replace(/\s*\(lead\)\s*$/i, "").replace(/\s+/g, " ").toLowerCase();
       let person = byKey.get(key);
+      if (!person && nameKey) {
+        const same = people.find((x) => x.name.replace(/\s+/g, " ").toLowerCase() === nameKey && (!x.contactId || !str(p.contactId) || x.contactId === str(p.contactId)));
+        if (same) {
+          person = same;
+          byKey.set(key, same);
+        }
+      }
+      if (person) {
+        // Fill what the other entry of the same person did not have
+        const c = fromContact(p, contacts);
+        const pp = (c && (c.passportDetails || c.idDetails)) || {};
+        if (!person.contactId && str(p.contactId)) person.contactId = str(p.contactId);
+        if (!person.dob) person.dob = str(p.dateOfBirth) || str(c?.dateOfBirth) || str(c?.birthDate);
+        if (!person.nationality) person.nationality = str(p.nationality) || str(c?.nationality) || str(pp.issuingCountry) || str(pp.nationality);
+        if (!person.passport) person.passport = str(p.passportNumber) || str(pp.passportNumber) || str(pp.idNumber);
+        if (!person.expiry) person.expiry = str(p.passportExpiry) || str(pp.expirationDate);
+        if (p.isLeadPassenger) person.lead = true;
+      }
       if (!person) {
         const c = fromContact(p, contacts);
         const pp = (c && (c.passportDetails || c.idDetails)) || {};

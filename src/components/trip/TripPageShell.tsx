@@ -347,7 +347,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   }
 
   // Determine stage
-  const isCancelled = Boolean(currentTrip.isCancelled || currentTrip.status === "cancelled");
+  const isCancelled = Boolean(currentTrip.isCancelled || currentTrip.status === "cancelled" || (currentTrip as any).tripCancellation);
   const tAnyCx: any = currentTrip;
   const isBooked = !isCancelled && Boolean(
     currentTrip.isBooked ||
@@ -389,6 +389,9 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
   // One status pill and a next-step sentence, both from data (build pack §5)
   const paidAmount = Number((currentTrip as any).paidAmount ?? (currentTrip as any).amountPaid ?? 0);
+  // Payment rule from Settings (Obi: 100 % on signature)
+  const firstDueDays = Number((settings as any)?.documents?.firstInvoiceDueDays) || 0;
+  const payDueText = firstDueDays > 0 ? `${firstDueDays} day${firstDueDays === 1 ? "" : "s"} after signing` : "on signature";
   const tripStatus: { label: string; tone: "ok" | "warn" | "bad" | "info" | "grey"; next: string } = isCancelled
     ? { label: "Cancelled", tone: "grey", next: "Cancellation recorded" }
     : !isBooked
@@ -402,8 +405,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           : isPaid
             ? { label: "Paid", tone: "ok", next: missingPassportsCountFor(currentTrip) > 0 ? "Passports missing · complete passengers and send the flight brief" : "Send the flight brief" }
             : paidAmount > 0
-              ? { label: "Part paid", tone: "warn", next: "Balance open · payment due 14 days after signing" }
-              : { label: "Booked · awaiting payment", tone: "warn", next: "Payment due 14 days after signing · passports 48 h before" };
+              ? { label: "Part paid", tone: "warn", next: `Balance open · payment due ${payDueText}` }
+              : { label: "Booked · awaiting payment", tone: "warn", next: `Payment due ${payDueText} · passports 48 h before` };
 
   // Check missing passenger passports (▲ warning)
   const missingPassportsCount = currentTrip.legs.flatMap((l) => l.passengers).filter(
@@ -419,8 +422,13 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
     (String(currentTrip.tripId || currentTrip.tripNumber || rootId).match(/([A-Z]{2}\d{3,6})/i)?.[1] || normalizedId || "TRIP").toUpperCase();
   const latestVersionLabel = String(Math.max(revisionInfo?.latest || 0, versionNum)).padStart(3, "0");
   const headerOwner = (currentTrip as any).authorisedOwnerName || currentTrip.legs?.[0]?.passengers?.[0]?.fullName || "";
-  const headerPax =
-    (currentTrip as any).passengers?.length || currentTrip.legs?.[0]?.passengers?.length || (currentTrip as any).passengerCount || 0;
+  // Seats booked per leg (P2-13): "5 pax", or "4 / 5 pax" when the legs differ
+  const headerPax = (() => {
+    const live = (currentTrip.legs || []).filter((l: any) => l && !l.isCancelled);
+    const counts = live.map((l: any) => Number(l.paxCount) || (Array.isArray(l.passengers) ? l.passengers.length : 0) || 0);
+    if (counts.some((n) => n > 0)) return Array.from(new Set(counts)).length > 1 ? counts.join(" / ") : String(counts[0]);
+    return String((currentTrip as any).passengers?.length || (currentTrip as any).passengerCount || "");
+  })();
   const headerDay = (() => {
     const first = currentTrip.legs?.find((l: any) => !l.isCancelled) || currentTrip.legs?.[0];
     if (!first?.flightDate) return "";
@@ -570,7 +578,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   const realMessagesCount = tripMessages.length;
   const realRevisionsCount = tripVersions.length;
 
-  const tripMissingPassports = countMissingPassports(currentTrip, contacts as any[]);
+  // A cancelled trip raises no passenger flags (P3)
+  const tripMissingPassports = isCancelled ? 0 : countMissingPassports(currentTrip, contacts as any[]);
   const tripSourcingCount =
     (currentTrip.sourcingOptions || []).length +
     (currentTrip.operator?.companyName &&
@@ -966,23 +975,38 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             <div className="card">
               {(() => {
                 const hasCurator = Boolean((currentTrip as any).agentEmail || (currentTrip as any).sourceAgentRequestId);
+                // Every version's documents stay (P1-9): the quote is the one the client signed (a booking revision
+                // prints no quote), each signed agreement keeps its row, and a revised agreement shows as to sign
+                const vNum = (b: any) => Number(b?.quoteVersion) || 1;
+                const signedOf = (b: any) => Boolean(b?.contractSignature?.signedAt || b?.wetSignature?.confirmedAt || (Array.isArray(b?.signedDocuments) && b.signedDocuments.some((f: any) => f?.kind === "agreement")));
+                const family = [...tripVersions].filter((b: any) => b && !b.isDraft).sort((a: any, b: any) => vNum(a) - vNum(b));
+                const signedVersions = family.filter(signedOf);
+                const quoteV: any = signedVersions[0] || (isBooked ? family.filter((b: any) => !b.bookingRevisionId).slice(-1)[0] : null) || currentTrip;
                 const rows: { kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "credit_note_summary" | "flight_brief"; ref: string; label: string; state: string; tone: string; detail?: string; open: () => void }[] = [
                   {
                     kind: "quotation",
-                    ref: formatDocumentId("Q", rootId, versionNum),
-                    label: "Quote",
-                    state: docFlow.quotation?.status === "Draft" ? "Not sent" : "Sent",
-                    tone: docFlow.quotation?.status === "Draft" ? "gr" : "ok",
-                    open: () => openDocument(currentTrip, "quotation")
+                    ref: formatDocumentId("Q", rootId, vNum(quoteV)),
+                    label: vNum(quoteV) !== versionNum ? `Quote · version -${String(vNum(quoteV)).padStart(3, "0")}` : "Quote",
+                    state: isBooked ? "Signed version" : docFlow.quotation?.status === "Draft" ? "Not sent" : "Sent",
+                    tone: isBooked || docFlow.quotation?.status !== "Draft" ? "ok" : "gr",
+                    open: () => openDocument(quoteV, "quotation")
                   },
-                  ...(isBooked || tAny.agreementSentAt
+                  ...signedVersions.map((b: any) => ({
+                    kind: "charter_agreement" as const,
+                    ref: formatDocumentId("C", rootId, vNum(b)),
+                    label: "Charter agreement",
+                    state: b.wetSignature?.confirmedAt && !b.contractSignature?.signatureImage ? "Signed by hand" : "Signed online",
+                    tone: "ok",
+                    open: () => openDocument(b, "charter_agreement")
+                  })),
+                  ...((isBooked || tAny.agreementSentAt) && !signedOf(currentTrip)
                     ? [
                         {
                           kind: "charter_agreement" as const,
                           ref: formatDocumentId("C", rootId, versionNum),
-                          label: "Charter agreement",
-                          state: agreementSigned ? (tAny.wetSignature?.confirmedAt ? "Signed copy uploaded" : "Signed online") : "Waiting for signature",
-                          tone: agreementSigned ? "ok" : "warn",
+                          label: signedVersions.length ? "Charter agreement · revised" : "Charter agreement",
+                          state: "Waiting for signature",
+                          tone: "warn",
                           open: () => openDocument(currentTrip, "charter_agreement")
                         }
                       ]

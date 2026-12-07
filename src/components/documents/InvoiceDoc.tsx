@@ -54,6 +54,8 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
   const received = payments.filter((p) => p.status === "received");
   const lastReceived = received[received.length - 1];
   const credits: any[] = (ledger?.creditNotes || []).filter((n: any) => n.direction === "credit" && n.against === number);
+  // The website booking deposit, counted on this invoice (D-4)
+  const depositPaid = round2(received.filter((p: any) => p.kind === "deposit").reduce((x: number, p: any) => x + (Number(p.amount) || 0), 0));
 
   const bank = (settings.bankAccounts || []).find((b) => b.currency === currency && b.isDefault) || (settings.bankAccounts || []).find((b) => b.currency === currency) || (settings.bankAccounts || [])[0];
   const legs = (booking.legs || []).filter((l) => !l.isCancelled);
@@ -97,9 +99,13 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
   const taxLines: any[] = Array.isArray((booking as any).taxLines) ? (booking as any).taxLines : [];
   const taxOf = (kinds: string[], leg: number | null, base: number) => {
     const hit = taxLines.find((t) => kinds.includes(t.kind) && (leg === null || Number(t.legNumber) === leg) && Math.abs((Number(t.base) || 0) - base) < 0.01);
+    if (hit && hit.short && hit.short !== "—" && hit.short !== "to confirm") return String(hit.short);
     if (!hit || !(Number(hit.amount) > 0)) return taxLines.length || docTaxes(booking) ? "exempt" : "";
     return `${Math.round(((Number(hit.amount) || 0) / (Number(hit.base) || 1)) * 1000) / 10} %`;
   };
+  // A service line: its leg and tax as quoted (P2-10, P2-11)
+  const svcList: any[] = Array.isArray((booking as any).tripServices) ? (booking as any).tripServices : [];
+  const svcLeg = (sv: any) => (sv && Number(sv.legNumber) > 0 ? String(sv.legNumber) : legs.length > 1 ? "all" : "1");
   const legSpan = legs.length > 1 ? `1–${legs.length}` : "1";
   const acName = legs[0] ? legAircraft(booking, legs[0] as any, 0).name : "";
   const charterLines = (bk: Booking, pr: ReturnType<typeof documentPricing>): Line[] => {
@@ -143,7 +149,25 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
     const dTax = round2(pricing.vat - prevPricing.vat);
     if (dCharter) supLines.push({ desc: `Charter price adjustment · ${docMoney(prevPricing.charterTotal, currency)} → ${docMoney(pricing.charterTotal, currency)}`, leg: legSpan, qty: "1", unit: dCharter, tax: "exempt", amount: dCharter });
     if (dFees) supLines.push({ desc: "Passenger fees · at cost · difference", leg: "", qty: "1", unit: dFees, tax: "exempt", amount: dFees });
-    if (dSvc) supLines.push({ desc: "Additional services · difference", leg: "", qty: "1", unit: dSvc, tax: "", amount: dSvc });
+    if (dSvc) {
+      // One line per service added, removed or repriced, with its leg and tax
+      const live = (b: any) => (Array.isArray(b?.tripServices) ? b.tripServices : []).filter((x: any) => x && x.status !== "cancelled" && !x.included);
+      const nowS = live(booking);
+      const wasS = live(prev);
+      const ids = Array.from(new Set([...nowS.map((x: any) => x.id), ...wasS.map((x: any) => x.id)]));
+      const per: Line[] = [];
+      ids.forEach((id) => {
+        const a = wasS.find((x: any) => x.id === id);
+        const b2 = nowS.find((x: any) => x.id === id);
+        const d = round2((Number(b2?.clientPrice) || 0) - (Number(a?.clientPrice) || 0));
+        if (!d) return;
+        const sv = b2 || a;
+        const name = sv.label || sv.title || (sv.type === "limousine" ? "Ground transfer" : sv.type === "helicopter" ? "Helicopter transfer" : sv.type === "catering" ? "Catering" : "Service");
+        per.push({ desc: `${name} · ${!a ? "added" : !b2 ? "cancelled" : "price change"}`, leg: svcLeg(sv), qty: "1", unit: d, tax: sv.taxText || "", amount: d });
+      });
+      if (per.length && Math.abs(round2(per.reduce((x, l) => x + l.amount, 0)) - dSvc) < 0.01) supLines.push(...per);
+      else supLines.push({ desc: "Additional services · difference", leg: "", qty: "1", unit: dSvc, tax: "", amount: dSvc });
+    }
     if (dTax) supLines.push({ desc: "Taxes · difference", leg: "", qty: "", unit: null, tax: "", amount: dTax });
   }
   const supAddsUp = supLines.length > 0 && Math.abs(round2(supLines.reduce((x, l) => x + l.amount, 0)) - amount) < 0.01;
@@ -168,10 +192,18 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
                 {lineParts.length > 1 ? <div className="text-[#7a838d]">{lineParts.slice(1).join(" · ")}</div> : null}
               </>
             ),
-            leg: isCharter ? legSpan : "",
+            leg: isCharter ? legSpan : (() => {
+              const sv = svcList.find((x) => x && x.invoiceNumber === number);
+              if (sv) return svcLeg(sv);
+              const m = String(inv?.line || "").match(/leg\s*(\d+)/i);
+              return m ? m[1] : legs.length > 1 ? "all" : "1";
+            })(),
             qty: "1",
             unit: amount,
-            tax: "",
+            tax: isCharter ? taxOf(["charter"], null, amount) || "exempt" : (() => {
+              const sv = svcList.find((x) => x && x.invoiceNumber === number);
+              return (sv && sv.taxText) || "—";
+            })(),
             amount
           }
         ];
@@ -204,7 +236,7 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
                 </>
               )
             },
-            { label: "Account", value: party.account || booking.accountNumber || "—" },
+            { label: "Account", value: party.account || "—" },
             { label: "Trip", value: <>{`TRI-${tripToken(booking)}-${ver}`}{route ? ` · ${route}` : ""}{dates ? ` · ${dates}` : ""}</> },
             { label: "Issued", value: fmtDate(inv?.issuedAt || booking.contractDate || booking.createdAt) || <Ph label="date" /> },
             { label: "Due", value: <b>{due || "—"}</b> },
@@ -280,6 +312,22 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
               </td>
               <td className={`${totCls} ${numCls}`}>{docMoney(amount, currency)}</td>
             </tr>
+            {depositPaid > 0 && (
+              <>
+                <tr>
+                  <td colSpan={5} className={`${subCls} text-right`}>
+                    Less booking deposit paid
+                  </td>
+                  <td className={`${subCls} ${numCls}`}>− {docMoney(depositPaid, currency)}</td>
+                </tr>
+                <tr>
+                  <td colSpan={5} className={totCls}>
+                    Balance
+                  </td>
+                  <td className={`${totCls} ${numCls}`}>{docMoney(round2(amount - depositPaid), currency)}</td>
+                </tr>
+              </>
+            )}
           </tbody>
         </table>
         {supplementary && prevPricing && (

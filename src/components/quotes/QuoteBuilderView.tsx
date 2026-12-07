@@ -49,6 +49,7 @@ import {
   X
 } from "lucide-react";
 import { newAccountNumber, personFullName } from "@/lib/personName";
+import { CURATOR_RATE_CAP } from "@/lib/curatorRate";
 import NameFields from "@/components/ui/NameFields";
 
 export interface MultiLegItem {
@@ -301,7 +302,7 @@ const REVISION_EFFECTS: Record<string, { title: string; stage: number; recheck: 
     title: "Add or remove services",
     stage: 4,
     recheck: false,
-    lines: ["New version of the trip", "Supplementary invoice INV-…-v-1 and/or credit note CN-…-v-1", "A credit is applied to open amounts first", "The Curator is told in the thread with the new tag", "The client trip page updates"]
+    lines: ["New version of the trip", "Revised charter agreement: the client signs it (the Curator gets the signing link)", "Supplementary invoice INV-…-v-1 or credit note CN-…-v-1 for the difference; issued invoices stay as they are", "The Curator is told in the thread with the new tag", "The client trip page updates"]
   },
   fees: {
     title: "Passenger fees",
@@ -336,6 +337,11 @@ function matchRequestAircraft(model?: string, category?: string, categoryLabel?:
   return byCat;
 }
 
+/** An airport not chosen yet (a new quote starts with no route) */
+const BLANK_AIRPORT: any = { icao: "", iata: "", name: "", city: "", country: "", lat: 0, lng: 0, lon: 0 };
+/** No aircraft chosen yet (never a sample aircraft on a new quote or a request) */
+const BLANK_AIRCRAFT: Aircraft = { ...fleetData[0], id: "", name: "", manufacturer: "", categoryLabel: "", registration: "", passengers: 0, imageExterior: "", imageInterior: "" } as Aircraft;
+
 export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, revisionChange }: QuoteBuilderProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -350,6 +356,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     searchParams.get("tripId") ||
     undefined;
 
+  // A new quote with no request and no trip behind it starts empty (D-2): no client, route, dates, aircraft,
+  // operator or price from another trip
+  const isFreshQuote = !effectiveReviseId && !reqId;
   const effectiveMode =
     mode ||
     (searchParams.get("mode") === "booking" || searchParams.get("reviseTrip") ? "booking" : undefined);
@@ -366,6 +375,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     sendMessage,
     addOperator,
     addAccount,
+    addAuditEntry,
     updateAccount,
     currentUser,
     isBookingsLoading
@@ -503,8 +513,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       if (match) return match.accountNumber || match.id;
       if (sourceRequest.accountId) return sourceRequest.accountId;
     }
-    if (sourceRequest) return "";
-    return accounts[0]?.accountNumber || "";
+    return "";
   });
   const [leadPaxName, setLeadPaxName] = useState<string>(() => {
     return sourceRequest?.clientName || sourceTrip?.client.fullName || "";
@@ -604,18 +613,20 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (sourceTrip?.tripType) return sourceTrip.tripType;
     if (sourceRequest?.tripType) return sourceRequest.tripType;
     if (sourceRequest?.route?.includes("⇄") || sourceRequest?.route?.toLowerCase().includes("round")) return "round_trip";
-    return "round_trip";
+    return isFreshQuote ? "one_way" : "round_trip";
   });
   const [originAirport, setOriginAirport] = useState<any>(() => {
+    if (isFreshQuote) return { ...BLANK_AIRPORT };
     return sourceTrip?.legs[0]?.origin || findAirportByCode(sourceRequest?.originIcao || "LSGG") || airportsData[0];
   });
   const [destAirport, setDestAirport] = useState<any>(() => {
+    if (isFreshQuote) return { ...BLANK_AIRPORT };
     return sourceTrip?.legs[0]?.destination || findAirportByCode(sourceRequest?.destIcao || "LFMN") || airportsData[1];
   });
   const [flightDate, setFlightDate] = useState<string>(() => {
     if (sourceTrip?.legs[0]?.flightDate) return sourceTrip.legs[0].flightDate;
-    if (sourceRequest?.flightDate) return parseDateToIso(sourceRequest.flightDate, "2026-11-24");
-    return "2026-11-24";
+    if (sourceRequest?.flightDate) return parseDateToIso(sourceRequest.flightDate, "");
+    return "";
   });
   const [departureTime, setDepartureTime] = useState<string>(() => {
     if (sourceTrip?.legs[0]?.departureTimeLocal) return sourceTrip.legs[0].departureTimeLocal;
@@ -624,8 +635,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   });
   const [returnFlightDate, setReturnFlightDate] = useState<string>(() => {
     if (sourceTrip?.legs[1]?.flightDate) return sourceTrip.legs[1].flightDate;
-    if (sourceRequest?.returnFlightDate) return parseDateToIso(sourceRequest.returnFlightDate, "2026-11-30");
-    return "2026-11-30";
+    if (sourceRequest?.returnFlightDate) return parseDateToIso(sourceRequest.returnFlightDate, "");
+    return "";
   });
   const [returnDepartureTime, setReturnDepartureTime] = useState<string>(() => {
     if (sourceTrip?.legs[1]?.departureTimeLocal) return sourceTrip.legs[1].departureTimeLocal;
@@ -646,22 +657,28 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         aircraft: sourceTrip.aircraft || fleetData[0]
       }));
     }
+    if (isFreshQuote) {
+      return [
+        { id: "leg-1", origin: { ...BLANK_AIRPORT }, destination: { ...BLANK_AIRPORT }, flightDate: "", departureTime: "", aircraft: BLANK_AIRCRAFT },
+        { id: "leg-2", origin: { ...BLANK_AIRPORT }, destination: { ...BLANK_AIRPORT }, flightDate: "", departureTime: "", aircraft: BLANK_AIRCRAFT }
+      ];
+    }
     return [
       {
         id: "leg-1",
         origin: findAirportByCode(sourceRequest?.originIcao || "LSGG") || airportsData[0],
         destination: findAirportByCode(sourceRequest?.destIcao || "LFMN") || airportsData[1],
-        flightDate: sourceRequest?.flightDate ? parseDateToIso(sourceRequest.flightDate, "2026-11-24") : "2026-11-24",
+        flightDate: sourceRequest?.flightDate ? parseDateToIso(sourceRequest.flightDate, "") : "",
         departureTime: sourceRequest?.departureTime ? parseTimeToLocal(sourceRequest.departureTime, "08:30") : "08:30",
-        aircraft: fleetData[0]
+        aircraft: BLANK_AIRCRAFT
       },
       {
         id: "leg-2",
         origin: findAirportByCode(sourceRequest?.destIcao || "LFMN") || airportsData[1],
         destination: findAirportByCode(sourceRequest?.originIcao || "LSGG") || airportsData[0],
-        flightDate: sourceRequest?.returnFlightDate ? parseDateToIso(sourceRequest.returnFlightDate, "2026-11-30") : "2026-11-30",
+        flightDate: sourceRequest?.returnFlightDate ? parseDateToIso(sourceRequest.returnFlightDate, "") : "",
         departureTime: "16:00",
-        aircraft: fleetData[0]
+        aircraft: BLANK_AIRCRAFT
       }
     ];
   });
@@ -681,7 +698,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   // 3. Passengers & Cargo
   const [paxCount, setPaxCount] = useState<number>(() => {
-    return sourceTrip?.legs[0]?.paxCount || sourceRequest?.paxCount || 4;
+    return sourceTrip?.legs[0]?.paxCount || sourceRequest?.paxCount || (isFreshQuote ? 0 : 4);
   });
   const [luggagePieces, setLuggagePieces] = useState<number>(() => {
     if (sourceRequest?.luggageCount) return sourceRequest.luggageCount;
@@ -689,7 +706,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       const m = sourceRequest.luggageDetailsText.match(/(\d+)/);
       if (m) return parseInt(m[1], 10);
     }
-    return sourceRequest ? 0 : 6;
+    return 0;
   });
   const [oversizeItems, setOversizeItems] = useState<string>(() => String((sourceRequest as any)?.oversizeItems || (sourceRequest as any)?.luggage?.specialLuggageDescription || ""));
   // Pets come from the trip being revised, then the Curator's request; a new quote starts with none
@@ -794,30 +811,30 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   }>>({});
 
   // 4. Operator Offer
+  // Never a pre-filled operator, aircraft or price (P2-2, D-2): the desk picks them
   const [selectedOperatorId, setSelectedOperatorId] = useState<string>(() => {
-    return operators[0]?.id || "op-1";
+    return (sourceTrip as any)?.operatorId || (sourceTrip as any)?.operator?.id || "";
   });
+  // The aircraft is chosen by the desk (P2-2, D-2): a new quote or a request starts with none; the request's
+  // category stays as the wish
   const [selectedAircraft, setSelectedAircraft] = useState<Aircraft>(() => {
     if (sourceTrip?.aircraft) return sourceTrip.aircraft;
-    if (sourceRequest?.aircraftPreference || sourceRequest?.categoryLabel) {
-      const pref = `${sourceRequest.aircraftPreference || ""} ${sourceRequest.categoryLabel || ""}`.toLowerCase();
-      const matched = fleetData.find(
-        (a) =>
-          a.name.toLowerCase().includes(pref) ||
-          pref.includes(a.name.toLowerCase()) ||
-          a.category.toLowerCase().includes(pref) ||
-          pref.includes(a.category.toLowerCase()) ||
-          (pref.includes("challenger") && a.name.toLowerCase().includes("challenger")) ||
-          (pref.includes("latitude") && a.name.toLowerCase().includes("latitude")) ||
-          (pref.includes("super mid") && (a.category.toLowerCase().includes("mid") || a.name.toLowerCase().includes("latitude") || a.name.toLowerCase().includes("challenger")))
-      );
-      if (matched) return matched;
-    }
-    return fleetData[0];
+    return {
+      ...fleetData[0],
+      id: "",
+      name: "",
+      manufacturer: "",
+      categoryLabel: String(sourceRequest?.categoryLabel || ""),
+      registration: "",
+      passengers: 0,
+      imageExterior: "",
+      imageInterior: ""
+    } as Aircraft;
   });
   const [operatorFlightCost, setOperatorFlightCost] = useState<number>(() => {
     if (isBookingRevision) return 0;
-    return sourceTrip?.pricing ? Math.round(sourceTrip.pricing.totalFlightPrice * 0.85) : 11200;
+    const stored = Number((sourceTrip as any)?.pricing?.operatorCost ?? (sourceTrip as any)?.pricing?.flightPrice);
+    return sourceTrip && stored > 0 ? stored : 0;
   });
 
   // Add Operator Modal / Inline flow state (NF-08 / Auto-save to database)
@@ -909,6 +926,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   }, [loadTaxRules]);
   // C1, C2, C3, C5 versions in force today, frozen on the quote so the agreement and signature record them
   const [legalVersions, setLegalVersions] = useState<Record<string, string>>({});
+  // Legal documents not yet final in Library (P2-12): the client must never sign against a draft
+  const [legalNotFinal, setLegalNotFinal] = useState<string[]>([]);
   useEffect(() => {
     api.library
       .documents()
@@ -919,6 +938,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           if (m) out[m[1]] = String(d.version || "");
         });
         setLegalVersions(out);
+        setLegalNotFinal(
+          (res?.data || [])
+            .filter((d: any) => /^POL-C[1235]$/.test(String(d.code || "")) && (String(d.status || "Approved") !== "Approved" || /draft/i.test(String(d.version || ""))))
+            .map((d: any) => `${String(d.code).replace("POL-", "")} ${d.title || ""} ${d.version || ""}`.replace(/\s+/g, " ").trim())
+        );
       })
       .catch(() => undefined);
   }, []);
@@ -1091,7 +1115,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     price: number;
     /** 1-based leg the service belongs to (older versions: leg 1) */
     leg?: number;
+    /** Where it happens (P2-11): on board follows the leg; at an airport uses that country's tax */
+    where?: "onboard" | "departure" | "arrival";
   }
+  const whereOf = (c: { name?: string; where?: string }): "onboard" | "departure" | "arrival" =>
+    c.where === "onboard" || c.where === "departure" || c.where === "arrival"
+      ? c.where
+      : /meet|assist|lounge|fast.?track|hotel|transfer|porter|chauffeur|limo|car\b/i.test(String(c.name || ""))
+        ? "arrival"
+        : "onboard";
   const [customServices, setCustomServices] = useState<CustomService[]>([]);
   const [isCustomDialogOpen, setIsCustomDialogOpen] = useState(false);
   const [customServiceName, setCustomServiceName] = useState("");
@@ -1160,6 +1192,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     return 10;
   });
   const [agentMarginOverride, setAgentMarginOverride] = useState<boolean>(false);
+  // Curator mark-up above the 12 % cap: only a super admin, with a reason (logged; shows on the Money tab)
+  const [curatorCapReason, setCuratorCapReason] = useState("");
   const [agentMarginOverrideAmount, setAgentMarginOverrideAmount] = useState<number>(5000);
 
   const [companyMarginText, setCompanyMarginText] = useState("");
@@ -1177,9 +1211,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   });
 
   // Options quote (build pack §6 F4): option A is the aircraft built in step 04; B–D are added there
-  const [optionsOn, setOptionsOn] = useState(false);
-  const [extraOptions, setExtraOptions] = useState<QuoteOption[]>([]);
+  // The Curator asked for n options: the builder opens with that many, empty (P2-2); the desk fills each one
+  const optionsAsked = sourceTrip ? 1 : Math.max(1, Math.min(4, Number((sourceRequest as any)?.optionsWanted) || 1));
+  const [optionsOn, setOptionsOn] = useState(optionsAsked > 1);
+  const [extraOptions, setExtraOptions] = useState<QuoteOption[]>(() =>
+    (["B", "C", "D"] as const).slice(0, optionsAsked - 1).map((letter) => blankOption(letter as any, 1))
+  );
   const [activeOptionLetter, setActiveOptionLetter] = useState<OptionLetter>("A");
+  // The category the Curator asked for on each option (P2-2), shown as a hint; nothing is pre-filled
+  const requestedOptionCats: string[] = sourceTrip
+    ? []
+    : (Array.isArray((sourceRequest as any)?.optionCategories) ? (sourceRequest as any).optionCategories : []).map((c: any) => String((c && (c.label || c.key)) || c || ""));
   const [recommendedOption, setRecommendedOption] = useState<OptionLetter | "">("A");
   const [overrideEdit, setOverrideEdit] = useState<{ letter: string; value: string } | null>(null);
   const appliedOptionsRef = React.useRef<string | null>(null);
@@ -1255,7 +1297,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     const legAc: any[] = Array.isArray(r.legAircraft) ? r.legAircraft : [];
     const acFor = (i: number): Aircraft => {
       const a = legAc[i] || legAc[0] || {};
-      return matchRequestAircraft(a.model || r.preferredAircraft, a.category || r.aircraftCategory, a.categoryLabel || r.categoryLabel) || selectedAircraft;
+      // Only a model the Curator named is filled in; a category alone never picks an aircraft (P2-2)
+      const model = String(a.model || r.preferredAircraft || "").trim();
+      return (model ? matchRequestAircraft(model, a.category || r.aircraftCategory, a.categoryLabel || r.categoryLabel) : undefined) || BLANK_AIRCRAFT;
     };
     const tt: TripType = r.tripType === "one_way" || r.tripType === "round_trip" || r.tripType === "multi_leg"
       ? r.tripType
@@ -1302,10 +1346,28 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             species: String(p.species || p.petType || "Dog"),
             breed: String(p.breed || ""),
             weightKg: Number(p.weightKg) || 0,
-            ...(p.travels ? { travels: String(p.travels) } : {})
+            ...(p.travels ? { travels: String(p.travels) } : {}),
+            // The legs the pet travels on (P2-1); all legs when not given
+            ...(Array.isArray(p.legs) && p.legs.length && p.legs.length < reqLegs.length ? { legs: p.legs.map(Number) } : {})
           }))
         : []
     );
+    // Weapons on board, per leg, as the Curator declared them (P2-1)
+    {
+      const reqWeapons: any[] = Array.isArray(r.weapons) ? r.weapons : [];
+      const ws: WeaponItem[] = reqWeapons
+        .filter((w) => w && String(w.type || "").trim())
+        .map((w, i) => ({
+          id: String(w.id || `wpn-${i + 1}`),
+          type: String(w.type),
+          count: Number(w.count) || 1,
+          clearance: "Not yet declared",
+          permit: String(w.permit || ""),
+          ...(Array.isArray(w.legs) && w.legs.length && w.legs.length < reqLegs.length ? { legs: w.legs.map(Number) } : {})
+        }));
+      setWeapons(ws);
+      setHasWeapons(Boolean(r.hasWeapons) && ws.length > 0);
+    }
 
     // Ground transport per leg, as the Curator described it (prices are set by the desk)
     const vehicle = (v: any): "Sedan" | "SUV" | "Van" | "Luxury" => {
@@ -1390,7 +1452,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       setCustomServices((prev) =>
         prev.some((c) => c.id === "svc-meet-assist")
           ? prev
-          : [...prev, { id: "svc-meet-assist", name: "Meet & assist at terminal", details: "Requested by the Curator", price: 0 }]
+          : [...prev, { id: "svc-meet-assist", name: "Meet & assist at terminal", details: "Requested by the Curator", price: 0, where: "arrival" as const }]
       );
     }
 
@@ -1791,9 +1853,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       setCompanyMarginOverrideAmount(Number(s.companyMarginOverrideAmount) || 0);
       setCompanyMarginText(String(s.companyMarginText ?? ""));
       setAgentMarginTierPct(Number(s.agentMarginTierPct) || 0);
-      setAgentMarginOverride(Boolean(s.agentMarginOverride));
+      // The Curator's mark-up is the quote's rate × (buying + company margin): a revision recomputes it from the
+      // rate, so a changed buying price never leaves an old amount (and a different %) behind. A stored euro
+      // amount is kept only when the quote had no rate.
+      const keepAmount = Boolean(s.agentMarginOverride) && !(Number(s.agentMarginTierPct) > 0);
+      setAgentMarginOverride(keepAmount);
       setAgentMarginOverrideAmount(Number(s.agentMarginOverrideAmount) || 0);
-      setAgentMarginText(String(s.agentMarginText ?? ""));
+      setAgentMarginText(keepAmount ? String(s.agentMarginText ?? "") : "");
+      setCuratorCapReason(String(s.curatorCapReason || ""));
     } else if (t.pricing) {
       const cm = Number(t.pricing.companyMargin) || 0;
       const am = Number(t.pricing.agentCommission) || 0;
@@ -1812,7 +1879,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     // Currency, validity, print and send choices, taxes
     const cur = t.pricing?.currency;
     if (cur === "EUR" || cur === "USD" || cur === "GBP" || cur === "CHF") setCurrency(cur);
-    if (t.quoteExpirationDate) setValidUntil(String(t.quoteExpirationDate));
+    // A revised quote starts a new validity when it is sent (P2-3): options 24 h, a single quote 48 h; a booking
+    // revision keeps the trip's
+    if (isBookingRevision) {
+      if (t.quoteExpirationDate) setValidUntil(String(t.quoteExpirationDate));
+    } else {
+      const multi = t.quoteKind === "options" && Array.isArray(t.options) && t.options.length > 1;
+      const vd = new Date(Date.now() + (multi ? 24 : 48) * 3600 * 1000);
+      setValidUntil(
+        multi
+          ? `${vd.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} ${vd.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} LT`
+          : `${vd.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} 18:00 LT`
+      );
+    }
     const d = t.docOptions || {};
     if (typeof d.showPricePerLeg === "boolean") setDocPricePerLeg(d.showPricePerLeg);
     if (typeof d.servicesOneLine === "boolean") setDocServicesOneLine(d.servicesOneLine);
@@ -1892,7 +1971,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     ): MultiLegItem => {
       const m: Partial<MultiLegItem> = multiLegs[i] || {};
       const first: Partial<MultiLegItem> = multiLegs[0] || {};
-      const ac: Aircraft = m.aircraft || first.aircraft || selectedAircraft;
+      const named = (a?: Aircraft) => (a && String(a.name || "").trim() ? a : undefined);
+      const ac: Aircraft = named(m.aircraft) || named(first.aircraft) || selectedAircraft;
       const acAny = ac as any;
       const legCount = tripType === "round_trip" ? 2 : 1;
       const buying = oneWay
@@ -2156,7 +2236,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     customServices.forEach((c) => {
       const li = Math.min(Math.max(1, Number(c.leg) || 1), Math.max(1, displayLegs.length));
       const lg: any = legOf(li - 1) || first;
-      out.push({ key: `custom-${c.id}`, label: c.name, kind: "service", legNumber: li, from: countryOf(lg.origin), to: countryOf(lg.destination), country: countryOf(lg.origin), amount: c.price, date: lg.flightDate });
+      const w = whereOf(c);
+      if (w === "onboard") out.push({ key: `custom-${c.id}`, label: c.name, kind: "service", legNumber: li, from: countryOf(lg.origin), to: countryOf(lg.destination), country: countryOf(lg.origin), amount: c.price, date: lg.flightDate });
+      else out.push({ key: `custom-${c.id}`, label: c.name, kind: "service", legNumber: li, country: countryOf(w === "departure" ? lg.origin : lg.destination), amount: c.price, date: lg.flightDate });
     });
     return out;
   }, [
@@ -2282,8 +2364,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   }, [settings]);
   const exemptWording = taxExemptWording || exemptWordings[0];
   const applyExemption = useCallback(
-    (lines: ReturnType<typeof computeTaxes>) => (taxExempt ? lines.map((t) => ({ ...t, amount: 0, pending: [], codes: [], rule: "Exempt for this quote" })) : lines),
-    [taxExempt]
+    (lines: ReturnType<typeof computeTaxes>) => (taxExempt ? lines.map((t) => ({ ...t, amount: 0, pending: [], codes: [], rule: "Exempt for this quote", short: "Exempt", wording: exemptWording })) : lines),
+    [taxExempt, exemptWording]
   );
   const taxLinesComputed = useMemo(() => applyExemption(computeTaxes(taxableLines, taxRules, taxOverrides)), [taxableLines, taxRules, taxOverrides, applyExemption]);
   const taxSummaryComputed = useMemo(
@@ -2339,7 +2421,13 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     const op = allOperators.find((o) => o.id === id);
     return op?.tradingName || op?.legalName || "";
   };
-  const curatorRatePct = agentMarginOverride || agentMarginText.trim() ? effectiveAgentMarginPct : agentMarginTierPct;
+  // One Curator rate for the whole quote (every option): the Curator's % when there is one; a typed amount
+  // only defines the rate when the quote has no %. Never a rounded percentage.
+  const curatorRatePct = (() => {
+    if (agentMarginTierPct > 0 && !agentMarginOverride) return agentMarginTierPct;
+    const base = effectiveOperatorFlightCost + companyMarginAmount;
+    return base > 0 ? (agentMarginAmount / base) * 100 : agentMarginTierPct;
+  })();
   const optionExtras = r2(servicesTotal + (passengerFeesItemised ? passengerFeesLineAtCost : 0));
   const optionA: QuoteOption = useMemo(() => {
     const l0: any = displayLegs[0] || {};
@@ -2421,7 +2509,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   const pricedExtraOptions = useMemo(
     () =>
       extraOptions.map((o) => {
-        const p = priceOption(o, {
+        const p = priceOption({ ...o, curatorMarkupOverride: (o as any).curatorMarkupManual ? o.curatorMarkupOverride : null }, {
           tiers: settings?.marginTiers as any,
           curatorRatePct,
           legCount: displayLegs.length,
@@ -3021,7 +3109,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           crew: [],
           passengers: [
             {
-              id: `pax-lead-${idx + 1}`,
+              // The same person on every leg (P2-13): one id, not one per leg
+              id: "pax-lead",
               fullName: leadPaxName,
               isLeadPassenger: true
             }
@@ -3113,7 +3202,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     }
 
         // Build itemized active services list
-    const activeServicesList: Array<{ id: string; name: string; details?: string; price: number }> = [];
+    const activeServicesList: Array<{ id: string; name: string; details?: string; price: number; leg?: number; where?: string }> = [];
 
     if (hasGroundTransport) {
       displayLegs.forEach((leg, lIdx) => {
@@ -3201,7 +3290,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         id: cs.id,
         name: cs.name,
         details: cs.details,
-        price: cs.price
+        price: cs.price,
+        leg: Number(cs.leg) || 1,
+        where: whereOf(cs)
       });
     });
 
@@ -3326,6 +3417,28 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     }
     customServices.forEach((cs) => {
       tripServices.push({ ...svcBase, id: `q-${cs.id}`, type: "custom", legNumber: Number(cs.leg) || 1, title: cs.name, instructions: cs.details, clientPrice: cs.price, status: "requested" } as any);
+    });
+
+    // Each card carries the builder's service model (P2-7): name, leg, buying, selling, client price, tax
+    tripServices.forEach((ts: any) => {
+      const key = String(ts.id).replace(/^q-/, "");
+      const line = engine.services.find((l) => l.key === key || l.key === `custom-${key}`);
+      const tax = taxLinesComputed.find((t) => t.key === (line ? line.key : key));
+      if (line) {
+        ts.buying = line.cost;
+        ts.selling = line.selling;
+        ts.supplierCost = line.cost;
+        ts.clientPrice = line.client;
+        ts.label = line.label;
+        ts.applyMargins = servicesApplyMargins;
+      }
+      if (tax) {
+        ts.taxText = tax.short || "";
+        ts.taxAmount = tax.amount;
+        ts.taxWording = tax.wording || "";
+      }
+      const cs = key.startsWith("svc-") || customServices.some((x) => x.id === key) ? customServices.find((x) => x.id === key) : null;
+      if (cs) ts.where = whereOf(cs);
     });
 
     // A revision keeps the services added on the booking page after the quote (already billed separately)
@@ -3550,6 +3663,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         return line ? { ...x, price: line.client, selling: line.selling, buying: line.cost } : x;
       }),
       sourceAgentRequestId: sourceRequest?.id || (sourceTrip as any)?.sourceAgentRequestId,
+      // A booking deposit paid on the website form (D-4): printed as "Less booking deposit paid", counted on the
+      // first invoice. Desk-started direct requests have none.
+      ...((): any => {
+        const rq: any = sourceRequest;
+        const st: any = sourceTrip;
+        const paid = rq && rq.deposit && rq.deposit.status !== "awaiting_payment" ? Number(rq.depositAmount || rq.deposit.amount) || 0 : 0;
+        if (paid > 0) return { depositPaid: paid, depositPaidAt: rq.deposit.paidAt || null, depositReference: rq.deposit.reference || "" };
+        if (st && Number(st.depositPaid) > 0) return { depositPaid: Number(st.depositPaid), depositPaidAt: st.depositPaidAt || null, depositReference: st.depositReference || "" };
+        return {};
+      })(),
       authorisedOwnerId: selectedOwnerPerson?.id,
       authorisedOwnerName: leadPaxName,
       assistantContactId: isHandledByPa ? paContactId || undefined : undefined,
@@ -3697,6 +3820,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       agentMarginOverride,
       agentMarginOverrideAmount,
       agentMarginText,
+      curatorCapReason: curatorAboveCap ? curatorCapReason.trim() : "",
       servicesApplyMargins,
       legPaxOverride,
       floatingFleet,
@@ -3756,6 +3880,36 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       toast(`${optionProblemsList[0]}${optionProblemsList.length > 1 ? ` (and ${optionProblemsList.length - 1} more)` : ""}.`, "error");
       return;
     }
+    if (mode === "send" && !isBookingRevision && !(effectiveOperatorFlightCost > 0)) {
+      goToStage(3);
+      toast("Enter the buying price before sending the quote.", "error");
+      return;
+    }
+    if (mode === "send" && pastLegDates.length > 0) {
+      goToStage(2);
+      toast(`Leg ${pastLegDates[0] + 1} is dated in the past. Change the date before sending.`, "error");
+      return;
+    }
+    if (mode === "send" && !isBookingRevision && displayLegs.some((l: any) => !String(l.aircraft?.name || "").trim())) {
+      goToStage(3);
+      toast("Choose the aircraft before sending the quote.", "error");
+      return;
+    }
+    if (mode === "send" && displayLegs.some((l: any) => !l.origin?.icao || !l.destination?.icao || !l.flightDate)) {
+      goToStage(2);
+      toast("Every leg needs both airports and a date.", "error");
+      return;
+    }
+    if (mode === "send" && curatorAboveCap && !curatorCapOk) {
+      goToStage(6);
+      toast(
+        isSuperAdminUser
+          ? `The Curator mark-up is above ${CURATOR_RATE_CAP} %. Give the reason for the override (agreed with the Curator) in the price step.`
+          : `The Curator mark-up is above ${CURATOR_RATE_CAP} %. Lower it, or ask a super admin to override it.`,
+        "error"
+      );
+      return;
+    }
     if (mode === "send" && !documentsAddUp) {
       goToStage(6);
       toast("The document lines do not add up to the total. Check the price step.", "error");
@@ -3774,6 +3928,28 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       addOperator(savedNewOperator).catch((err) => console.warn("Operator not saved:", err?.message));
     }
     const newBooking = buildQuoteBooking(savedNewOperator, mode);
+    // Curator mark-up above the cap: the super admin's override travels with the quote and its trip (Money tab)
+    if (curatorAboveCap && curatorCapOk) {
+      (newBooking as any).curatorRateOverride = {
+        pct: Math.round(curatorRatePct * 100) / 100,
+        cap: CURATOR_RATE_CAP,
+        reason: curatorCapReason.trim(),
+        by: currentUser?.name || currentUser?.email || "super admin",
+        at: new Date().toISOString()
+      };
+      try {
+        addAuditEntry({
+          userEmail: currentUser?.email || "",
+          userName: currentUser?.name || "",
+          action: "Curator mark-up override",
+          entityType: "quote",
+          entityId: versionLabel,
+          details: `Curator mark-up ${Math.round(curatorRatePct * 10) / 10} % (cap ${CURATOR_RATE_CAP} %) · ${curatorCapReason.trim()}`
+        } as any);
+      } catch {
+        /* logged on the quote itself */
+      }
+    }
 
     // 01: the choices are saved on the account as defaults for next time
     const accountForDefaults = accounts.find((a) => a.id === activeAccount?.id);
@@ -3973,6 +4149,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   };
 
   // Checks shown in the right panel; each points to the stage that fixes it
+  // Dates in the past are refused (D-2); a booking revision keeps the legs already flown
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const pastLegDates: number[] = isBookingRevision
+    ? []
+    : displayLegs.map((l: any, i: number) => (l.flightDate && String(l.flightDate).slice(0, 10) < todayIso ? i : -1)).filter((i: number) => i >= 0);
+  const isSuperAdminUser = String(currentUser?.role || "") === "super_admin";
+  const curatorAboveCap = Boolean(curatorName || sourceRequest?.agentName || (sourceTrip as any)?.agentEmail || pickedCurator) && curatorRatePct > CURATOR_RATE_CAP + 0.0001;
+  const curatorCapOk = !curatorAboveCap || (isSuperAdminUser && curatorCapReason.trim().length >= 5);
   const quoteWarnings: { stage: number; text: string; addAccount?: boolean }[] = [];
   if (!accountPicked)
     quoteWarnings.push(
@@ -3992,7 +4176,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       quoteWarnings.push({ stage: 3, text: `Leg ${i + 1}: ${op.tradingName || op.legalName} has documents pending.` });
   });
   if (!(effectiveOperatorFlightCost > 0)) quoteWarnings.push({ stage: 3, text: "No buying price entered yet." });
+  pastLegDates.forEach((i) => quoteWarnings.push({ stage: 2, text: `Leg ${i + 1} is dated in the past.` }));
+  if (!isBookingRevision && displayLegs.some((l: any) => !String(l.aircraft?.name || "").trim())) quoteWarnings.push({ stage: 3, text: "Choose the aircraft." });
   if (paxCount < 1) quoteWarnings.push({ stage: 2, text: "Add the number of passengers." });
+  if (legalNotFinal.length) quoteWarnings.push({ stage: 7, text: `Not final in Library yet: ${legalNotFinal.join("; ")}. Publish the approved versions before the client signs.` });
   if (hasPets && pets.some((p) => !(Number(p.weightKg) > 0))) quoteWarnings.push({ stage: 2, text: "Pet weight missing" });
   if (hasWeapons && weapons.some((w) => !w.type.trim())) quoteWarnings.push({ stage: 2, text: "A weapon has no type" });
   if (feeRows.some((r) => r.leg > displayLegs.length)) quoteWarnings.push({ stage: 5, text: "A passenger fee points to a leg that was removed" });
@@ -4003,6 +4190,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     quoteWarnings.push({ stage: 6, text: `Tax row ${code} is to confirm by the adviser; no tax is charged for it and the quote cannot be sent yet.` })
   );
   if (sendToClient && !isBookingRevision && !activeAccount?.email) quoteWarnings.push({ stage: 7, text: "The client has no email address." });
+  if (curatorAboveCap && !curatorCapOk)
+    quoteWarnings.push({
+      stage: 6,
+      text: `Curator mark-up ${Math.round(curatorRatePct * 10) / 10} % is above the ${CURATOR_RATE_CAP} % cap. Lower it, or a super admin overrides it with a reason.`
+    });
 
   // Price step · Taxes card: each line with the rule found, the tax and a Change link (every change is logged)
   const changeTaxCode = (key: string, label: string, codes: string[] | null) => {
@@ -4314,7 +4506,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         setAgentMarginOverrideAmount(v);
       }
     } else {
-      setExtraOptions((list) => list.map((o) => (o.letter === letter ? { ...o, [field === "cm" ? "companyMarginOverride" : "curatorMarkupOverride"]: v } : o)));
+      setExtraOptions((list) =>
+        list.map((o) =>
+          o.letter === letter
+            ? field === "cm"
+              ? { ...o, companyMarginOverride: v }
+              : ({ ...o, curatorMarkupOverride: v, curatorMarkupManual: v !== null } as any)
+            : o
+        )
+      );
     }
   };
   const setLineOverride = (key: string, field: OvField, v: number | null) =>
@@ -5677,6 +5877,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               ))}
             </select>
           </div>
+          <div>
+            <label className="f">Where (sets the tax)</label>
+            <select className="in" value={whereOf(cs)} onChange={(e) => upd({ where: e.target.value })}>
+              <option value="onboard">On board · follows the leg</option>
+              <option value="departure">At departure · {(displayLegs[(Number(cs.leg) || 1) - 1] as any)?.origin?.icao || "?"}</option>
+              <option value="arrival">At arrival · {(displayLegs[(Number(cs.leg) || 1) - 1] as any)?.destination?.icao || "?"}</option>
+            </select>
+          </div>
         </div>
       );
     }
@@ -6524,6 +6732,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           ))}
           {!isBookingRevision && optLetters.length < 4 && <a onClick={addOption}>+ Add option</a>}
         </div>
+        {requestedOptionCats["ABCD".indexOf(curOpt)] && (
+          <div className="mu" style={{ marginTop: 6 }}>
+            The Curator asked for a <b>{requestedOptionCats["ABCD".indexOf(curOpt)]}</b> aircraft on option {curOpt}.
+          </div>
+        )}
         <div
           className="qbp-tg"
           role="switch"
@@ -7645,6 +7858,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 <li key={l}>{l}</li>
               ))}
             </ul>
+            {searchParams.get("cancel") && (
+              <div className="text-[13px] text-amber-900 mt-2 font-semibold">
+                To cancel “{searchParams.get("cancel")}”: remove it under Services, then save the revision.
+              </div>
+            )}
           </div>
           {revisionEffect.recheck && (
             <label className="flex items-start gap-2 text-[13px] text-amber-900 font-semibold max-w-[260px] cursor-pointer">
@@ -10576,8 +10794,28 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                     CURATOR MARK-UP
                   </label>
                   <div className="text-xs font-semibold text-gray-800">
-                    {agentMarginTierPct} %{curatorName ? ` · ${curatorName}` : " · no Curator"} (range 5–12 %) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(Math.round((effectiveOperatorFlightCost + companyMarginAmount) * agentMarginTierPct) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {agentMarginTierPct} %{curatorName ? ` · ${curatorName}` : " · no Curator"} (up to {CURATOR_RATE_CAP} %) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(Math.round((effectiveOperatorFlightCost + companyMarginAmount) * agentMarginTierPct) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
+                  {curatorAboveCap && (
+                    <div className="rounded-md border border-red-200 bg-red-50 p-2 space-y-1.5">
+                      <div className="text-[12px] text-red-800 font-semibold">
+                        {Math.round(curatorRatePct * 10) / 10} % is above the {CURATOR_RATE_CAP} % cap.
+                      </div>
+                      {isSuperAdminUser ? (
+                        <>
+                          <input
+                            value={curatorCapReason}
+                            onChange={(e) => setCuratorCapReason(e.target.value)}
+                            placeholder="Reason for the override (agreed with the Curator)"
+                            className="w-full bg-white border border-red-200 rounded-md px-2 py-1.5 text-xs"
+                          />
+                          <div className="text-[12px] text-red-700">Logged with your name and the time, and shown on the trip's Money tab.</div>
+                        </>
+                      ) : (
+                        <div className="text-[12px] text-red-700">Lower the mark-up, or ask a super admin to override it with a reason.</div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Override toggle & currency amount input */}
                   <div className="pt-1.5 space-y-2">

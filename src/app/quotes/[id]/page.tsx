@@ -80,15 +80,28 @@ export default function QuoteDetailPage() {
 
   // Find quote matching decodedId
   const quote = useMemo(() => {
-    return bookings.find((b) => {
+    const exact = bookings.find((b) => {
       const qId = (b.quoteId || "").toLowerCase();
       const qRef = (b.quoteReference || "").toLowerCase();
       const bId = (b.id || "").toLowerCase();
       const tNum = (b.tripNumber || "").toLowerCase();
       const tId = (b.tripId || "").toLowerCase();
       const target = decodedId.toLowerCase();
-      return qId === target || qRef === target || bId === target || tNum === target || tId === target;
+      return qId === target || qRef === target || bId === target || tNum === target || tId === target || String((b as any)._id || "").toLowerCase() === target;
     });
+    if (exact) return exact;
+    // A link to an older or renamed version (e.g. a task, "QUO-FE6460-003"): open that version if its number
+    // matches, else the latest live version of the same trip, never "not found" (P2-14)
+    const token = extractFeToken(decodedId);
+    if (!token) return undefined;
+    const fam = bookings.filter((b) => extractFeToken(b.tripId || b.tripNumber || b.quoteReference || b.quoteId || b.id) === token && !(b as any).isDeleted);
+    if (!fam.length) return undefined;
+    const vm = decodedId.match(/-(\d{3})(?:$|[^0-9])/);
+    const wantedV = vm ? Number(vm[1]) : 0;
+    return (
+      (wantedV ? fam.find((b) => (b.quoteVersion || 1) === wantedV) : undefined) ||
+      [...fam].sort((a, b) => Number(Boolean(a.isCancelled)) - Number(Boolean(b.isCancelled)) || (b.quoteVersion || 1) - (a.quoteVersion || 1))[0]
+    );
   }, [bookings, decodedId]);
 
   const quoteRevisions = useMemo(() => {
@@ -96,7 +109,8 @@ export default function QuoteDetailPage() {
     const feToken = extractFeToken(quote.tripId || quote.tripNumber || quote.quoteReference || quote.quoteId || quote.id);
     return bookings
       .filter((b) => {
-        if (b.isBooked) return false;
+        // Every version stays listed (P1-9): the booked one and booking revisions too, marked as such
+        if ((b as any).isDeleted) return false;
         const bToken = extractFeToken(b.tripId || b.tripNumber || b.quoteReference || b.quoteId || b.id);
         if (feToken && bToken && feToken.toUpperCase() === bToken.toUpperCase()) return true;
         if (b.tripId && quote.tripId && b.tripId.toUpperCase() === quote.tripId.toUpperCase()) return true;
@@ -320,6 +334,8 @@ export default function QuoteDetailPage() {
     <span className="pill ok">Booked</span>
   ) : agreementSent ? (
     <span className="pill warn">Agreement sent</span>
+  ) : q.changeRequestedAt && !awaitingRecheck ? (
+    <span className="pill bad">Change requested · revise</span>
   ) : recheck === "not_available" ? (
     <span className="pill bad">Not available · revise</span>
   ) : awaitingRecheck ? (
@@ -347,7 +363,7 @@ export default function QuoteDetailPage() {
     <>
       <div style={{ marginTop: 6 }}>{o.sameAircraft !== false ? o.aircraftName : (o.legs || []).map((l: any) => l.aircraftName).filter(Boolean).join(" / ")}</div>
       <div className="mu">
-        {[o.category, o.yearOfMake || o.year, o.seats ? `${o.seats} seats` : "", o.lavatory ? `lav ${o.lavatory}` : "", o.sameAircraft !== false ? o.operatorName : ""].filter(Boolean).join(" · ")}
+        {[o.category, o.yearOfMake || o.year, o.seats ? `${o.seats} seats` : "", o.lavatory === true || o.lavatory === "true" ? "lavatory: yes, enclosed" : o.lavatory === false ? "no lavatory" : o.lavatory ? `lavatory: ${o.lavatory}` : "", o.sameAircraft !== false ? o.operatorName : ""].filter(Boolean).join(" · ")}
       </div>
       <div className="row" style={{ marginTop: 8 }}>
         <span className="s">Client total</span>
@@ -619,12 +635,24 @@ export default function QuoteDetailPage() {
             <h2>Versions</h2>
             {quoteRevisions.map((v) => (
               <div className="row" key={v.id}>
-                <Link className="m" href={`/quotes/${encodeURIComponent(v.id)}`} style={{ color: "inherit", textDecoration: "none" }}>
+                <Link className="m" href={v.isBooked ? `/trips/${encodeURIComponent(extractFeToken(v.tripId || v.tripNumber || v.id) || v.id)}/documents` : `/quotes/${encodeURIComponent(v.id)}`} style={{ color: "inherit", textDecoration: "none" }}>
                   -{String(v.quoteVersion || 1).padStart(3, "0")}
                 </Link>
                 <span style={{ flex: 1, marginLeft: 12 }}>
-                  {v.id === quote.id ? "This version" : (v.quoteVersion || 1) === latestQuoteVersion ? "Latest" : "Superseded"}
-                  {(v as any).chosenOption ? ` · option ${(v as any).chosenOption}` : (v as any).quoteKind === "options" && Array.isArray((v as any).options) && (v as any).options.length > 1 ? ` · ${(v as any).options.length} options` : ""}
+                  {v.id === quote.id
+                    ? "This version"
+                    : (v as any).bookingRevisionId
+                      ? "Booking revision"
+                      : v.isBooked
+                        ? "Booked · signed"
+                        : (v.quoteVersion || 1) === latestQuoteVersion
+                          ? "Latest"
+                          : "Superseded"}
+                  {(v as any).quoteKind === "options" && Array.isArray((v as any).options) && (v as any).options.length > 1
+                    ? ` · ${(v as any).options.length} options${(v as any).chosenOption ? ` · client chose ${(v as any).chosenOption}` : ""}`
+                    : (v as any).chosenOption
+                      ? ` · option ${(v as any).chosenOption} chosen`
+                      : ""}
                 </span>
                 <span className="mu">{v.createdAt ? new Date(v.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""}</span>
               </div>

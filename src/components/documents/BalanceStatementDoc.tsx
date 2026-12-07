@@ -63,7 +63,7 @@ export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
           id={number}
           meta={[
             { label: "Client", value: party.name || "—" },
-            { label: "Account", value: party.account || booking.accountNumber || "—" },
+            { label: "Account", value: party.account || "—" },
             { label: "Trip", value: `TRI-${tripToken(booking)}-${versionOf(booking)}` },
             { label: "As of", value: fmtDate(new Date()) },
             { label: "Trip total now", value: docMoney(Number(booking.pricing?.totalFlightPrice) || 0, currency) },

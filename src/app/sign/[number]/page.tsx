@@ -221,7 +221,13 @@ export default function SignAgreementPage({ params }: { params: { number: string
         : `${fmtDay(d1)} – ${fmtDay(d2)}`
       : fmtDay(d1);
   const aircraft = String(booking?.aircraft?.name || first?.aircraftType || first?.aircraftSpec?.name || "");
-  const pax = Math.max(Number(booking?.paxCount) || 0, Number(first?.paxCount) || 0, Array.isArray(first?.passengers) ? first.passengers.length : 0);
+  // Passengers per leg (P2-12): "5" when every leg carries the same, else "4 / 5 / 5"
+  const pax = (() => {
+    const legsAll: any[] = Array.isArray(booking?.legs) ? booking.legs.filter((l: any) => l && !l.isCancelled) : [];
+    const counts = legsAll.map((l: any) => Number(l.paxCount) || (Array.isArray(l.passengers) ? l.passengers.length : 0) || 0);
+    if (counts.some((n) => n > 0)) return Array.from(new Set(counts)).length > 1 ? counts.join(" / ") : String(counts[0]);
+    return String(Math.max(Number(booking?.paxCount) || 0, Number(first?.paxCount) || 0, Array.isArray(first?.passengers) ? first.passengers.length : 0) || "");
+  })();
   const company = String(booking?.documentSnapshot?.company?.legalEntity || "OrbAero GmbH");
 
   return (

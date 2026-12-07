@@ -442,10 +442,15 @@ export function deriveTripServices(trip: Booking): import("@/types/aviation").Tr
     const name = String(s.name || "");
     const details = String(s.details || s.description || "");
     const price = Number(s.price ?? s.amount ?? 0) || 0;
+    const buying = s.buying !== undefined && !isNaN(Number(s.buying)) ? Number(s.buying) : undefined;
     const base = {
       id: `q-${id}`,
       clientPrice: price,
-      supplierCost: 0,
+      // The quote's buying price is the supplier cost (P2-7)
+      supplierCost: buying || 0,
+      ...(buying !== undefined ? { buying } : {}),
+      ...(s.selling !== undefined ? { selling: Number(s.selling) || 0 } : {}),
+      label: name,
       status: "requested" as const,
       source: "quote" as const,
       billing: "in_quote" as const,
@@ -493,7 +498,7 @@ export function deriveTripServices(trip: Booking): import("@/types/aviation").Tr
         status: "requested_operator"
       });
     } else {
-      out.push({ ...base, type: "custom", title: name || "Service", instructions: details, legNumber: legNo(name) });
+      out.push({ ...base, type: "custom", title: name || "Service", instructions: details, legNumber: Number(s.leg) || legNo(name) || (legs.length > 1 ? undefined : 1) });
     }
   });
   if (!out.some((s) => s.type === "catering") && trip.services?.vipCateringDetails) {

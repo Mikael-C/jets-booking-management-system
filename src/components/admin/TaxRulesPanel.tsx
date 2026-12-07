@@ -10,6 +10,7 @@ const APPLIES_LABEL: Record<string, string> = {
   domestic: "Domestic leg (departure and arrival in this country)",
   international: "International leg",
   segment: "Per passenger, per domestic leg",
+  services: "Services on the ground in this country (transfers, meet and assist…)",
   any: "Any line given this code"
 };
 

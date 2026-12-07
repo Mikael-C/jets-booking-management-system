@@ -14,7 +14,8 @@ export interface TaxRule {
   code: string;
   jurisdiction: string;
   type: "VAT" | "US_FET" | "EXEMPT" | "OUTSIDE_SCOPE";
-  appliesTo: "domestic" | "international" | "segment" | "any";
+  /** services: services on the ground in this country (transfers, meet and assist, lounges…) (P2-11) */
+  appliesTo: "domestic" | "international" | "segment" | "services" | "any";
   rateType: "percent" | "per_pax";
   rate: number;
   currency?: string;
@@ -57,6 +58,12 @@ export interface TaxLine {
   /** Rows "to confirm" this line would need: nothing is charged for them until they are confirmed */
   pending: string[];
   overridden?: boolean;
+  /** Country the line is taxed in ("" for international or outside scope) */
+  country?: string;
+  /** What the documents print next to this line: the wording of the rows used (P2-11) */
+  wording?: string;
+  /** Short tax text for the line, e.g. "VAT France 20 %" or "Exempt" */
+  short?: string;
 }
 
 export interface TaxSummaryLine {
@@ -113,8 +120,13 @@ export function outOfScopeRule(rules: TaxRule[]): TaxRule | undefined {
   return rules.find((r) => r.type === "OUTSIDE_SCOPE" && r.status === "confirmed");
 }
 
-/** Rows a domestic line in this country would use, in force on the date. */
-function domesticRows(rules: TaxRule[], country: string, date: string | undefined, kind: TaxableLine["kind"]) {
+/** Rows a domestic line in this country would use, in force on the date. Services on the ground use the
+ *  country's "services" rows once one is confirmed; until then they keep the domestic row (P2-11). */
+function domesticRows(rules: TaxRule[], country: string, date: string | undefined, kind: TaxableLine["kind"], onGround = false) {
+  if (onGround) {
+    const svc = rules.filter((r) => normCountry(r.jurisdiction) === country && r.appliesTo === "services" && inForce(r, date) && r.type !== "EXEMPT" && r.type !== "OUTSIDE_SCOPE");
+    if (svc.some((r) => r.status === "confirmed")) return svc.filter((r) => r.status === "confirmed");
+  }
   return rules.filter(
     (r) =>
       normCountry(r.jurisdiction) === country &&
@@ -126,6 +138,21 @@ function domesticRows(rules: TaxRule[], country: string, date: string | undefine
 }
 
 const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+
+const placeName = (country: string) => country.replace(/\b\w/g, (ch) => ch.toUpperCase());
+/** The wording and short tax text of one line, from the rows it uses */
+function lineText(rows: TaxRule[], country: string): { wording: string; short: string } {
+  const live = rows.filter((r) => r.status === "confirmed");
+  const wording = Array.from(new Set(live.map((r) => r.wording || "").filter(Boolean))).join(" ");
+  if (!live.length) return { wording: "", short: rows.length ? "to confirm" : "—" };
+  if (live.every((r) => r.type === "EXEMPT")) return { wording, short: "Exempt" };
+  if (live.every((r) => r.type === "OUTSIDE_SCOPE")) return { wording, short: "Outside scope" };
+  const short = live
+    .filter((r) => r.type !== "EXEMPT" && r.type !== "OUTSIDE_SCOPE")
+    .map((r) => `${r.type === "US_FET" ? "US FET" : "VAT"} ${placeName(country || normCountry(r.jurisdiction))} ${rateLabel(r)}`)
+    .join(" + ");
+  return { wording, short };
+}
 
 function taxFor(rows: TaxRule[], base: number, pax: number) {
   return round2(rows.reduce((s, r) => s + (r.rateType === "per_pax" ? (Number(r.rate) || 0) * (pax || 0) : (base * (Number(r.rate) || 0)) / 100), 0));
@@ -146,6 +173,8 @@ export function computeTaxes(lines: TaxableLine[], rules: TaxRule[], overrides: 
       const pending = rows.filter((r) => r.status !== "confirmed").map((r) => r.code);
       const taxable = live.filter((r) => r.type !== "EXEMPT" && r.type !== "OUTSIDE_SCOPE");
       return {
+        ...lineText(rows, taxable[0] ? normCountry(taxable[0].jurisdiction) : ""),
+        country: taxable[0] ? normCountry(taxable[0].jurisdiction) : "",
         key: l.key,
         label: l.label,
         kind: l.kind,
@@ -162,11 +191,13 @@ export function computeTaxes(lines: TaxableLine[], rules: TaxRule[], overrides: 
     // Where the line is taxed
     let country = "";
     let international = false;
+    // A line that happens in one place (a transfer, meet and assist at an airport…) is taxed in that country
+    const onGround = l.kind === "ground" || (l.kind === "service" && Boolean(l.country) && !l.from && !l.to);
     if (l.kind === "ground") {
       country = normCountry(l.country);
     } else if (l.kind === "service") {
-      // Custom lines choose their own code; by default they follow their leg
-      international = Boolean(l.from && l.to && normCountry(l.from) !== normCountry(l.to));
+      // Services on board follow their leg; services on the ground use the country where they happen
+      international = !onGround && Boolean(l.from && l.to && normCountry(l.from) !== normCountry(l.to));
       country = international ? "" : normCountry(l.country || l.from);
     } else {
       const from = normCountry(l.from || l.country);
@@ -178,6 +209,8 @@ export function computeTaxes(lines: TaxableLine[], rules: TaxRule[], overrides: 
     if (international || !country) {
       const ex = international ? exemptRule(rules, l.date) : outOfScopeRule(rules);
       return {
+        ...lineText(ex ? [ex] : [], ""),
+        country: "",
         key: l.key,
         label: l.label,
         kind: l.kind,
@@ -190,11 +223,13 @@ export function computeTaxes(lines: TaxableLine[], rules: TaxRule[], overrides: 
       };
     }
 
-    const rows = domesticRows(rules, country, l.date, l.kind);
+    const rows = domesticRows(rules, country, l.date, l.kind, onGround);
     const live = rows.filter((r) => r.status === "confirmed");
     const pending = rows.filter((r) => r.status !== "confirmed").map((r) => r.code);
-    const place = country.replace(/\b\w/g, (c) => c.toUpperCase());
+    const place = placeName(country);
     return {
+      ...lineText(rows, country),
+      country,
       key: l.key,
       label: l.label,
       kind: l.kind,

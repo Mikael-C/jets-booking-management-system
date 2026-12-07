@@ -311,8 +311,9 @@ router.get('/direct', async (req, res) => {
       client: r.clientName || r.companyName || '',
       email: r.clientEmail || '',
       source: r.source || 'manual',
-      deposit: Number(r.depositAmount || (r.deposit && r.deposit.amount) || 0) || 0,
-      depositCurrency: (r.deposit && r.deposit.currency) || 'USD',
+      // Only a deposit actually received counts (a website deposit waits for the card payment)
+      deposit: Number(r.depositAmount || (r.deposit && r.deposit.status !== 'awaiting_payment' && r.deposit.amount) || 0) || 0,
+      depositCurrency: (r.deposit && r.deposit.currency) || 'EUR',
       owner: owner ? owner.name : '',
       href: `/direct/${encodeURIComponent(String(r.requestNumber || r.id || r._id))}`
     });
@@ -333,6 +334,88 @@ router.get('/documents', async (req, res) => {
     .lean();
   const d = await curatorData({ email: '' }, { requests: [], bookings });
   res.json({ success: true, data: d.documents.slice(0, 1000) });
+});
+
+/**
+ * POST /api/curators/direct/requests · the desk starts a direct request (D-1 b): a client who phoned, emailed,
+ * wrote on WhatsApp, a personal contact or a referral. No Curator, no tokens, no deposit. It lists on Direct
+ * clients with its source and goes to the builder like any request.
+ */
+const DIRECT_SOURCES = ['Phone', 'Email', 'WhatsApp', 'Personal contact', 'Referral'];
+router.post('/direct/requests', async (req, res) => {
+  if (!DESK.has(req.user.role) || req.user.role === 'finance') return res.status(403).json({ success: false, message: 'Only the desk can start a direct request.' });
+  const b = req.body || {};
+  const clean = (v, max = 200) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+  const source = DIRECT_SOURCES.includes(b.source) ? b.source : '';
+  if (!source) return res.status(400).json({ success: false, message: 'Say where the request came from (phone, email, WhatsApp, personal contact or referral).' });
+  const clientName = clean(b.clientName, 160);
+  if (!clientName) return res.status(400).json({ success: false, message: "Add the client's name." });
+  const email = clean(b.clientEmail, 160).toLowerCase();
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ success: false, message: 'The email address does not look right.' });
+  const today = new Date().toISOString().slice(0, 10);
+  const legs = (Array.isArray(b.legs) ? b.legs : [])
+    .map((l) => ({
+      originIcao: clean(l.from || l.originIcao, 4).toUpperCase(),
+      destIcao: clean(l.to || l.destIcao, 4).toUpperCase(),
+      flightDate: clean(l.date || l.flightDate, 10),
+      departureTime: clean(l.time || l.departureTime, 5),
+      paxCount: Math.max(0, Math.min(99, Math.floor(Number(l.pax || l.paxCount) || 0)))
+    }))
+    .filter((l) => l.originIcao || l.destIcao);
+  if (!legs.length) return res.status(400).json({ success: false, message: 'Add at least one leg (from and to).' });
+  for (let i = 0; i < legs.length; i++) {
+    const l = legs[i];
+    if (!/^[A-Z0-9]{3,4}$/.test(l.originIcao) || !/^[A-Z0-9]{3,4}$/.test(l.destIcao)) return res.status(400).json({ success: false, message: `Leg ${i + 1}: use the airport codes (ICAO).` });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(l.flightDate)) return res.status(400).json({ success: false, message: `Leg ${i + 1}: add the date.` });
+    if (l.flightDate < today) return res.status(400).json({ success: false, message: `Leg ${i + 1} is dated in the past.` });
+    if (!(l.paxCount > 0)) return res.status(400).json({ success: false, message: `Leg ${i + 1}: add the number of passengers.` });
+  }
+  const { getNextFeSequence } = require('../services/bookingIdentifiers');
+  const token = await getNextFeSequence();
+  const requestNumber = `REQ-${token}`;
+  const route = [legs[0].originIcao, ...legs.map((l) => l.destIcao)].join(' → ');
+  const round = legs.length === 2 && legs[1].originIcao === legs[0].destIcao && legs[1].destIcao === legs[0].originIcao;
+  try {
+    const r = await AgentRequest.create({
+      id: requestNumber,
+      requestNumber,
+      tripId: `TRI-${token}`,
+      quoteGroupId: `QUO-${token}`,
+      type: 'quote',
+      title: `Direct request: ${route} (${clean(b.companyName, 160) || clientName})`,
+      agentName: '',
+      agentEmail: '',
+      status: 'pending',
+      source,
+      createdByDesk: req.user.name || req.user.email,
+      createdByEmail: String(req.user.email || '').toLowerCase(),
+      directOwnerStaffId: String(req.user._id || ''),
+      clientName,
+      clientEmail: email,
+      clientPhone: clean(b.clientPhone, 60),
+      companyName: clean(b.companyName, 160),
+      route,
+      tripType: legs.length === 1 ? 'one_way' : round ? 'round_trip' : 'multi_leg',
+      originIcao: legs[0].originIcao,
+      destIcao: legs[0].destIcao,
+      flightDate: legs[0].flightDate,
+      departureTime: legs[0].departureTime,
+      returnFlightDate: round ? legs[1].flightDate : '',
+      multiLegs: legs,
+      additionalLegs: legs.slice(1),
+      paxCount: Math.max(...legs.map((l) => l.paxCount)),
+      categoryLabel: clean(b.category, 60),
+      deskNote: clean(b.notes, 2000),
+      agentMarginPct: 0,
+      optionsWanted: Math.max(1, Math.min(4, Number(b.optionsWanted) || 1)),
+      deposit: null,
+      tokensUsed: 0
+    });
+    await createAuditEntry({ user: req.user, action: 'DIRECT_REQUEST_CREATED', entityType: 'agent_request', entityId: requestNumber, details: `${source} · ${clientName} · ${route}`, req }).catch(() => {});
+    res.status(201).json({ success: true, data: { id: r.id, requestNumber, href: `/direct/${encodeURIComponent(requestNumber)}` } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'The request could not be saved. Try again.' });
+  }
 });
 
 // One direct request (prototype directPage): client, deposit, owner, account. Deposit and owner are set by the desk.
@@ -361,13 +444,14 @@ const directView = async (r) => {
     tripType: r.tripType || '',
     pax: r.paxCount || 0,
     category: r.categoryLabel || r.aircraftPreference || 'Any',
-    note: r.notes || r.specialRequests || '',
-    source: r.channel === 'website' || r.source === 'direct' ? 'Website form' : r.source === 'avinode' ? 'Avinode' : 'Desk',
+    note: r.deskNote || r.notes || r.specialRequests || '',
+    source: r.channel === 'website' || r.source === 'direct' || r.source === 'Website' ? 'Website' : r.source === 'avinode' ? 'Avinode' : DIRECT_SOURCES.includes(r.source) ? r.source : 'Desk',
     status: r.status,
     createdAt: r.createdAt,
     deposit: {
-      amount: Number(r.depositAmount || dep.amount || 0) || 0,
-      currency: dep.currency || r.depositCurrency || 'USD',
+      amount: Number(r.depositAmount || (dep.status !== 'awaiting_payment' && dep.amount) || 0) || 0,
+      status: dep.status || (Number(r.depositAmount || dep.amount) > 0 ? 'paid' : ''),
+      currency: dep.currency || r.depositCurrency || 'EUR',
       method: dep.method || '',
       paidAt: dep.paidAt || null
     },
@@ -424,7 +508,7 @@ router.put('/direct/:id', async (req, res) => {
   if (body.deposit) {
     const amount = Math.max(0, Math.round(Number(body.deposit.amount) * 100) / 100);
     if (!isFinite(amount)) return res.status(400).json({ success: false, message: 'Enter the deposit amount.' });
-    const currency = ['USD', 'EUR', 'GBP', 'CHF'].includes(String(body.deposit.currency || '').toUpperCase()) ? String(body.deposit.currency).toUpperCase() : 'USD';
+    const currency = ['USD', 'EUR', 'GBP', 'CHF'].includes(String(body.deposit.currency || '').toUpperCase()) ? String(body.deposit.currency).toUpperCase() : 'EUR';
     const method = String(body.deposit.method || 'card').slice(0, 40);
     const paidAt = body.deposit.paidAt && !isNaN(new Date(body.deposit.paidAt)) ? new Date(body.deposit.paidAt) : new Date();
     r.set('deposit', { amount, currency, method, paidAt, recordedBy: req.user.name || req.user.email });

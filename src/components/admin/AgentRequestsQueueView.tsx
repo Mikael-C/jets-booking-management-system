@@ -10,6 +10,7 @@ import { useAviation } from "@/lib/aviationContext";
 import { AgentRequest } from "@/types/aviation";
 import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
+import { extractFeToken } from "@/lib/idGenerator";
 
 interface AgentRequestsQueueViewProps {
   selectedRequestId?: string;
@@ -23,8 +24,18 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     updateAgentRequestStatus,
     settings,
     refreshAgentRequests,
-    agentRequestsLoaded
+    agentRequestsLoaded,
+    bookings
   } = useAviation();
+  // The request's status follows its trip (P2-16): Quoted → Booked → Cancelled
+  const rootStage = (r: AgentRequest): "" | "booked" | "cancelled" => {
+    const token = extractFeToken(String(r.requestNumber || r.id || ""));
+    if (!token) return "";
+    const fam = bookings.filter((b) => extractFeToken(b.tripId || b.tripNumber || b.quoteReference || b.id) === token);
+    if (fam.some((b) => String(b.status) === "cancelled" || (b as any).tripCancellation)) return "cancelled";
+    if (fam.some((b) => b.isBooked)) return "booked";
+    return "";
+  };
 
   // Ticks every 30 s so "received" times and the overdue flag stay current
   const [now, setNow] = useState(() => Date.now());
@@ -89,13 +100,18 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
   const linkedAccount = useMemo(() => {
     if (!activeRequest) return null;
+    const r: any = activeRequest;
+    const accNo = String(r.clientAccountNumber || r.accountId || "");
+    const mail = String(r.clientEmail || "").toLowerCase();
+    const lower = (v: any) => String(v || "").toLowerCase().trim();
     return (
-      accounts.find(
-        (a) =>
-          a.id === activeRequest.accountId ||
-          a.name === activeRequest.companyName ||
-          a.name === activeRequest.clientName
-      ) || null
+      accounts.find((a: any) => accNo && (a.accountNumber === accNo || a.id === accNo)) ||
+      accounts.find((a: any) =>
+        Boolean(mail) &&
+        [a.email, a.preferredContactEmail, ...((a.authorizedPersons || []) as any[]).map((p: any) => p && p.email)].some((x) => lower(x) === mail)
+      ) ||
+      accounts.find((a: any) => (r.companyName && lower(a.name) === lower(r.companyName)) || (r.clientName && lower(a.name) === lower(r.clientName))) ||
+      null
     );
   }, [activeRequest, accounts]);
 
@@ -228,25 +244,32 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
       ]
         .filter(Boolean)
         .join(" · ");
-    const legStrs = allLegs.map((l) => legText(l.originIcao, l.destIcao, l.flightDate, l.departureTime, l.paxCount));
+    const reqLegsRaw: any[] = Array.isArray((activeRequest as any).multiLegs) ? (activeRequest as any).multiLegs : [];
+    const legStrs = allLegs.map((l, i) =>
+      [legText(l.originIcao, l.destIcao, l.flightDate, l.departureTime, l.paxCount), reqLegsRaw[i]?.pets ? "pets" : "", reqLegsRaw[i]?.weapons ? "weapons" : ""].filter(Boolean).join(" · ")
+    );
     const leg1Str = legStrs[0];
     const laterLegs = legStrs.slice(1);
-    const pet: any = activeRequest.petDetails || activeRequest.pets;
+    // One line per pet, as the Curator entered it (no summary repeated after it)
+    const rawPets: any = (activeRequest as any).petList;
+    const pet: any = Array.isArray(rawPets) && rawPets.length ? rawPets : Array.isArray(activeRequest.pets) && (activeRequest.pets as any[]).length ? activeRequest.pets : activeRequest.petDetails;
     const petList: any[] = Array.isArray(pet) ? pet : pet && Object.keys(pet).length ? [pet] : [];
+    const legsOf = (x: any) => (Array.isArray(x?.legs) && x.legs.length && x.legs.length < allLegs.length ? ` · leg ${x.legs.map((n: number) => n + 1).join(", ")}` : "");
     const petsText = petList.length
       ? petList
           .map((p) =>
-            [
-              p.petCount ? `${p.petCount}×` : "",
-              p.name || "",
-              p.breed || p.petType || p.type || "Pet",
-              p.totalWeightKg || p.petWeight || p.weightKg ? `(${p.totalWeightKg || p.petWeight || p.weightKg} kg)` : "",
-              p.notes ? `· ${p.notes}` : ""
-            ]
-              .filter(Boolean)
-              .join(" ")
+            Array.isArray(pet)
+              ? [p.name || "", p.species || p.petType || "", p.breed ? `(${p.breed})` : "", p.weightKg ? `${p.weightKg} kg` : "", p.travels ? `· ${p.travels}` : ""].filter(Boolean).join(" ") + legsOf(p)
+              : [
+                  p.petCount ? `${p.petCount}×` : "",
+                  p.breed || p.petType || p.type || "Pet",
+                  p.totalWeightKg || p.petWeight || p.weightKg ? `(${p.totalWeightKg || p.petWeight || p.weightKg} kg)` : "",
+                  !p.breed && p.notes ? `· ${p.notes}` : ""
+                ]
+                  .filter(Boolean)
+                  .join(" ")
           )
-          .join(", ")
+          .join("; ")
       : activeRequest.hasPets
         ? "Pets on board (details to follow)"
         : "None";
@@ -277,13 +300,50 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     const ref = activeRequest.requestNumber || activeRequest.id;
     const mins = minutesSince(activeRequest);
     const received = mins === null ? "" : mins < 1 ? "received just now" : `received ${agoText(mins).replace(" m", " min")} ago`;
-    const statusText = ({ pending: "New", in_sourcing: "Sourcing", processing: "Processing", completed: "Quoted", declined: "Declined" } as Record<string, string>)[activeRequest.status as string] || activeRequest.status;
+    const statusText =
+      rootStage(activeRequest) === "booked"
+        ? "Booked"
+        : rootStage(activeRequest) === "cancelled"
+          ? "Trip cancelled"
+          : ({ pending: "New", in_sourcing: "Sourcing", processing: "Processing", completed: "Quoted", declined: "Declined" } as Record<string, string>)[activeRequest.status as string] || activeRequest.status;
     const client = [activeRequest.companyName, activeRequest.clientName].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(" · ") || (linkedAccount ? linkedAccount.name : "Direct client");
     const optionsWanted = Number((activeRequest as any).optionsWanted) || 1;
+    const ar: any = activeRequest;
+    const weaponsText = Array.isArray(ar.weapons) && ar.weapons.length
+      ? ar.weapons.map((w: any) => [`${Number(w.count) > 1 ? `${w.count} × ` : ""}${w.type}`, w.permit ? `permit ${w.permit}` : ""].filter(Boolean).join(" · ") + legsOf(w)).join("; ")
+      : "";
+    const optionCats: string[] = Array.isArray(ar.optionCategories) ? ar.optionCategories.map((x: any) => String((x && (x.label || x.key)) || x || "")).filter(Boolean) : [];
+    // Ground transfers with where they go, as the Curator entered them
+    const groundPerLeg: any[] = Array.isArray(ar.groundTransportation?.perLeg) ? ar.groundTransportation.perLeg : [];
+    const groundText = groundPerLeg.length
+      ? groundPerLeg
+          .map((g: any) =>
+            [
+              `Leg ${g.leg || "?"}`,
+              g.arrival?.enabled ? `on arrival${g.arrival.location ? ` to ${g.arrival.location}` : ""}${g.arrival.vehicle ? ` (${g.arrival.vehicle})` : ""}` : "",
+              g.departure?.enabled ? `on departure${g.departure.location ? ` from ${g.departure.location}` : ""}${g.departure.vehicle ? ` (${g.departure.vehicle})` : ""}` : ""
+            ]
+              .filter(Boolean)
+              .join(" ")
+          )
+          .join("; ")
+      : ar.groundTransportation?.enabled
+        ? [ar.groundTransportation.onArrival?.dropOffLocation ? `to ${ar.groundTransportation.onArrival.dropOffLocation}` : "", ar.groundTransportation.onDeparture?.pickUpLocation ? `from ${ar.groundTransportation.onDeparture.pickUpLocation}` : ""].filter(Boolean).join(", ") || "requested"
+        : "";
+    const heliPerLeg: any[] = Array.isArray(ar.helicopterTransfer?.perLeg) ? ar.helicopterTransfer.perLeg : [];
+    const heliText = heliPerLeg.length
+      ? heliPerLeg.map((h: any) => `Leg ${h.leg || "?"}${h.from || h.to ? ` ${h.from || ""} → ${h.to || ""}` : ""}${h.type ? ` (${h.type})` : ""}`).join("; ")
+      : ar.helicopterTransfer?.enabled
+        ? "requested"
+        : "";
+    // The note to the desk is its own field (older requests kept it inside specialRequests)
+    const deskNote = String(ar.deskNote || ar.notes || ar.note || "");
     const servicesText = [
-      activeRequest.groundTransportation?.enabled ? "Ground transfer" : "",
-      activeRequest.helicopterTransfer?.enabled ? "Helicopter transfer" : "",
-      activeRequest.specialRequests ? `Catering / special: ${activeRequest.specialRequests}` : ""
+      groundText ? `Ground transfer: ${groundText}` : "",
+      heliText ? `Helicopter: ${heliText}` : "",
+      ar.cateringRequested ? "Catering" : "",
+      ar.meetAndAssist ? "Meet & assist" : "",
+      !("deskNote" in ar) && !ar.cateringRequested && !ar.meetAndAssist && activeRequest.specialRequests ? activeRequest.specialRequests : ""
     ]
       .filter(Boolean)
       .join(" · ") || activeRequest.servicesText || (activeRequest.limousineService ? "Limousine requested" : "None");
@@ -366,12 +426,19 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                 {t}
               </KV>
             ))}
-            <KV k="Passengers">{activeRequest.paxCount}</KV>
+            <KV k="Passengers">
+              {allLegs.length > 1 && allLegs.some((l) => l.paxCount && l.paxCount !== allLegs[0].paxCount)
+                ? allLegs.map((l, i) => `leg ${i + 1}: ${l.paxCount || activeRequest.paxCount}`).join(" · ")
+                : activeRequest.paxCount}
+            </KV>
             <KV k="Category">{activeRequest.categoryLabel || activeRequest.aircraftPreference || "Any"}</KV>
-            <KV k="Options wanted">{optionsWanted > 1 ? `${optionsWanted} (compare)` : "1"}</KV>
+            <KV k="Options wanted">
+              {optionsWanted > 1 ? `${optionsWanted} (compare)${optionCats.length ? ` · ${optionCats.map((c, i) => `${"ABCD"[i]} ${c}`).join(" · ")}` : ""}` : "1"}
+            </KV>
             {activeRequest.lavatoryPreference ? <KV k="Lavatory">{activeRequest.lavatoryPreference}</KV> : null}
             <KV k="Luggage">{luggageText}</KV>
             <KV k="Pets">{petsText}</KV>
+            {weaponsText ? <KV k="Weapons">{weaponsText}</KV> : null}
             <KV k="Services">{servicesText}</KV>
             <KV k="Ask the operator">{askOperator}</KV>
             <KV k="Curator mark-up">{activeRequest.agentMarginPct != null ? `${activeRequest.agentMarginPct} %` : "—"}</KV>
@@ -388,7 +455,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
               <span className="mu"> · {activeRequest.accountEarlierTrips ?? linkedAccount?.totalBookings ?? 0} earlier trips</span>
             </KV>
             <KV k="Operator offers">{offers ? `${offers} logged` : "None logged yet"}</KV>
-            {(activeRequest as any).notes || (activeRequest as any).note ? <KV k="Note">{(activeRequest as any).notes || (activeRequest as any).note}</KV> : null}
+            {deskNote ? <KV k="Note to the desk">{deskNote}</KV> : null}
             {activeRequest.agentName ? (
               <div className="mu" style={{ marginTop: 10 }}>
                 {activeRequest.agentName}: conversion {agentConversion} % over {agentReqs.length} request{agentReqs.length === 1 ? "" : "s"}.
@@ -418,6 +485,8 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
   const statusPill = (req: AgentRequest) => {
     if (req.status === "pending") return <span className={`pill ${isOverdue(req) ? "bad" : "inf"}`}>{isOverdue(req) ? "New · overdue" : "New"}</span>;
     if (req.status === "in_sourcing") return <span className="pill warn">Sourcing{offersCount(req) ? ` · ${offersCount(req)} offer${offersCount(req) === 1 ? "" : "s"}` : ""}</span>;
+    if (rootStage(req) === "booked") return <span className="pill ok">Booked</span>;
+    if (rootStage(req) === "cancelled") return <span className="pill gr">Trip cancelled</span>;
     if (req.status === "completed") return <span className="pill gr">Quoted</span>;
     if (req.status === "declined") return <span className="pill bad">Declined</span>;
     return <span className="pill gr">{req.status}</span>;

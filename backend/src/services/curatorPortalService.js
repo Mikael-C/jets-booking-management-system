@@ -177,7 +177,20 @@ function commissionOf(b) {
     amount = round2(base - base / (1 + pct / 100));
   }
   // Breakdown per item (desk price · your mark-up), information only
-  const breakdown = Array.isArray(pricing.curatorBreakdown) ? pricing.curatorBreakdown : null;
+  let breakdown = Array.isArray(pricing.curatorBreakdown) ? pricing.curatorBreakdown.map((r) => ({ ...r })) : null;
+  // Services as they are now (added after booking count, cancelled ones do not): the price lines are kept current
+  // by the desk's Services tab, so the Services row follows them (P1-6)
+  const svcNow = round2(
+    (b.manualServices || []).filter((m) => m && m.name).reduce((sum, m) => sum + (Number(m.price ?? m.amount) || 0), 0) ||
+      Number(pricing.additionalServicesTotal) ||
+      0
+  );
+  if (breakdown) {
+    const row = breakdown.find((r) => r && r.item === 'Services');
+    if (row) row.desk = round2(Math.max(0, svcNow - (Number(row.markup) || 0)));
+    else if (svcNow > 0) breakdown.push({ item: 'Services', desk: svcNow, markup: null });
+    breakdown = breakdown.filter((r) => r && !(r.item === 'Services' && !(r.desk > 0) && !(Number(r.markup) > 0)));
+  }
   return { pct, amount, clientPrice, net: round2(clientPrice - amount), currency: pricing.currency || 'EUR', breakdown };
 }
 

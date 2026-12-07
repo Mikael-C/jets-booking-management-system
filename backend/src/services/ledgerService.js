@@ -16,6 +16,12 @@ const crypto = require('crypto');
 const DAY = 24 * 60 * 60 * 1000;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const pad3 = (n) => String(n || 1).padStart(3, '0');
+const dayOf = (v) => {
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+};
+/** Due date of an invoice issued later (services, revisions, balances): on issue (Obi: 100 % on signature). */
+const dueOnIssue = (issuedAt) => new Date(issuedAt || Date.now()).toISOString();
 
 function tripToken(b) {
   const raw = String(b.tripId || b.tripNumber || b.quoteId || b.quoteReference || b.id || '');
@@ -85,7 +91,7 @@ function nextNumber(prefix, existing) {
 }
 
 /** Writes the charter invoice (and payment, if already paid) for trips made before the ledger. Returns true if changed. */
-function ensureLedger(doc) {
+function ensureLedger(doc, opts = {}) {
   if (!isBooked(doc) || doc.isCancelled) return false;
   if (Array.isArray(doc.invoices) && doc.invoices.length > 0) return false;
   const t = tripToken(doc);
@@ -98,7 +104,10 @@ function ensureLedger(doc) {
   const stored = String(doc.invoiceNumber || '');
   // A number without its running -n (INV-FE1013-002) gets -1, so every invoice reads INV-ROOT-v-n
   const legacyNumber = /^INV-[A-Z0-9]+-\d{3}$/i.test(stored) ? `${stored}-1` : /^INV-/i.test(stored) ? stored : `INV-${t}-${v}-1`;
-  const issuedAt = toIsoFromGerman(doc.contractDate) || (doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString());
+  // Issued when the agreement was signed; due on that day (Obi: 100 % on signature) unless Settings give days
+  const issuedAt =
+    toIsoFromGerman(doc.contractSignedDate) || toIsoFromGerman(doc.contractDate) || (doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString());
+  const firstDueDays = Math.max(0, Number(opts.firstDueDays) || 0);
   doc.invoices = [
     {
       number: legacyNumber,
@@ -109,11 +118,12 @@ function ensureLedger(doc) {
       currency: (doc.pricing && doc.pricing.currency) || 'EUR',
       versionLabel: `TRI-${t}-${v}`,
       issuedAt,
-      dueDate: dep ? new Date(dep.getTime() - 2 * DAY).toISOString() : null,
+      dueDate: new Date(new Date(issuedAt).getTime() + firstDueDays * DAY).toISOString(),
       status: 'open',
       reminders: []
     }
   ];
+  void dep;
   if (!Array.isArray(doc.payments) || doc.payments.length === 0) {
     const status = String(doc.paymentStatus || '').toLowerCase();
     const paidAmount = ['fully_paid', 'paid'].includes(status) ? total : Number(doc.amountReceived) || 0;
@@ -132,6 +142,26 @@ function ensureLedger(doc) {
         }
       ];
     }
+  }
+  // A booking deposit paid on the website form counts as a payment of the first invoice (D-4):
+  // "Less booking deposit paid" on the agreement and the invoice
+  const deposit = round2(Number(doc.depositPaid) || 0);
+  if (deposit > 0 && !(doc.payments || []).some((p) => p && p.kind === 'deposit')) {
+    doc.payments = [
+      ...(doc.payments || []),
+      {
+        id: `pay-${crypto.randomUUID()}`,
+        kind: 'deposit',
+        invoiceNumber: legacyNumber,
+        amount: round2(Math.min(deposit, charterAmount)),
+        method: 'card',
+        provider: 'Stripe',
+        reference: `Booking deposit${doc.depositReference ? ` · ${doc.depositReference}` : ''}`,
+        status: 'received',
+        receivedAt: (doc.depositPaidAt && new Date(doc.depositPaidAt).toISOString()) || issuedAt,
+        createdAt: new Date().toISOString()
+      }
+    ];
   }
   if (typeof doc.markModified === 'function') {
     doc.markModified('invoices');
@@ -160,11 +190,49 @@ function computeLedger(b, siblings = []) {
     else if (credited > 0 && credited >= amount) status = 'credited';
     else if (open <= 0.005) status = 'paid';
     else if (proof) status = 'proof_uploaded';
-    else if (inv.dueDate && new Date(inv.dueDate).getTime() < now) status = 'overdue';
+    // Overdue from the day after the due date (an invoice due today is not overdue yet)
+    else if (inv.dueDate && dayOf(inv.dueDate) && dayOf(inv.dueDate) < dayOf(now)) status = 'overdue';
     else if (paid > 0) status = 'part_paid';
     else status = 'unpaid';
     return { ...inv, amount, paid, credited, open, status, hasProof: Boolean(proof), linkSent: Boolean(inv.paymentLink && inv.paymentLink.url) };
   });
+
+  // One balance everywhere (P1-6): credit notes and payments that point to no invoice (or more than it) are
+  // applied to the open invoices, oldest first, so every invoice's open amount adds up to the trip balance
+  {
+    const numbers = new Set(invoices.filter((i) => i.status !== 'combined' && i.status !== 'void').map((i) => i.number));
+    let spare = 0;
+    notes
+      .filter((n) => n.direction === 'credit')
+      .forEach((n) => {
+        if (!n.against || !numbers.has(n.against)) spare += n.amount;
+      });
+    payments
+      .filter((p) => p.status === 'received')
+      .forEach((p) => {
+        if (!p.invoiceNumber || !numbers.has(p.invoiceNumber)) spare += p.amount;
+      });
+    invoices.forEach((inv) => {
+      if (inv.status === 'combined' || inv.status === 'void') return;
+      const over = round2(inv.paid + inv.credited - inv.amount);
+      if (over > 0.005) spare += over;
+    });
+    spare = round2(spare);
+    if (spare > 0.005) {
+      invoices
+        .filter((i) => i.open > 0.005 && i.status !== 'combined' && i.status !== 'void')
+        .sort((a, b) => String(a.issuedAt || '').localeCompare(String(b.issuedAt || '')))
+        .forEach((inv) => {
+          if (spare <= 0.005) return;
+          const take = round2(Math.min(spare, inv.open));
+          inv.open = round2(inv.open - take);
+          inv.applied = round2((inv.applied || 0) + take);
+          spare = round2(spare - take);
+          if (inv.open <= 0.005) inv.status = 'paid';
+          else if (inv.status === 'unpaid') inv.status = 'part_paid';
+        });
+    }
+  }
 
   const live = invoices.filter((i) => i.status !== 'combined' && i.status !== 'void');
   const charges = notes.filter((n) => n.direction === 'charge');
@@ -260,6 +328,75 @@ function computeLedger(b, siblings = []) {
   };
 }
 
+/**
+ * A booking revision (new version of a booked trip) keeps the trip's money records exactly as issued:
+ * invoices, credit notes and payments come over unchanged, and the price difference of the new version is a
+ * new document: a supplementary invoice INV-<trip>-<new version>-n when the total goes up, a credit note
+ * CN-<trip>-<new version>-n when it goes down. An issued invoice is never rewritten (combining stays manual).
+ * Returns { invoices, payments, creditNotes, adjustment } for the new version.
+ */
+function carryLedgerToRevision(prev, next, { by = '', dueDays = 0 } = {}) {
+  const p = prev && typeof prev.toObject === 'function' ? prev.toObject() : prev || {};
+  const clone = (a) => (Array.isArray(a) ? a.map((x) => (x && typeof x === 'object' ? JSON.parse(JSON.stringify(x)) : x)) : []);
+  const invoices = clone(p.invoices);
+  const payments = clone(p.payments);
+  const creditNotes = clone(p.creditNotes);
+  // The previous version never got its ledger written (older trip): write it from its own figures first
+  if (!invoices.length && isBooked(p)) {
+    const tmp = { ...p, invoices: [], payments: [], creditNotes: clone(p.creditNotes) };
+    ensureLedger(tmp);
+    invoices.push(...clone(tmp.invoices));
+    if (!payments.length) payments.push(...clone(tmp.payments));
+  }
+  const t = tripToken(next.tripId ? next : p);
+  const v = pad3(next.quoteVersion);
+  const currency = (next.pricing && next.pricing.currency) || (p.pricing && p.pricing.currency) || 'EUR';
+  const oldTotal = round2(p.pricing && p.pricing.totalFlightPrice);
+  const newTotal = round2(next.pricing && next.pricing.totalFlightPrice);
+  const delta = round2(newTotal - oldTotal);
+  const now = new Date();
+  let adjustment = null;
+  const reason = String(next.revisionReason || next.changeSummary || '').trim();
+  if (delta > 0.005) {
+    const number = nextNumber(`INV-${t}-${v}`, invoices.map((i) => i.number));
+    invoices.push({
+      number,
+      kind: 'supplementary',
+      purpose: 'Booking revision',
+      line: `Revision -${v}${reason ? ` · ${reason}` : ''} · difference to -${pad3(p.quoteVersion)}`,
+      amount: delta,
+      currency,
+      versionLabel: `TRI-${t}-${v}`,
+      issuedAt: now.toISOString(),
+      // Later invoices are due on issue (Obi: 100 % on signature), or before the next leg if that is sooner
+      dueDate: new Date(now.getTime() + Math.max(0, Number(dueDays) || 0) * DAY).toISOString(),
+      status: 'open',
+      reminders: [],
+      createdBy: by
+    });
+    adjustment = { kind: 'invoice', number, amount: delta };
+  } else if (delta < -0.005) {
+    const number = nextNumber(`CN-${t}-${v}`, creditNotes.map((n) => n.number || n.creditNoteNumber));
+    // Credited against the newest open invoice
+    const target = invoices.filter((i) => i.status !== 'combined' && i.status !== 'void').slice(-1)[0];
+    creditNotes.push({
+      id: `cn-${crypto.randomUUID()}`,
+      number,
+      against: target ? target.number : '',
+      direction: 'credit',
+      reasonCategory: 'Booking revision',
+      internalNote: `Revision -${v}${reason ? ` · ${reason}` : ''}`,
+      amount: Math.abs(delta),
+      issuedAt: now.toISOString(),
+      currency,
+      sharedWithCurator: true,
+      sharedAt: now.toISOString()
+    });
+    adjustment = { kind: 'credit_note', number, amount: Math.abs(delta) };
+  }
+  return { invoices, payments, creditNotes, adjustment, delta, oldTotal, newTotal };
+}
+
 /** Keeps the booking's summary fields in step with the ledger (used by Overview, Payments, filters). */
 function syncSummary(doc, ledger) {
   const { netDue, received, openBalance } = ledger.totals;
@@ -274,4 +411,4 @@ function syncSummary(doc, ledger) {
   }
 }
 
-module.exports = { toIsoFromGerman, ensureLedger, computeLedger, syncSummary, tripToken, versionOf, isBooked, firstDeparture, routeLabel, clientName, nextNumber, round2, DAY };
+module.exports = { dueOnIssue, carryLedgerToRevision, toIsoFromGerman, ensureLedger, computeLedger, syncSummary, tripToken, versionOf, isBooked, firstDeparture, routeLabel, clientName, nextNumber, round2, DAY };

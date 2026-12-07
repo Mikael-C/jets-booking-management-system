@@ -79,9 +79,9 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
   const links = agreementLinksFor(booking, settings);
   const checkInMinutes = (settings as any).documents?.checkInMinutes ?? 30;
   const eff = parseDocDate(terms?.effectiveDate);
-  const formVersion = (booking as any).documentSnapshot?.legalVersions?.C2 || terms?.version || "1.1";
+  const formVersion = String((booking as any).documentSnapshot?.legalVersions?.C2 || terms?.version || "1.1").replace(/\s*\(?draft\)?\s*/gi, " ").trim();
   const formLine = `C2 · version ${String(formVersion).replace(/^v/i, "")}${eff ? ` · ${eff.toLocaleDateString("en-GB", { month: "short", year: "numeric" })}` : ""}`;
-  const versionOf = (code: string) => String((booking as any).documentSnapshot?.legalVersions?.[code] || "").replace(/^v/i, "");
+  const versionOf = (code: string) => String((booking as any).documentSnapshot?.legalVersions?.[code] || "").replace(/\s*\(?draft\)?\s*/gi, " ").trim().replace(/^v/i, "");
   const A = ({ href, children }: { href: string; children: React.ReactNode }) =>
     href ? (
       <a href={href} target="_blank" rel="noopener noreferrer" className="text-[#1D4ED8] underline decoration-[#93C5FD]">
@@ -106,9 +106,12 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
     );
   };
   const clientSig: any = (booking as any).contractSignature || null;
+  const wetSig: any = (booking as any).wetSignature || null;
+  // Signed by hand (wet copy uploaded and confirmed by the desk): never recorded as an online signature (P1-8)
+  const wetSigned = Boolean(clientSig?.method === "wet" || (wetSig?.confirmedAt && !clientSig?.signatureImage && clientSig?.method !== "online"));
   const stamp = signed ? (
     <div className="mt-1">
-      <Stamp>{clientSig || (booking as any).signedOnline ? "SIGNED ONLINE" : "SIGNED"}</Stamp>
+      <Stamp>{wetSigned ? "SIGNED BY HAND · copy confirmed by the desk" : clientSig || (booking as any).signedOnline ? "SIGNED ONLINE" : "SIGNED"}</Stamp>
     </div>
   ) : undefined;
   const counterSig: any = (booking as any).countersignature || null;
@@ -495,22 +498,35 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
 
       {/* ───────── Page 6 · e-signature certificate ───────── */}
       <DocPage footerLeft={footer} page={6} pages={pages}>
-        <TitleBlock title="Charter agreement" id={number} extra={<div className="text-[11px] text-[#7a838d]">E-signature certificate</div>} meta={[]} />
-        <Section className="mb-2">E-signature certificate</Section>
+        <TitleBlock title="Charter agreement" id={number} extra={<div className="text-[11px] text-[#7a838d]">{wetSigned ? "Signature record" : "E-signature certificate"}</div>} meta={[]} />
+        <Section className="mb-2">{wetSigned ? "Signature record · signed by hand" : "E-signature certificate"}</Section>
         <table className="w-full border-collapse text-[12px]">
           <tbody>
-            {[
-              ["Document", `${number} · 5 pages before this certificate`],
-              ["Signer", clientSig?.name ? `${clientSig.name}${clientSig.position ? `, ${clientSig.position}` : ""} · for ${party.name}` : "After signature"],
-              ["Email", clientSig?.email ? `${clientSig.email}${clientSig.method === "wet" ? "" : " · one-time code verified"}` : "—"],
-              ["Signed", clientSig?.signedAt ? `${fmtDate(clientSig.signedAt)} · ${new Date(clientSig.signedAt).toISOString().slice(11, 19)} UTC` : "—"],
-              ["Method", clientSig ? (clientSig.method === "wet" ? "Signed by hand · copy confirmed by the desk" : "Online with a one-time code") : "—"],
-              ["IP address", clientSig?.ip || "—"],
-              ["Confirmations ticked", clientSig ? "4 of 4" : "—"],
-              ["Terms accepted", ["C1", "C3", "C5"].map((c) => `${c}${versionOf(c) ? ` v${versionOf(c)}` : ""}`).join(" · ")],
-              ["Countersigned", counterSig ? `${counterSig.name || ""}${counterSig.title ? `, ${counterSig.title}` : ""} · ${fmtDate(counterSig.at)}` : "[name, title] · [date and time]"],
-              ["Resulting records", signed ? `${String((booking as any).tripId || "")} · invoice issued on signature` : "—"]
-            ].map(([k, v]) => (
+            {(wetSigned
+              ? [
+                  ["Document", `${number} · 5 pages before this certificate`],
+                  ["Signer", clientSig?.name || wetSig?.signerName ? `${clientSig?.name || wetSig?.signerName}${clientSig?.position || wetSig?.signerPosition ? `, ${clientSig?.position || wetSig?.signerPosition}` : ""} · for ${party.name}` : "—"],
+                  ["Method", "Signed by hand · copy confirmed by the desk"],
+                  ["Signed on", clientSig?.signedAt || wetSig?.signedAt ? fmtDate(clientSig?.signedAt || wetSig?.signedAt) : "—"],
+                  ["Signed copy", `${wetSig?.fileName || "uploaded file"}${wetSig?.receivedVia ? ` · received via ${wetSig.receivedVia}` : ""}${wetSig?.uploadedBy ? ` · uploaded by ${wetSig.uploadedBy}` : ""}${wetSig?.uploadedAt ? ` on ${fmtDate(wetSig.uploadedAt)}` : ""}`],
+                  ["Confirmed by", `${wetSig?.confirmedBy || clientSig?.confirmedBy || "—"}${wetSig?.confirmedAt ? ` · ${fmtDate(wetSig.confirmedAt)} ${new Date(wetSig.confirmedAt).toISOString().slice(11, 16)} UTC` : ""}`],
+                  ["Terms", ["C1", "C3", "C5"].map((c) => `${c}${versionOf(c) ? ` v${versionOf(c)}` : ""}`).join(" · ")],
+                  ["Countersigned", counterSig ? `${[counterSig.name, counterSig.title && counterSig.title !== counterSig.name ? counterSig.title : ""].filter(Boolean).join(", ")} · ${fmtDate(counterSig.at)}` : "—"],
+                  ["Resulting records", signed ? `${String((booking as any).tripId || "")} · invoice issued on signature` : "—"]
+                ]
+              : [
+                  ["Document", `${number} · 5 pages before this certificate`],
+                  ["Signer", clientSig?.name ? `${clientSig.name}${clientSig.position ? `, ${clientSig.position}` : ""} · for ${party.name}` : "After signature"],
+                  ["Email", clientSig?.email ? `${clientSig.email} · one-time code verified` : "—"],
+                  ["Signed", clientSig?.signedAt ? `${fmtDate(clientSig.signedAt)} · ${new Date(clientSig.signedAt).toISOString().slice(11, 19)} UTC` : "—"],
+                  ["Method", clientSig ? "Online with a one-time code" : "—"],
+                  ["IP address", clientSig?.ip || "—"],
+                  ["Confirmations ticked", clientSig ? "4 of 4" : "—"],
+                  ["Terms accepted", ["C1", "C3", "C5"].map((c) => `${c}${versionOf(c) ? ` v${versionOf(c)}` : ""}`).join(" · ")],
+                  ["Countersigned", counterSig ? `${[counterSig.name, counterSig.title && counterSig.title !== counterSig.name ? counterSig.title : ""].filter(Boolean).join(", ")} · ${fmtDate(counterSig.at)}` : "[name, title] · [date and time]"],
+                  ["Resulting records", signed ? `${String((booking as any).tripId || "")} · invoice issued on signature` : "—"]
+                ]
+            ).map(([k, v]) => (
               <tr key={k} className="border-b border-[#E5E7EB]">
                 <td className="py-[6px] px-[6px] text-[#6B7280] w-[30%]">{k}</td>
                 <td className="py-[6px] px-[6px]">{v}</td>

@@ -35,6 +35,7 @@ import { initialSettings } from "@/data/initialSettings";
 import { initialBookings, defaultOperator } from "@/data/initialBookings";
 import { initialClients } from "@/data/clients";
 import { initialAccounts } from "@/data/accounts";
+import { setDocAccounts } from "@/lib/documentData";
 import { initialContacts } from "@/data/contacts";
 import { initialAgentRequests } from "@/data/initialRequests";
 import { initialMessages } from "@/data/initialMessages";
@@ -926,6 +927,10 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
   const [bookingsSource, setBookingsSource] = useState<"backend" | "local">("local");
   const [clients, setClients] = useState<ClientRecord[]>(initialClients);
   const [accounts, setAccounts] = useState<AccountRecord[]>(initialAccounts);
+  // Documents print the ACC number of an account stored by its id (P2-10)
+  useEffect(() => {
+    setDocAccounts(accounts);
+  }, [accounts]);
   const [contacts, setContacts] = useState<ContactRecord[]>(initialContacts);
   const [bookingToRevise, setBookingToRevise] = useState<Booking | null>(null);
   // Requests come from the backend only (the cached copy below is just shown until the backend answers)

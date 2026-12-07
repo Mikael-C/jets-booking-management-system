@@ -61,6 +61,18 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
                 {row("Operator cost", [operatorName, acName].filter(Boolean).join(" · "), m(buying))}
                 {row("Company margin", tierPct ? `${tierPct} % of buying · admin only` : "admin only", m(companyCharter))}
                 {row("Curator mark-up", curator ? `${curator}${curPct ? ` · ${curPct} %` : ""}` : "no Curator", m(curatorCharter))}
+                {b.curatorRateOverride && (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">
+                    Curator mark-up {b.curatorRateOverride.pct} % is above the {b.curatorRateOverride.cap || 12} % cap · override by {b.curatorRateOverride.by}
+                    {b.curatorRateOverride.at ? ` on ${new Date(b.curatorRateOverride.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+                    {b.curatorRateOverride.reason ? ` · “${b.curatorRateOverride.reason}”` : ""}
+                  </div>
+                )}
+                {!b.curatorRateOverride && curator && curPct > 12 && (
+                  <div className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[12px] text-red-800">
+                    Curator mark-up {curPct} % is above the 12 % cap with no recorded override. Revise the booking to correct it.
+                  </div>
+                )}
                 {(Number(p.feeCompanyMargin) || Number(p.feeCuratorMarkup)) > 0 &&
                   row("Fee margins", "company and Curator, folded into the charter", m((Number(p.feeCompanyMargin) || 0) + (Number(p.feeCuratorMarkup) || 0)))}
               </>

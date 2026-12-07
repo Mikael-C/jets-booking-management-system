@@ -345,6 +345,48 @@ router.post('/', async (req, res) => {
     // We'll set it after save when we have the tripNumber
   }
 
+  // A new version of a booked trip (booking revision): the trip's invoices, credit notes and payments come
+  // over exactly as issued and the difference becomes its own supplementary invoice or credit note (P1-4)
+  let revisionAdjustment = null;
+  let bookingRevised = false;
+  if (isBooked && Number(bookingData.quoteVersion) > 1 && bookingData.tripId) {
+    const prev = await Booking.findOne({
+      isDeleted: { $ne: true },
+      tripId: bookingData.tripId,
+      quoteVersion: { $lt: Number(bookingData.quoteVersion) },
+      $or: [{ isBooked: true }, { status: { $in: ['booked', 'paid', 'accepted', 'contract_signed', 'confirmed', 'dispatched', 'in_flight', 'completed', 'flown'] } }]
+    })
+      .sort({ quoteVersion: -1 })
+      .lean()
+      .catch(() => null);
+    if (prev) {
+      const { carryLedgerToRevision } = require('../services/ledgerService');
+      const carried = carryLedgerToRevision(prev, bookingData, { by: (req.user && (req.user.name || req.user.email)) || '' });
+      bookingData.invoices = carried.invoices;
+      bookingData.payments = carried.payments;
+      bookingData.creditNotes = carried.creditNotes;
+      // Documents already sent to the Curator stay recorded
+      if (Array.isArray(prev.sentDocuments) && !Array.isArray(bookingData.sentDocuments)) bookingData.sentDocuments = prev.sentDocuments;
+      bookingData.invoiceNumber = (carried.invoices[0] && carried.invoices[0].number) || bookingData.invoiceNumber;
+      bookingData.revisedFromId = bookingData.revisedFromId || prev.id || String(prev._id);
+      revisionAdjustment = carried.adjustment;
+      bookingRevised = true;
+      if (revisionAdjustment) bookingData.revisionAdjustment = { ...revisionAdjustment, at: new Date().toISOString(), fromTotal: carried.oldTotal, toTotal: carried.newTotal };
+      // The revised agreement is a new document for the client to sign (P2-6): its own signing key, no signature
+      // carried over from the version before, issued now
+      bookingData.signToken = require('crypto').randomBytes(12).toString('hex');
+      bookingData.isContractSigned = false;
+      bookingData.contractSignature = null;
+      bookingData.signOtp = null;
+      bookingData.wetSignature = null;
+      bookingData.wetSignatureHistory = [];
+      bookingData.signedDocuments = [];
+      bookingData.signLinkSentAt = null;
+      bookingData.signLinkSentTo = '';
+      bookingData.agreementSentAt = new Date();
+    }
+  }
+
   const booking = await Booking.create(bookingData);
 
   if (!booking.invoiceNumber) {
@@ -354,6 +396,37 @@ router.post('/', async (req, res) => {
 
   await logBookingAction(req.user, 'booking_created', booking, req);
   await logMarginOverrides(req, booking, null);
+
+  // A quote (or revised quote) sent for a request: the "new request" and "change requested" entries are done (P2-15)
+  if (!booking.isDraft && booking.status !== 'draft' && booking.tripId) {
+    require('../services/notificationService').resolveNotifications(booking.tripId, { events: ['new_request', 'change_requested', 'trip_change_requested', 'recheck_failed'] }).catch(() => {});
+  }
+
+  // Booking revision: the difference document goes to the Curator's trip page with a message (P1-4, P1-7)
+  if (bookingRevised && booking.agentEmail) {
+    try {
+      const { postToCurator } = require('../services/curatorThread');
+      const { notify, curatorUser } = require('../services/notificationService');
+      const cur = (booking.pricing && booking.pricing.currency) || 'EUR';
+      const money = (n) => `${cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur === 'GBP' ? '£' : `${cur} `}${Number(n || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const tri = String(booking.tripNumber || booking.tripId || '').toUpperCase();
+      const what = !revisionAdjustment
+        ? 'The price does not change.'
+        : revisionAdjustment.kind === 'invoice'
+          ? `Invoice ${revisionAdjustment.number} for the difference, + ${money(revisionAdjustment.amount)}, is under Documents; the earlier invoices stay as issued.`
+          : `Credit note ${revisionAdjustment.number} for the difference, − ${money(revisionAdjustment.amount)}, is under Documents; the earlier invoices stay as issued.`;
+      const { agreementLinks } = require('../services/agreementLinks');
+      const origin = String((req.body && req.body.origin) || req.headers.origin || process.env.FRONTEND_URL || '').replace(/\/$/, '');
+      const links = agreementLinks(booking, /^https?:\/\//.test(origin) ? origin : '');
+      const ca = links.number;
+      const text = `Revised booking ${tri}${booking.revisionReason ? ` · ${booking.revisionReason}` : ''}. New total ${money(booking.pricing && booking.pricing.totalFlightPrice)}. ${what} Your client must sign the revised charter agreement ${ca}: signing link ${links.sign} (or upload a copy signed by hand on the quote page). The signed agreement before it stays valid until then.`;
+      await postToCurator(booking, { text, user: req.user }).catch(() => {});
+      const who = await curatorUser(booking.agentEmail).catch(() => null);
+      if (who) await notify(who, { event: 'booking_revised', ref: tri, title: `Revised booking ${tri}`, text, link: '/agent/trips', priority: 'high' }).catch(() => {});
+    } catch {
+      /* best effort: the documents are saved */
+    }
+  }
 
   // A quote saved (not a draft) from a Curator's request moves that request to "Quoted"
   if (booking.sourceAgentRequestId && !booking.isDraft && booking.status !== 'draft') {
@@ -578,43 +651,18 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
   // Preserve original primary invoice number
   revisedData.originalInvoiceNumber = original.originalInvoiceNumber || original.invoiceNumber || `INV-${identifiers.token}-001-1`;
 
-  // Credit notes and supplementary invoices
-  revisedData.creditNotes = [...(original.creditNotes || [])];
-  revisedData.supplementaryInvoices = [...(original.supplementaryInvoices || [])];
-
-  if (delta < 0 || (!isSupplementalRevision && hasLineAdjustments && delta < 0)) {
-    // Price reduction -> issue Credit Note (MOD-04)
-    const cnNumber = `CN-${identifiers.token}-${String(nextRevision).padStart(3, '0')}-1`;
-    revisedData.creditNotes.push({
-      id: `cn-${Date.now()}`,
-      number: cnNumber,
-      creditNoteNumber: cnNumber,
-      date: new Date().toISOString().slice(0, 10),
-      issueDate: new Date().toISOString().slice(0, 10),
-      amount: Math.abs(delta),
-      reason: req.body?.revisionReason || `Booking price adjustment for revision ${identifiers.bookingRevisionId}`,
-      originalTotal: oldTotal,
-      newTotal,
-      netBalance: delta,
-      clientOwes: 0,
-      weOweClient: Math.abs(delta),
-      currency: revisedData.pricing?.currency || 'EUR',
-      sentToClient: false,
-    });
-  } else if (delta > 0) {
-    // Price increase -> issue Supplementary Invoice (MOD-04)
-    const suppInvNumber = `INV-${identifiers.token}-${String(nextRevision).padStart(3, '0')}-1`;
-    revisedData.invoiceNumber = suppInvNumber;
-    revisedData.supplementaryInvoices.push({
-      id: `inv-${Date.now()}`,
-      invoiceNumber: suppInvNumber,
-      date: new Date().toISOString().slice(0, 10),
-      amount: delta,
-      reason: req.body?.revisionReason || `Supplementary charge for revision ${identifiers.bookingRevisionId}`,
-      currency: revisedData.pricing?.currency || 'EUR',
-      status: 'unpaid',
-      sentToClient: false,
-    });
+  // Money records come over exactly as issued; the difference is its own invoice or credit note (P1-4)
+  {
+    const { carryLedgerToRevision } = require('../services/ledgerService');
+    const carried = carryLedgerToRevision(original, { ...revisedData, quoteVersion: nextRevision, tripId: revisedData.tripId }, { by: (req.user && (req.user.name || req.user.email)) || '' });
+    revisedData.invoices = carried.invoices;
+    revisedData.payments = carried.payments;
+    revisedData.creditNotes = carried.creditNotes;
+    revisedData.supplementaryInvoices = [...(original.supplementaryInvoices || [])];
+    revisedData.invoiceNumber = (carried.invoices[0] && carried.invoices[0].number) || revisedData.originalInvoiceNumber;
+    if (carried.adjustment) revisedData.revisionAdjustment = { ...carried.adjustment, at: new Date().toISOString(), fromTotal: carried.oldTotal, toTotal: carried.newTotal };
+    void delta;
+    void hasLineAdjustments;
   }
 
   const revised = await Booking.create(revisedData);

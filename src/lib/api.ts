@@ -685,10 +685,10 @@ export const api = {
         `/registry/trips/${encodeURIComponent(bookingId)}/payments/${encodeURIComponent(paymentId)}/confirm`,
         { method: "POST" }
       ),
-    paymentLink: (bookingId: string, invoiceNumber: string, origin?: string) =>
-      request<{ success: boolean; data: { url: string; provider: string; checkoutUrl: string; amount: number; currency: string; invoiceNumber: string } }>(
+    paymentLink: (bookingId: string, invoiceNumber: string, origin?: string, method: "bank" | "card" = "bank") =>
+      request<{ success: boolean; data: { url: string; provider: string; method?: string; checkoutUrl: string; amount: number; cardAmount?: number; cardFeePct?: number; currency: string; invoiceNumber: string } }>(
         `/registry/trips/${encodeURIComponent(bookingId)}/invoices/${encodeURIComponent(invoiceNumber)}/payment-link`,
-        { method: "POST", body: JSON.stringify({ origin }) }
+        { method: "POST", body: JSON.stringify({ origin, method }) }
       ),
     remind: (bookingId: string, invoiceNumber: string) =>
       request<{ success: boolean; data: { emailed: boolean; to: string } }>(
@@ -731,6 +731,17 @@ export const api = {
       request<{ success: boolean; data: DirectRequest }>(`/curators/direct/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }),
     directMessage: (id: string, message: string) =>
       request<{ success: boolean; data: DirectRequest & { emailed: boolean } }>(`/curators/direct/${encodeURIComponent(id)}/message`, { method: "POST", body: JSON.stringify({ message }) }),
+    newDirectRequest: (body: {
+      source: string;
+      clientName: string;
+      companyName?: string;
+      clientEmail?: string;
+      clientPhone?: string;
+      legs: { from: string; to: string; date: string; time?: string; pax: number }[];
+      category?: string;
+      notes?: string;
+      optionsWanted?: number;
+    }) => request<{ success: boolean; data: { id: string; requestNumber: string; href: string } }>("/curators/direct/requests", { method: "POST", body: JSON.stringify(body) }),
     direct: () =>
       request<{ success: boolean; data: { onRota: boolean; requests: CuratorChannel["requests"]; quotes: CuratorChannel["quotes"]; trips: CuratorChannel["trips"]; waiting?: CuratorChannel["waiting"] } }>("/curators/direct"),
     invite: (body: { name: string; email: string; tier: string; city?: string; ownerStaffId?: string; standinStaffId?: string }) =>
@@ -779,10 +790,10 @@ export const api = {
   agreements: {
     uploadWet: (id: string, body: { file: string; fileName: string; signerName: string; signerPosition?: string; signedAt?: string; receivedVia?: string; note?: string }) =>
       request<{ success: boolean; message: string }>(`/agreements/${encodeURIComponent(id)}/wet-signed`, { method: "POST", body: JSON.stringify(body) }),
-    confirmWet: (id: string, origin?: string) =>
+    confirmWet: (id: string, origin?: string, emailClient = false) =>
       request<{ success: boolean; data: any }>(`/agreements/${encodeURIComponent(id)}/wet-signed/confirm`, {
         method: "POST",
-        body: JSON.stringify({ origin }),
+        body: JSON.stringify({ origin, emailClient }),
       }),
     rejectWet: (id: string, reason: string) =>
       request<{ success: boolean; message: string }>(`/agreements/${encodeURIComponent(id)}/wet-signed/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
@@ -949,6 +960,17 @@ export const api = {
         body: JSON.stringify(data),
       }),
     check: (token: string) => request<{ success: boolean; data: any }>(`/pay/${encodeURIComponent(token)}/check`, { method: "POST" }),
+  },
+
+  // Website request form (public, D-1a)
+  publicRequest: {
+    config: () => request<{ success: boolean; data: { deposit: { amount: number; currency: string; terms: string }; card: boolean } }>(`/public/request/config`),
+    create: (data: any) => request<{ success: boolean; data: { requestNumber: string; key: string; checkoutUrl: string; deposit: any } }>(`/public/request`, { method: "POST", body: JSON.stringify(data) }),
+    check: (ref: string, k: string) =>
+      request<{ success: boolean; data: { requestNumber: string; route: string; deposit: { amount: number; currency: string; status: string } | null } }>(
+        `/public/request/${encodeURIComponent(ref)}/check`,
+        { method: "POST", body: JSON.stringify({ k }) }
+      ),
   },
 
   // Per-account defaults remembered by the quote builder (step 01)

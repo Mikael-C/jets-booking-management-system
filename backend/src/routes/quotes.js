@@ -684,7 +684,12 @@ router.post('/:id/decline', authorize('super_admin', 'admin', 'operations'), asy
 });
 
 router.post('/:id/recheck', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
+  res.on('finish', () => {
+    // The recheck is done: "option chosen / confirmed" entries are handled (P2-15)
+    if (res.statusCode < 400 && res.locals.tripToken) require('../services/notificationService').resolveNotifications(res.locals.tripToken, { events: ['option_chosen', 'quote_confirmed'] }).catch(() => {});
+  });
   const booking = await findBooking(req.params.id);
+  if (booking) res.locals.tripToken = String(booking.tripId || booking.tripNumber || booking.quoteReference || '');
   if (!booking) return res.status(404).json({ message: 'Quote not found' });
   if (booking.isCancelled || isBookedStatus(booking)) return res.status(409).json({ message: 'This version is closed.' });
   const result = (req.body && req.body.result) === 'available' ? 'available' : 'not_available';

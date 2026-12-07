@@ -737,6 +737,24 @@ export default function SettingsView() {
                 </div>
 
                 <div>
+                  <label className="block text-xs font-mono font-bold text-[var(--muted)] mb-1">First invoice due (days after signing)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={Number(localSettings.documents?.firstInvoiceDueDays) || 0}
+                    onChange={(e) =>
+                      setLocalSettings({
+                        ...localSettings,
+                        documents: { ...(localSettings.documents || {}), firstInvoiceDueDays: Math.max(0, Math.min(60, Number(e.target.value) || 0)) }
+                      })
+                    }
+                    className="w-full bg-[var(--paper)] border border-[var(--line)] rounded-lg px-3 py-2 text-xs font-sans text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <p className="text-[12px] text-[var(--muted)] mt-1 mb-0">0 = due on the signing day (100 % on signature). Later invoices are due on issue.</p>
+                </div>
+
+                <div>
                   <label className="block text-xs font-mono font-bold text-[var(--muted)] mb-1">
                     Passenger Documents Deadline (hours before departure)
                   </label>

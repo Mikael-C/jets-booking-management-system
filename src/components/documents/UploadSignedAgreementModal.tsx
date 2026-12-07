@@ -39,6 +39,7 @@ export default function UploadSignedAgreementModal({
   const [receivedVia, setReceivedVia] = useState("WhatsApp");
   const [note, setNote] = useState("");
   const [bookNow, setBookNow] = useState(canBook);
+  const [emailClient, setEmailClient] = useState(false);
   const [checked, setChecked] = useState(false);
   const [step, setStep] = useState<"" | "upload" | "book">("");
   const [error, setError] = useState("");
@@ -91,7 +92,7 @@ export default function UploadSignedAgreementModal({
     }
     setStep("book");
     try {
-      const res = await api.agreements.confirmWet(bookingId, typeof window !== "undefined" ? window.location.origin : "");
+      const res = await api.agreements.confirmWet(bookingId, typeof window !== "undefined" ? window.location.origin : "", emailClient);
       const trip = res.data?.tripNumber || "";
       toast(`Booked${trip ? ` · ${trip}` : ""}${res.data?.invoice?.number ? ` · invoice ${res.data.invoice.number} issued` : ""}.`);
       onBooked(trip);
@@ -165,14 +166,20 @@ export default function UploadSignedAgreementModal({
             <label className="s" style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
               <input type="checkbox" checked={bookNow} onChange={(e) => setBookNow(e.target.checked)} disabled={busy} style={{ marginTop: 3 }} />
               <span>
-                <b>Book the trip now.</b> The quote becomes a trip, the countersigned copy is emailed to the client and the first invoice is issued with its payment reminders.
+                <b>Book the trip now.</b> The quote becomes a trip and the first invoice is issued with its payment reminders.
               </span>
             </label>
-          ) : (
+          ) : null}
+          {canBook && bookNow ? (
+            <label className="s" style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+              <input type="checkbox" checked={emailClient} onChange={(e) => setEmailClient(e.target.checked)} disabled={busy} style={{ marginTop: 3 }} />
+              <span>Email the countersigned copy to the client</span>
+            </label>
+          ) : !canBook ? (
             <div className="note" style={{ marginBottom: 0 }}>
               An MD or admin confirms the signed copy to book the trip. They are told when you upload it.
             </div>
-          )}
+          ) : null}
 
           {error && (
             <div className="pill bad" style={{ whiteSpace: "normal", padding: "8px 12px", borderRadius: 8 }}>

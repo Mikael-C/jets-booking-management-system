@@ -16,7 +16,9 @@ export default function PassengerManifestDoc({ booking }: { booking: Booking }) 
   const { contacts } = useAviation() as any;
   const view = legPassengerView(booking.legs || [], contacts || []);
   const sends: any[] = Array.isArray((booking as any).manifestSends) ? (booking as any).manifestSends : [];
-  const number = `MF-${tripToken(booking)}-${pad3(Math.max(1, sends.length))}`;
+  // Follows the trip version (TRI-…-004 → MF-…-004)
+  const number = `MF-${tripToken(booking)}-${pad3(Number(booking.quoteVersion) || 1)}`;
+  void sends;
   const live = (booking.legs || []).filter((l) => l && !l.isCancelled);
   const td = "py-[6px] px-[6px] align-top border-b border-[#e3e6ea]";
   const { company } = useDocSettings();

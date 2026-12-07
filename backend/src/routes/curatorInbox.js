@@ -252,6 +252,11 @@ router.post('/:requestId/reply', async (req, res) => {
     t.list.push(entry);
     await t.save();
   }
+  // Answered: the desk's bell entries for this conversation are done, for everyone at the desk (P2-15)
+  if (!t.general && t.doc) {
+    const tok = t.doc.requestNumber || t.doc.tripId || t.doc.tripNumber || t.doc.quoteReference || req.params.requestId;
+    require('../services/notificationService').resolveNotifications(tok, { events: ['curator_message', 'new_request'] }).catch(() => {});
+  }
   // The Curator's bell: one line per conversation until they read it
   const curatorEmail = t.general ? t.email : t.doc.agentEmail;
   const who = await curatorUser(curatorEmail).catch(() => null);

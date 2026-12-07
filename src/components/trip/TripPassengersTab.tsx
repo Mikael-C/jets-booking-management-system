@@ -260,10 +260,28 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
 
   const legView = useMemo(() => legPassengerView(trip.legs || [], contacts), [trip.legs, contacts]);
 
-  const manifest = useMemo(
-    () => (activeLeg?.passengers || []).map((p, i) => ({ raw: p, info: resolvePassenger(p, contacts, i) })),
-    [activeLeg, contacts]
-  );
+  // One row per person (P2-13): two entries for the same person (e.g. the lead added twice) are merged
+  const manifest = useMemo(() => {
+    const merged: any[] = [];
+    const nameOf = (p: any) => String(p?.fullName || "").replace(/\s*\(lead\)\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+    (activeLeg?.passengers || []).forEach((p: any) => {
+      const same = merged.find(
+        (m) =>
+          (p.contactId && m.contactId && String(m.contactId) === String(p.contactId)) ||
+          (nameOf(p) && nameOf(m) === nameOf(p) && (!m.contactId || !p.contactId || String(m.contactId) === String(p.contactId)))
+      );
+      if (!same) {
+        merged.push({ ...p });
+        return;
+      }
+      Object.keys(p).forEach((k) => {
+        const v = (p as any)[k];
+        if ((same[k] === undefined || same[k] === null || same[k] === "") && v !== undefined && v !== null && v !== "") same[k] = v;
+      });
+      if (p.isLeadPassenger) same.isLeadPassenger = true;
+    });
+    return merged.map((p, i) => ({ raw: p, info: resolvePassenger(p, contacts, i) }));
+  }, [activeLeg, contacts]);
 
   const authorisedName = (trip.authorisedOwnerName || trip.client?.fullName || "").toLowerCase();
 
@@ -366,7 +384,14 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
 
   const removePassenger = (paxId: string, name: string) => {
     const current = activeLeg?.passengers || [];
-    const next = current.filter((p, i) => String(p.id || `pax-${i}`) !== paxId);
+    const gone: any = current.find((p, i) => String(p.id || `pax-${i}`) === paxId);
+    const nm = (p: any) => String(p?.fullName || "").replace(/\s*\(lead\)\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+    // Every entry of that person goes (P2-13: one record per person)
+    const next = current.filter(
+      (p: any, i) =>
+        String(p.id || `pax-${i}`) !== paxId &&
+        !(gone && ((gone.contactId && p.contactId && String(gone.contactId) === String(p.contactId)) || (nm(gone) && nm(gone) === nm(p))))
+    );
     if (next.length > 0 && !next.some((p) => p.isLeadPassenger)) next[0] = { ...next[0], isLeadPassenger: true };
     writeManifest(next, `${name} removed from the manifest${sameManifest ? "" : ` · leg ${activeLegIdx + 1}`}`);
   };

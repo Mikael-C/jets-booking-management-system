@@ -98,7 +98,16 @@ function urgencyFor(due, now) {
 
 const isPaid = (b) => ['fully_paid', 'paid'].includes(String(b.paymentStatus || '').toLowerCase());
 
+// One balance everywhere (P1-6): the ledger's (invoices − credit notes − payments) when the trip has one
 function openBalance(b) {
+  if (Array.isArray(b.invoices) && b.invoices.length) {
+    try {
+      const { computeLedger } = require('./ledgerService');
+      return Math.max(0, Math.round(computeLedger(b).totals.openBalance * 100) / 100);
+    } catch {
+      /* falls back to the summary fields */
+    }
+  }
   const total = Number(b.pricing?.totalFlightPrice) || 0;
   if (isPaid(b)) return 0;
   const received = Number(b.amountReceived) || 0;
@@ -192,8 +201,21 @@ function actionsForTrip(b, stage, ctx) {
   };
 
   // Tasks written on the trip when the agreement is signed (R-093), until they are done
+  // A written task closes once its condition is met (P2-14): payment in, names complete, aircraft confirmed
+  const liveL = activeLegs(b);
+  const namesComplete =
+    liveL.length > 0 &&
+    liveL.every((l) => {
+      const pax = (l.passengers || []).filter((p) => p && String(p.fullName || p.name || '').trim());
+      return pax.length >= Math.max(1, Number(l.paxCount) || 0);
+    });
+  const aircraftConfirmed = Boolean(b.operatorConfirmedAt || b.aircraftConfirmedAt) || (liveL.length > 0 && liveL.every((l) => String(l.aircraftRegistration || '').trim()));
+  const taskDone = (t) =>
+    (t.key === 'first-invoice' && openBalance(b) <= 0.005) ||
+    (t.key === 'passenger-details' && namesComplete) ||
+    (t.key === 'operator-confirm' && aircraftConfirmed);
   (Array.isArray(b.overviewTasks) ? b.overviewTasks : [])
-    .filter((t) => t && !t.doneAt && t.key && t.title)
+    .filter((t) => t && !t.doneAt && t.key && t.title && !taskDone(t))
     .forEach((t) => {
       const due = t.dueAt ? new Date(t.dueAt) : now;
       push(`task-${t.key}`, isNaN(due.getTime()) ? now : due, `${t.title} · ${code}`, t.linkText || 'Open →', t.tab || 'overview', t.category || 'booking', t.shortBadge || t.title.toLowerCase());
@@ -214,11 +236,12 @@ function actionsForTrip(b, stage, ctx) {
   if (changes.length) {
     const last = changes[changes.length - 1];
     const text = String(last.text).slice(0, 80);
+    // A change request is answered within the hour: it rises to the top of "most urgent first" (P2-3)
     pushTo(
       `change-${new Date(last.at).getTime()}`,
-      new Date(last.at),
+      new Date(new Date(last.at).getTime() - 60 * MIN),
       `Change requested · ${code} · “${text}${String(last.text).length > 80 ? '…' : ''}”`,
-      isQuote ? 'Revise →' : 'Revise booking →',
+      isQuote ? 'Revise quote →' : 'Revise booking →',
       isQuote ? `/quotes/${encodeURIComponent(b.id || b._id)}` : `/trips/${token}/revisions`,
       isQuote ? 'quote' : 'booking',
       'change requested'

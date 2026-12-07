@@ -65,10 +65,10 @@ export default function AgreementSigningBar({ booking }: { booking: Booking }) {
   };
 
   const confirm = async () => {
-    if (!window.confirm(`Confirm the wet-signed ${agreementNo(booking)}? The trip is booked, the countersigned copy is emailed and the first invoice is issued.`)) return;
+    if (!window.confirm(`Confirm the hand-signed ${agreementNo(booking)}? The trip is booked and the first invoice is issued. Nothing is emailed to the client.`)) return;
     setBusy(true);
     try {
-      const res = await api.agreements.confirmWet(booking.id, window.location.origin);
+      const res = await api.agreements.confirmWet(booking.id, window.location.origin, false);
       toast(`Confirmed. Booking ${res.data?.tripNumber || ""} is confirmed${res.data?.invoice ? `; invoice ${res.data.invoice.number} issued` : ""}.`);
       refresh();
     } catch (err: any) {

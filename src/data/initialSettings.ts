@@ -94,17 +94,17 @@ export const initialSettings: AppSettings = {
     },
     {
       id: "cancel-step-3",
-      daysPriorMin: 2,
+      daysPriorMin: 3,
       daysPriorMax: 7,
       feePercentage: 80,
-      description: "48 hours to 7 days before the first departure: 80 % of the total"
+      description: "7 days to 72 hours before the first departure: 80 % of the total"
     },
     {
       id: "cancel-step-4",
       daysPriorMin: 0,
-      daysPriorMax: 2,
+      daysPriorMax: 3,
       feePercentage: 100,
-      description: "Less than 48 hours before the first departure, or no-show: 100 % of the total"
+      description: "Less than 72 hours before the first departure, or no-show: 100 % of the total"
     }
   ],
 

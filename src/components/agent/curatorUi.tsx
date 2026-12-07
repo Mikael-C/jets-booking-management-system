@@ -229,6 +229,41 @@ export function Modal({ title, onClose, children, width = "max-w-lg" }: { title:
   );
 }
 
+/**
+ * In-app confirmation (P2-4): replaces the browser's own confirm box, which some browsers block (the click
+ * then did nothing). const [ask, confirmEl] = useConfirm(); if (!(await ask("…"))) return; and render {confirmEl}.
+ */
+export function useConfirm(): [(message: React.ReactNode, opts?: { title?: string; ok?: string; danger?: boolean }) => Promise<boolean>, React.ReactNode] {
+  const [state, setState] = useState<{ message: React.ReactNode; title: string; ok: string; danger: boolean } | null>(null);
+  const resolver = useRef<((v: boolean) => void) | null>(null);
+  const ask = useCallback((message: React.ReactNode, opts: { title?: string; ok?: string; danger?: boolean } = {}) => {
+    return new Promise<boolean>((resolve) => {
+      resolver.current = resolve;
+      setState({ message, title: opts.title || "Please confirm", ok: opts.ok || "Confirm", danger: Boolean(opts.danger) });
+    });
+  }, []);
+  const close = (v: boolean) => {
+    const r = resolver.current;
+    resolver.current = null;
+    setState(null);
+    if (r) r(v);
+  };
+  const el = state ? (
+    <Modal title={state.title} onClose={() => close(false)} width="max-w-md">
+      <div style={{ fontSize: 15, lineHeight: 1.5 }}>{state.message}</div>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+        <button type="button" className="btn" onClick={() => close(false)}>
+          Cancel
+        </button>
+        <button type="button" className={state.danger ? "btn bad" : "btn p"} onClick={() => close(true)} autoFocus>
+          {state.ok}
+        </button>
+      </div>
+    </Modal>
+  ) : null;
+  return [ask, el];
+}
+
 /** Reads a file into a data URL (for proof of payment). */
 export const readFileAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {

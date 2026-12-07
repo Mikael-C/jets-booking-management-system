@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import type { MoneyNote } from "@/types/aviation";
 import { Booking, TripServiceItem, TripServiceType } from "@/types/aviation";
 import { api } from "@/lib/api";
@@ -41,6 +42,13 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  // After booking, any price change to a service is a booking revision (build pack rule, P2-6): new version,
+  // revised agreement for the client to sign, supplementary invoice or credit note
+  const t: any = trip;
+  const booked = Boolean(
+    t.isBooked || t.isContractSigned || t.contractSignedDate || ["booked", "paid", "accepted", "contract_signed", "confirmed", "dispatched", "in_flight", "completed", "flown"].includes(String(t.status || "").toLowerCase())
+  );
+  const reviseHref = (cancel?: string) => `/bookings/${encodeURIComponent(trip.id)}/revise?change=services${cancel ? `&cancel=${encodeURIComponent(cancel)}` : ""}`;
 
   useEffect(() => {
     setItems(saved);
@@ -64,10 +72,11 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
         : s.timing
         ? ` · on ${s.timing}`
         : "";
-    if (s.type === "limousine") return `VIP limousine · ${legLabel(s.legNumber)}${where}`;
+    if (s.type === "limousine") return `${s.vehicle === "Luxury" ? "Ground transfer · limousine" : `Ground transfer${s.vehicle ? ` · ${s.vehicle.toLowerCase()}` : ""}`} · ${legLabel(s.legNumber)}${where}`;
     if (s.type === "helicopter") return `Helicopter transfer · ${legLabel(s.legNumber)}${where}`;
     if (s.type === "catering") return `Catering · ${legLabel(s.legNumber)}`;
-    return `${s.title || "Custom service"}${s.legNumber ? ` · ${legLabel(s.legNumber)}` : ""}`;
+    const at = s.where === "arrival" ? ` · at ${legs[(s.legNumber || 1) - 1]?.destination?.icao || "arrival"}` : s.where === "departure" ? ` · at ${legs[(s.legNumber || 1) - 1]?.origin?.icao || "departure"}` : "";
+    return `${s.title || s.label || "Custom service"}${s.legNumber ? ` · ${legLabel(s.legNumber)}` : ""}${at}`;
   };
 
   const persist = (next: TripServiceItem[], activityText?: string, extra: Partial<Booking> = {}) => {
@@ -182,6 +191,16 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
     }
     const price = s.included ? 0 : Number(s.clientPrice) || 0;
     const { total, services, subtotal } = totals();
+    // The cancelled service leaves the price lines too, so the price build and the Curator's commission count
+    // active services only (P1-6)
+    const lineKey = String(label).toLowerCase();
+    let dropped = false;
+    const keptLines = (trip.manualServices || []).filter((m: any) => {
+      if (dropped || !m) return true;
+      const hit = m.id === `svc-line-${s.id}` || String(m.name || "").toLowerCase() === lineKey;
+      if (hit) dropped = true;
+      return !hit;
+    });
     const lowerPricing: Partial<Booking> =
       price > 0
         ? {
@@ -190,7 +209,8 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               additionalServicesTotal: Math.max(0, services - price),
               subtotal: Math.max(0, subtotal - price),
               totalFlightPrice: Math.max(0, total - price)
-            }
+            },
+            ...(dropped ? { manualServices: keptLines } : {})
           }
         : {};
     if (price <= 0) {
@@ -236,7 +256,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
         lowerPricing
       );
       flash(
-        `Credit note ${note?.number || ""} created. It stays with the desk until you send it from Documents (→ Curator).${
+        `Credit note ${note?.number || ""} created. It is on the Curator's trip page with a message.${
           balanceInvoice ? ` Invoice ${balanceInvoice} for the balance is on the Curator's trip page.` : ""
         }`
       );
@@ -393,6 +413,10 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
     if (s.invoiceNumber) parts.push(`invoiced as ${s.invoiceNumber}`);
     if (s.creditNoteNumber) parts.push(`credit note ${s.creditNoteNumber}`);
     if (s.cancelCreditNoteNumber) parts.push(`cancelled · credit note ${s.cancelCreditNoteNumber}`);
+    if (s.taxText) parts.push(`tax ${s.taxText}${Number(s.taxAmount) > 0 ? ` ${formatMoney(Number(s.taxAmount), currency)}` : ""}`);
+    const buy = Number(s.buying ?? s.supplierCost) || 0;
+    const sell = Number(s.selling ?? s.clientPrice) || 0;
+    if (buy > 0 && sell > 0) parts.push(`margin ${formatMoney(Math.round((sell - buy) * 100) / 100, currency)}`);
     return parts.join(" · ");
   };
 
@@ -402,7 +426,8 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
   const renderCard = (s: TripServiceItem) => {
     const isCancelled = s.status === "cancelled";
     // Prices can be changed after billing too: the change is kept and Money gets a note to invoice or credit it
-    const priceLocked = isCancelled;
+    // After booking the client price changes only through a booking revision (new version, revised agreement)
+    const priceLocked = isCancelled || booked;
     const st = STATUS[s.status];
     return (
       <div key={s.id} className={`bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-4 ${isCancelled ? "opacity-70" : ""}`}>
@@ -485,7 +510,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               />
             </div>
             <div>
-              <label className={labelCls}>Client price</label>
+              <label className={labelCls}>Selling · client price</label>
               {priceInput(s, "client", priceLocked)}
             </div>
             <div className="sm:col-span-2 lg:col-span-3">
@@ -493,7 +518,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               {text(s, "instructions", "e.g. Meet at aircraft, name board", isCancelled)}
             </div>
             <div>
-              <label className={labelCls}>Supplier cost (admin only)</label>
+              <label className={labelCls}>Buying · supplier (admin only)</label>
               {priceInput(s, "supplier", isCancelled)}
             </div>
           </div>
@@ -538,11 +563,11 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               {text(s, "luggage", "e.g. 4 cabin bags, 2 soft suitcases", isCancelled)}
             </div>
             <div>
-              <label className={labelCls}>Client price</label>
+              <label className={labelCls}>Selling · client price</label>
               {priceInput(s, "client", priceLocked)}
             </div>
             <div>
-              <label className={labelCls}>Supplier cost (admin only)</label>
+              <label className={labelCls}>Buying · supplier (admin only)</label>
               {priceInput(s, "supplier", isCancelled)}
             </div>
             <div className="sm:col-span-2 lg:col-span-4">
@@ -567,7 +592,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               {text(s, "dietary", "e.g. 1 vegetarian", isCancelled)}
             </div>
             <div>
-              <label className={labelCls}>Client price</label>
+              <label className={labelCls}>Selling · client price</label>
               {s.included ? (
                 <div className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-600">Included</div>
               ) : (
@@ -599,11 +624,11 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               {text(s, "instructions", "What the client gets", isCancelled)}
             </div>
             <div>
-              <label className={labelCls}>Client price</label>
+              <label className={labelCls}>Selling · client price</label>
               {priceInput(s, "client", priceLocked)}
             </div>
             <div>
-              <label className={labelCls}>Supplier cost (admin only)</label>
+              <label className={labelCls}>Buying · supplier (admin only)</label>
               {priceInput(s, "supplier", isCancelled)}
             </div>
           </div>
@@ -613,7 +638,7 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
           <div className="text-[12px] text-slate-400">{footerFor(s)}</div>
           {!isCancelled && (
             <div className="flex items-center gap-2">
-              {s.billing === "not_billed" && (
+              {s.billing === "not_billed" && !booked && (
                 <button
                   type="button"
                   disabled={working === s.id}
@@ -627,7 +652,15 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
               {s.billing === "credit_note" && (
                 <span className="text-[12px] font-medium text-emerald-700">✓ Billed on credit note {s.creditNoteNumber}</span>
               )}
-              {confirmCancel === s.id ? (
+              {booked && !s.included && Number(s.clientPrice) > 0 ? (
+                <Link
+                  href={reviseHref(titleFor(s))}
+                  title="A new version: revised agreement for the client to sign and a credit note for the service"
+                  className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium"
+                >
+                  Cancel service · booking revision →
+                </Link>
+              ) : confirmCancel === s.id ? (
                 <span className="flex items-center gap-1.5 text-[12px]">
                   <span className="text-slate-600">
                     {s.billing === "not_billed"
@@ -672,6 +705,17 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
     <div className="space-y-4">
       {toast && <div className="fixed bottom-6 right-6 z-50 bg-[#0B1320] text-white text-sm px-4 py-2.5 rounded-lg shadow-xl">{toast}</div>}
 
+      {booked ? (
+        <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-600 max-w-[640px]">
+            The trip is booked. Adding a service, cancelling one or changing a client price makes a new version: a revised agreement for the client to sign,
+            and an invoice or credit note for the difference. Status, supplier and details change here.
+          </div>
+          <Link href={reviseHref()} className="bg-[#0B1320] hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm">
+            Add or change services →
+          </Link>
+        </div>
+      ) : (
       <div className="flex items-center gap-2 flex-wrap">
         {(
           [
@@ -691,10 +735,11 @@ export default function TripServicesTab({ trip, onSave, onOpenDocument, userName
           </button>
         ))}
       </div>
+      )}
 
       {active.length === 0 && (
         <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm text-xs text-slate-500">
-          No services on this trip yet. Add one with the buttons above; it is billed to the client on its own invoice.
+          {booked ? "No services on this trip yet." : "No services on this trip yet. Add one with the buttons above; it is billed to the client on its own invoice."}
         </div>
       )}
       {active.map(renderCard)}

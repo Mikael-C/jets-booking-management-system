@@ -29,6 +29,8 @@ export default function SignedCopyReview({
   const [file, setFile] = useState<{ name: string; url: string; type: "pdf" | "image" } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "confirm" | "reject">("");
+  // Off by default (P1-8): emails leave the app only when the desk decides
+  const [emailClient, setEmailClient] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
 
@@ -53,7 +55,7 @@ export default function SignedCopyReview({
   const confirm = async () => {
     setBusy("confirm");
     try {
-      const res = await api.agreements.confirmWet(bookingId, typeof window !== "undefined" ? window.location.origin : "");
+      const res = await api.agreements.confirmWet(bookingId, typeof window !== "undefined" ? window.location.origin : "", emailClient);
       toast(`Signed copy confirmed · ${res?.data?.tripNumber || "trip"} booked${res?.data?.invoice?.number ? ` · invoice ${res.data.invoice.number} issued` : ""}.`);
       onDone();
     } catch (err: any) {
@@ -155,6 +157,9 @@ export default function SignedCopyReview({
                   <button type="button" className="btn" onClick={() => setRejecting(true)} disabled={!file || busy !== ""}>
                     Reject
                   </button>
+                  <label className="s" style={{ display: "inline-flex", gap: 6, alignItems: "center", marginRight: 10 }}>
+                    <input type="checkbox" checked={emailClient} onChange={(e) => setEmailClient(e.target.checked)} /> Email the countersigned copy to the client
+                  </label>
                   <button type="button" className="btn p" onClick={confirm} disabled={!file || busy !== ""}>
                     {busy === "confirm" ? "Booking…" : "Confirm and book"}
                   </button>

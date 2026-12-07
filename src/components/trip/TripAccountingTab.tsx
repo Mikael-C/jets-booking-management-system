@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { MoneyNote, Booking } from "@/types/aviation";
 import { api } from "@/lib/api";
+import { useAviation } from "@/lib/aviationContext";
 import DocId from "@/components/ui/DocId";
 import { creditNoteDocBooking, invoiceDocBooking, money } from "@/lib/financeDocs";
 
@@ -77,6 +78,7 @@ const statusCls = (r: LedgerRow) => {
 const parseMoney = (v: string) => Math.max(0, parseFloat(String(v).replace(/[^0-9.]/g, "")) || 0);
 
 export default function TripAccountingTab({ trip, openDocument, onChanged, onSaveTrip, userName = "" }: Props) {
+  const { settings } = useAviation();
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const creditCount = (ledger?.creditNotes || []).filter((n) => n && n.direction !== "charge").length;
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -86,8 +88,9 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
 
   // New credit note form
   const [against, setAgainst] = useState("");
-  const [reason, setReason] = useState<(typeof REASONS)[number]>("Cancellation");
-  const [feePct, setFeePct] = useState("50");
+  // Empty until the desk picks the invoice and the amount (P2-9): no invoice, fee or credit is suggested
+  const [reason, setReason] = useState<(typeof REASONS)[number]>("Price correction");
+  const [feePct, setFeePct] = useState("");
   const [amountText, setAmountText] = useState("");
   const [amountTouched, setAmountTouched] = useState(false);
   const [internalNote, setInternalNote] = useState("");
@@ -128,8 +131,8 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
   const openInvoices = useMemo(() => (ledger?.invoices || []).filter((i) => i.open > 0.005 && !["combined", "void"].includes(i.status)), [ledger]);
 
   useEffect(() => {
-    if (!creditable.length) return;
-    if (!creditable.some((i) => i.number === against)) setAgainst(creditable[0].number);
+    // An invoice that can no longer be credited is unpicked; nothing is picked for the desk
+    if (against && !creditable.some((i) => i.number === against)) setAgainst("");
   }, [creditable, against]);
 
   const target = creditable.find((i) => i.number === against);
@@ -137,10 +140,10 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
   const fee = Math.min(100, Math.max(0, parseFloat(feePct) || 0));
   const suggested = reason === "Cancellation" ? Math.round(creditableLeft * (1 - fee / 100) * 100) / 100 : creditableLeft;
 
-  // Cancellation: credit follows the fee until the amount is typed by hand
+  // The amount is typed by the desk; the suggestion is offered as a link next to the field
   useEffect(() => {
-    if (!amountTouched) setAmountText(target ? suggested.toFixed(2) : "");
-  }, [suggested, target, amountTouched]);
+    if (!amountTouched) setAmountText("");
+  }, [against, amountTouched]);
 
   const creditAmount = parseMoney(amountText);
   const totals = ledger?.totals;
@@ -169,7 +172,7 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
   };
 
   const createCreditNote = () => {
-    if (!target) return setNotice({ text: "There is no invoice left to credit on this trip.", tone: "error" });
+    if (!target) return setNotice({ text: creditable.length ? "Choose the invoice to credit." : "There is no invoice left to credit on this trip.", tone: "error" });
     if (!(creditAmount > 0)) return setNotice({ text: "Type a credit amount.", tone: "error" });
     if (creditAmount > creditableLeft + 0.005)
       return setNotice({ text: `The credit can't be more than ${money(creditableLeft, ledger?.currency)} left on ${target.number}.`, tone: "error" });
@@ -185,7 +188,7 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
           internalNote,
           output
         }),
-      `Credit note ${number} created against ${target.number}. It stays with the desk until you send it from Documents (→ Curator).${
+      `Credit note ${number} created against ${target.number}. It is on the Curator's trip page with a message.${
         output !== "credit_only" ? " The invoice for the remainder is on the Curator's trip page." : ""
       }`,
       () => {
@@ -195,10 +198,13 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
     );
   };
 
-  const payLink = async (number: string) => {
+  // Pay link: the desk chooses bank transfer or card (card adds the card fee from Settings) (P2-8)
+  const [payChoice, setPayChoice] = useState<string | null>(null);
+  const payLink = async (number: string, method: "bank" | "card" = "bank") => {
+    setPayChoice(null);
     setBusy(`link-${number}`);
     try {
-      const res = await api.registry.paymentLink(trip.id, number, window.location.origin);
+      const res = await api.registry.paymentLink(trip.id, number, window.location.origin, method);
       let copied = false;
       try {
         await navigator.clipboard.writeText(res.data.url);
@@ -206,7 +212,15 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
       } catch {
         copied = false;
       }
-      setNotice({ text: `${copied ? "Payment link copied" : "Payment link ready"} for ${number} · ${money(res.data.amount, res.data.currency)}`, tone: "info", url: res.data.url });
+      setNotice({
+        text: `${copied ? "Payment link copied" : "Payment link ready"} for ${number} · ${
+          res.data.method === "card" && res.data.cardAmount
+            ? `card ${money(res.data.cardAmount, res.data.currency)} (incl. ${res.data.cardFeePct} % card fee)`
+            : `bank transfer ${money(res.data.amount, res.data.currency)}`
+        }`,
+        tone: "info",
+        url: res.data.url
+      });
       await load();
     } catch (err: any) {
       setNotice({ text: err?.message || "The payment link could not be created.", tone: "error" });
@@ -533,7 +547,7 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
                     </td>
                   </tr>
                 )}
-                {ledger.rows.map((r) => {
+                {ledger.rows.filter((r) => r.docType !== "version").map((r) => {
                   const inv = r.docType === "invoice" ? ledger.invoices.find((i) => i.number === r.document) : undefined;
                   return (
                     <tr key={r.id} className="align-top" title={r.docType === "credit_note" && r.internalNote ? `Internal: ${r.internalNote}` : undefined}>
@@ -552,9 +566,23 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
                             </button>
                           )}
                           {r.docType === "invoice" && inv && inv.open > 0.005 && !["combined", "void"].includes(inv.status) && (
-                            <button type="button" disabled={busy === `link-${inv.number}`} onClick={() => payLink(inv.number)} className="text-[#1F5FAE] hover:underline disabled:opacity-50">
-                              {busy === `link-${inv.number}` ? "Creating…" : inv.paymentLink?.url ? "Copy pay link" : "Pay link"}
-                            </button>
+                            payChoice === inv.number ? (
+                              <span className="inline-flex items-center gap-2 text-[13px]">
+                                <button type="button" onClick={() => payLink(inv.number, "bank")} className="text-[#1F5FAE] hover:underline">
+                                  Bank transfer
+                                </button>
+                                <button type="button" onClick={() => payLink(inv.number, "card")} className="text-[#1F5FAE] hover:underline">
+                                  Card +{Number((settings as any)?.pricing?.cardFeePercent ?? 3.5)} %
+                                </button>
+                                <button type="button" onClick={() => setPayChoice(null)} className="text-slate-400 hover:underline">
+                                  Cancel
+                                </button>
+                              </span>
+                            ) : (
+                              <button type="button" disabled={busy === `link-${inv.number}`} onClick={() => setPayChoice(inv.number)} className="text-[#1F5FAE] hover:underline disabled:opacity-50">
+                                {busy === `link-${inv.number}` ? "Creating…" : inv.paymentLink?.url ? "New pay link" : "Pay link"}
+                              </button>
+                            )
                           )}
                           {r.docType === "invoice" && inv && inv.credited > 0.005 && inv.open > 0.005 && !["combined", "void"].includes(inv.status) && (
                             <button
@@ -608,10 +636,6 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
               </tbody>
             </table>
           </div>
-          <p className="text-[14px] text-slate-500 mt-4 mb-0">
-            A revision that only changes route or time adds no amount, so nothing is counted twice. Every money movement is its own line with its
-            own number.
-          </p>
         </div>
 
         {/* New credit note */}
@@ -634,6 +658,7 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
                   }}
                   className={inputCls}
                 >
+                  <option value="">Choose the invoice to credit</option>
                   {creditable.map((i) => (
                     <option key={i.number} value={i.number}>
                       {i.number} · {money(i.amount, cur)} · {i.status.replace("_", " ")}
@@ -681,9 +706,25 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
                   </div>
                 </div>
                 <div>
-                  <label className={labelCls}>Credit amount</label>
+                  <label className={labelCls}>
+                    Credit amount
+                    {target && suggested > 0 && !(creditAmount > 0) && (
+                      <button
+                        type="button"
+                        className="ml-2 underline text-slate-600 font-normal normal-case"
+                        onClick={() => {
+                          setAmountText(suggested.toFixed(2));
+                          setAmountTouched(true);
+                        }}
+                      >
+                        use {money(suggested, cur)}
+                      </button>
+                    )}
+                  </label>
                   <input
                     inputMode="decimal"
+                    placeholder={target ? `up to ${money(creditableLeft, cur)}` : "choose the invoice first"}
+                    disabled={!target}
                     value={amountText}
                     onChange={(e) => {
                       setAmountText(e.target.value);
@@ -753,7 +794,7 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
               <button
                 type="button"
                 onClick={createCreditNote}
-                disabled={busy === "credit" || !(creditAmount > 0)}
+                disabled={busy === "credit" || !target || !(creditAmount > 0)}
                 className="w-full bg-[#0B1320] hover:bg-slate-800 text-white px-4 py-3 rounded-lg text-[15px] font-semibold disabled:opacity-50"
               >
                 {busy === "credit" ? "Creating…" : `Create credit note ${ledger.nextCreditNoteNumber}`}

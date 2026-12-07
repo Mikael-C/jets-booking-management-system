@@ -199,7 +199,7 @@ function QuotationPages({ booking }: QuotationDocProps) {
     { label: "Issued", value: fmtStamp(issuedAt).replace(", ", " · ") || <Ph label="date" /> },
     { label: "Valid until", value: <b>{validUntil(booking.quoteExpirationDate) || "—"}</b> },
     { label: "Trip", value: trip || "—" },
-    { label: "Account", value: party.account || booking.accountNumber || "—" }
+    { label: "Account", value: party.account || "—" }
   ];
   const specRows: [string, (s: Spec) => React.ReactNode][] = [
     ["Aircraft", (s) => s.name || "—"],

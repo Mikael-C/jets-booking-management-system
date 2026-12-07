@@ -53,7 +53,8 @@ function stateOf(b, contacts, now = Date.now()) {
   const complete = legs.every((x) => x.sev === 'ok' || x.sev === 'flown');
   const state = !complete ? 'waiting' : !last ? 'ready' : last.hash === hash ? 'sent' : 'changed';
   const token = tokenOf(b);
-  const version = state === 'sent' ? sends.length : sends.length + 1;
+  // The manifest carries the trip's version number (P3): MF-FE6460-004 for TRI-FE6460-004
+  const version = Number(b.quoteVersion) || 1;
   return {
     state,
     number: `MF-${token}-${pad3(version)}`,

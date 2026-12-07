@@ -287,6 +287,8 @@ async function postFromCurator(req, t, text) {
     await t.doc.save();
   }
   const ref = t.kind === 'general' ? 'General' : `${t.ref.prefix}-${t.ref.token}`;
+  // The Curator answered: their own "new message from the desk" entries on this trip are done (P2-15)
+  if (t.kind !== 'general') require('../services/notificationService').resolveNotifications(t.ref.token, { events: ['desk_message'] }).catch(() => {});
   notifyDesk({
     curatorEmail: myEmail(req),
     event: 'curator_message',
@@ -300,6 +302,8 @@ async function postFromCurator(req, t, text) {
 }
 
 /* ─────────────────────────── top bar ─────────────────────────── */
+
+const CURATOR_RATE_CAP = 12;
 
 /** Credit notes the Curator sees: those the desk sent (→ Curator), older ones without the flag, and those of a confirmed trip cancellation */
 const curatorSeesCreditNote = (n, b) => {
@@ -576,9 +580,15 @@ router.get('/requests/:id', async (req, res) => {
         to: l.destIcao,
         date: l.flightDate,
         time: l.departureTime || '',
-        aircraft: (r.legAircraft || [])[r.aircraftMode === 'per_leg' ? i : 0] || null
+        aircraft: (r.legAircraft || [])[r.aircraftMode === 'per_leg' ? i : 0] || null,
+        pax: Number(l.paxCount) || r.paxCount,
+        pets: Boolean(l.pets),
+        weapons: Boolean(l.weapons)
       })),
       pax: r.paxCount,
+      weapons: Array.isArray(r.weapons) ? r.weapons : [],
+      optionsWanted: r.optionsWanted || 1,
+      optionCategories: Array.isArray(r.optionCategories) ? r.optionCategories : [],
       luggage: r.luggageDetailsText || '',
       pets: Array.isArray(r.petList) ? r.petList : [],
       services: [
@@ -588,7 +598,7 @@ router.get('/requests/:id', async (req, res) => {
         r.deicingInsurance && r.deicingInsurance !== 'none' ? 'De-icing protection' : '',
         r.meetAndAssist ? 'Meet & assist' : ''
       ].filter(Boolean),
-      notes: r.specialRequests || '',
+      notes: r.deskNote !== undefined ? r.deskNote : r.specialRequests || '',
       // Where the open quote stands (Confirm → agreement → signed copy → booked)
       deal: (() => {
         const open = mine.find((g) => !g.booked);
@@ -670,9 +680,25 @@ router.post('/requests/:id/messages', async (req, res) => {
   res.status(201).json({ success: true });
 });
 
+/** A version whose charter agreement is signed (online, by hand, or a signed file on record). */
+const versionSigned = (x) =>
+  Boolean(
+    x &&
+      (x.isContractSigned ||
+        (x.contractSignature && x.contractSignature.signedAt) ||
+        (x.wetSignature && x.wetSignature.confirmedAt) ||
+        (Array.isArray(x.signedDocuments) && x.signedDocuments.some((f) => f && f.kind === 'agreement')))
+  );
+/** The latest version still needs the client's signature: a quote not yet booked, or a booking revision (P2-6). */
+const awaitingSignature = (g) => Boolean(g && g.latest && !versionSigned(g.latest) && (!g.booked || P.isBooked(g.latest)));
+
 const CATEGORY_LABELS = { light: 'Light', midsize: 'Midsize', 'super-midsize': 'Super midsize', large: 'Heavy', 'ultra-long-range': 'Ultra long range' };
 
 router.post('/requests', async (req, res) => {
+  // Curator mark-up is capped (decided by Obi); above it only a super admin on the desk can override
+  if (Number((req.body || {}).marginPct) > CURATOR_RATE_CAP) {
+    return res.status(400).json({ success: false, message: `Your margin can be at most ${CURATOR_RATE_CAP} %. Talk to the desk if this trip needs more.` });
+  }
   const body = req.body || {};
   const legs = (Array.isArray(body.legs) ? body.legs : [])
     .map((l) => ({
@@ -681,7 +707,10 @@ router.post('/requests', async (req, res) => {
       flightDate: String(l.date || l.flightDate || '').slice(0, 10),
       departureTime: String(l.time || l.departureTime || ''),
       flexibility: String(l.flex || ''),
-      paxCount: Number(l.pax) || Number(body.passengers) || 1
+      paxCount: Number(l.pax) || Number(body.passengers) || 1,
+      // Pets and weapons on this leg (P2-1)
+      pets: Boolean(l.pets),
+      weapons: Boolean(l.weapons)
     }))
     .filter((l) => l.originIcao && l.destIcao);
   if (!legs.length) return res.status(400).json({ success: false, message: 'Add at least one leg with a departure and a destination.' });
@@ -736,9 +765,27 @@ router.post('/requests', async (req, res) => {
       petType: String(p.species || ''),
       breed: String(p.breed || ''),
       weightKg: Number(p.weightKg) || 0,
-      travels: String(p.travels || '')
+      travels: String(p.travels || ''),
+      legs: Array.isArray(p.legs) ? p.legs.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : undefined
     }));
   const hasPets = Boolean(body.hasPets) && pets.length > 0;
+  // Weapons on board, with the legs they travel on (P2-1)
+  const weapons = (Array.isArray(body.weapons) ? body.weapons : [])
+    .filter((w) => w && String(w.type || '').trim())
+    .map((w, i) => ({
+      id: `wpn-${i + 1}`,
+      type: String(w.type).trim().slice(0, 120),
+      count: Math.max(1, Math.min(99, Math.floor(Number(w.count) || 1))),
+      permit: String(w.permit || '').trim().slice(0, 80),
+      clearance: 'Not yet declared',
+      legs: Array.isArray(w.legs) ? w.legs.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : undefined
+    }));
+  const hasWeapons = Boolean(body.hasWeapons) && weapons.length > 0;
+  // One category per option (P2-2)
+  const optionCategories = (Array.isArray(body.optionCategories) ? body.optionCategories : []).slice(0, 4).map((c) => ({
+    key: P.categoryKey(c),
+    label: CATEGORY_LABELS[P.categoryKey(c)] || String(c || '')
+  }));
   const ground = body.ground && body.ground.enabled ? body.ground : null;
   const heli = body.helicopter && body.helicopter.enabled ? body.helicopter : null;
   const legLabel = (i) => `Leg ${i + 1}`;
@@ -780,6 +827,9 @@ router.post('/requests', async (req, res) => {
       agentEmail: req.user.email,
       status: 'pending',
       clientId: String(client._id),
+      // The client's account number (ACC-…) for documents, never the internal id (P2-10)
+      accountId: client.accountNumber || '',
+      clientAccountNumber: client.accountNumber || '',
       clientName: client.authorisedPersonName || client.fullName,
       clientEmail: client.email,
       clientPhone: client.whatsapp || client.phone || '',
@@ -829,6 +879,8 @@ router.post('/requests', async (req, res) => {
             notes: pets.map((p) => [p.name, p.species, p.breed, p.weightKg ? `${p.weightKg} kg` : '', p.travels].filter(Boolean).join(' ')).join('; ')
           }
         : {},
+      hasWeapons,
+      weapons: hasWeapons ? weapons : [],
       limousineService: Boolean(ground),
       helicopterService: Boolean(heli),
       groundTransportation: ground
@@ -868,10 +920,13 @@ router.post('/requests', async (req, res) => {
       cateringRequested: Boolean(body.catering),
       deicingInsurance: body.deicing ? 'at_reservation' : 'none',
       meetAndAssist: Boolean(body.meetAssist),
-      specialRequests: [body.catering ? 'Catering' : '', body.meetAssist ? 'Meet & assist at terminal' : '', String(body.notes || '')].filter(Boolean).join(' · '),
-      agentMarginPct: Math.max(0, Math.min(30, Number(body.marginPct) || 0)),
+      specialRequests: [body.catering ? 'Catering' : '', body.meetAssist ? 'Meet & assist at terminal' : ''].filter(Boolean).join(' · '),
+      // The note to the desk stays its own field (P3: not merged into Services)
+      deskNote: String(body.notes || '').trim().slice(0, 2000),
+      agentMarginPct: Math.max(0, Math.min(CURATOR_RATE_CAP, Number(body.marginPct) || 0)),
       // How many options the desk should offer (build pack §6 F1)
       optionsWanted: Math.max(1, Math.min(4, Number(body.optionsWanted) || 1)),
+      optionCategories,
       tokensUsed: tokenCost,
       tokenSpend: split
     });
@@ -946,7 +1001,7 @@ router.get('/quotes/:id', async (req, res) => {
   let agreementView = null;
   if (qa && qa.agreementSentAt) {
     let token = qa.signToken;
-    if (!token && !g.booked) {
+    if (!token && awaitingSignature(g)) {
       token = crypto.randomBytes(16).toString('hex');
       await Booking.updateOne({ _id: qa._id, $or: [{ signToken: { $exists: false } }, { signToken: '' }, { signToken: null }] }, { $set: { signToken: token } }).catch(() => {});
       const fresh = await Booking.findById(qa._id).select('signToken').lean().catch(() => null);
@@ -958,8 +1013,8 @@ router.get('/quotes/:id', async (req, res) => {
       ref: agreementNumber(qa),
       bookingId: qa.id || String(qa._id),
       sentAt: qa.agreementSentAt,
-      state: g.booked ? 'signed' : wetA.uploadedAt && !wetA.confirmedAt ? 'signed_uploaded' : 'awaiting',
-      signPath: !g.booked && token ? `/sign/${encodeURIComponent(agreementNumber(qa))}?k=${token}` : null,
+      state: !awaitingSignature(g) ? 'signed' : wetA.uploadedAt && !wetA.confirmedAt ? 'signed_uploaded' : 'awaiting',
+      signPath: awaitingSignature(g) && token ? `/sign/${encodeURIComponent(agreementNumber(qa))}?k=${token}` : null,
       clientEmail: (qa.client && qa.client.email) || (r && r.clientEmail) || '',
       signer: qa.authorisedOwnerName || (qa.client && qa.client.fullName) || (r && r.clientName) || '',
       linkSentAt: qa.signLinkSentAt || null,
@@ -1187,7 +1242,8 @@ router.post('/quotes/:id/confirm', async (req, res) => {
 /** The signed charter agreement, uploaded by the Curator; the desk confirms it and books the trip. */
 async function uploadSigned(req, res, g) {
   if (!g) return res.status(404).json({ success: false, message: 'Quote not found' });
-  if (g.booked) return res.status(409).json({ success: false, message: 'This trip is already booked.' });
+  // A booking revision waits for the client's signature again (P2-6)
+  if (!awaitingSignature(g)) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
   const q = g.latest;
   const doc = await Booking.findById(q._id);
   if (!doc) return res.status(404).json({ success: false, message: 'Quote not found' });
@@ -1229,7 +1285,7 @@ router.post('/quotes/:id/sign-link', async (req, res) => {
   const { groups } = await loadMine(req);
   const g = findGroup(groups, req.params.id);
   if (!g) return res.status(404).json({ success: false, message: 'Quote not found' });
-  if (g.booked) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
+  if (!awaitingSignature(g)) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
   const doc = await Booking.findById(g.latest._id);
   if (!doc || !doc.agreementSentAt) return res.status(409).json({ success: false, message: 'The desk has not sent the charter agreement for this quote yet.' });
   const email = String((req.body && req.body.email) || '').trim().toLowerCase();
@@ -1299,6 +1355,8 @@ router.post('/quotes/:id/change', async (req, res) => {
   const entry = { text: text.slice(0, 2000), quoteRef: ref, at: new Date(), by: req.user.name || req.user.email };
   if (r) await AgentRequest.updateOne({ _id: r._id }, { $push: { changeRequests: entry } });
   else await Booking.updateOne({ _id: q._id }, { $push: { changeRequests: entry } });
+  // The quote shows "Change requested" until a revised version is sent (P2-3)
+  await Booking.updateOne({ _id: q._id }, { $set: { changeRequestedAt: entry.at, changeRequestText: entry.text } }).catch(() => {});
   await tellDesk(req, r, `Change requested on ${ref}: ${entry.text}`);
   notifyDesk({
     curatorEmail: myEmail(req),
@@ -1441,7 +1499,15 @@ router.get('/trips', async (req, res) => {
     .filter((g) => g.booked)
     .map((g) => {
       const b = g.booked;
-      const ledger = computeLedger(b);
+      // Older trips without a written ledger: work it out on a copy, so the list shows the same balance as the trip
+      const lb = (b.invoices || []).length ? b : (() => {
+        const copy = JSON.parse(JSON.stringify(b));
+        ensureLedger(copy);
+        return copy;
+      })();
+      const ledger = computeLedger(lb);
+      const hasInvoices = (lb.invoices || []).length > 0;
+      const openNow = hasInvoices ? Math.max(0, P.round2(ledger.totals.openBalance)) : null;
       const missing = P.passengersOf(b, contacts).filter((p) => !p.complete).length;
       const st = String(b.status || '').toLowerCase();
       return {
@@ -1452,11 +1518,19 @@ router.get('/trips', async (req, res) => {
         route: P.icaoRoute(b),
         flight: P.dayLabel(P.firstDeparture(b)),
         flightAt: P.firstDeparture(b),
-        status: b.isCancelled || st === 'cancelled' ? 'Cancelled' : ['completed', 'flown'].includes(st) ? 'Flown' : st === 'paid' || b.paymentStatus === 'fully_paid' ? 'Paid' : 'Booked',
+        // One balance (P1-6): "Paid" only when the ledger has nothing open
+        status:
+          b.isCancelled || st === 'cancelled' || b.tripCancellation
+            ? 'Cancelled'
+            : ['completed', 'flown'].includes(st)
+              ? 'Flown'
+              : hasInvoices && openNow <= 0.005
+                ? 'Paid'
+                : 'Booked',
         price: P.round2(b.pricing && b.pricing.totalFlightPrice),
         currency: (b.pricing && b.pricing.currency) || 'EUR',
-        open: (b.invoices || []).length ? Math.max(0, ledger.totals.openBalance) : null,
-        missingPassports: missing,
+        open: openNow,
+        missingPassports: b.tripCancellation || String(b.status || '').toLowerCase() === 'cancelled' ? 0 : missing,
         ...(() => {
           const r = P.requestForGroup(g, requests);
           return r ? { threadKey: requestKey(r), unread: unreadOf(r.messages) } : { threadKey: `TRI-${g.token}`, unread: unreadOf(threadVersion(g).curatorMessages) };
@@ -1524,15 +1598,35 @@ router.get('/trips/:id', async (req, res) => {
   // Documents of the current version only (build pack §15 #12): its quote, ONE charter agreement row (the
   // signed copy when there is one), every invoice and credit note, the brief
   const documents = [];
-  documents.push({ label: 'Quote', ref: docRef('QUO', g.token, v), bookingId: b.id || String(b._id), docType: 'quotation', ready: true });
+  // Every issued document of the trip (P1-7, P1-9): the quote that was signed, every signed agreement (they are
+  // the contract and never drop out), a revised agreement still to sign, invoices, credit notes, the balance
+  // statement and the flight brief once issued. Drafts never.
+  const idOf = (x) => x.id || String(x._id);
+  const isSignedVersion = (x) =>
+    Boolean((x.contractSignature && x.contractSignature.signedAt) || (x.wetSignature && x.wetSignature.confirmedAt) || (Array.isArray(x.signedDocuments) && x.signedDocuments.some((f) => f && f.kind === 'agreement')));
+  const versionsAll = (g.versions || []).filter((x) => x && !x.isDeleted && !x.isDraft);
+  const signedVersions = versionsAll.filter(isSignedVersion);
+  const quoteVersion = signedVersions[0] || versionsAll.filter((x) => !P.isBooked(x) || isSignedVersion(x)).slice(-1)[0] || b;
+  documents.push({ label: 'Quote', ref: docRef('QUO', g.token, P.versionOf(quoteVersion)), bookingId: idOf(quoteVersion), docType: 'quotation', ready: true });
   const signedFilesForRow = Array.isArray(b.signedDocuments) ? b.signedDocuments : [];
-  const signedKind = signedFilesForRow.some((f) => f.kind === 'agreement') ? 'agreement' : b.wetSignature && b.wetSignature.file ? 'signed_upload' : '';
-  if (P.isBooked(b)) {
+  signedVersions.forEach((x) => {
+    const files = Array.isArray(x.signedDocuments) ? x.signedDocuments : [];
+    const kind = files.some((f) => f.kind === 'agreement') ? 'agreement' : x.wetSignature && x.wetSignature.file ? 'signed_upload' : '';
+    const how = x.wetSignature && x.wetSignature.confirmedAt && !(x.contractSignature && x.contractSignature.method === 'online') ? 'signed by hand' : 'signed';
     documents.push(
-      signedKind
-        ? { label: 'Charter agreement · signed', ref: docRef('CA', g.token, v), bookingId: b.id || String(b._id), file: signedKind, ready: true }
-        : { label: 'Charter agreement', ref: docRef('CA', g.token, v), bookingId: b.id || String(b._id), docType: 'charter_agreement', ready: true }
+      kind
+        ? { label: `Charter agreement · ${how}`, ref: docRef('CA', g.token, P.versionOf(x)), bookingId: idOf(x), file: kind, ready: true }
+        : { label: `Charter agreement · ${how}`, ref: docRef('CA', g.token, P.versionOf(x)), bookingId: idOf(x), docType: 'charter_agreement', ready: true }
     );
+  });
+  if (P.isBooked(b) && !isSignedVersion(b)) {
+    documents.push({
+      label: signedVersions.length ? 'Charter agreement · revised · to sign' : 'Charter agreement',
+      ref: docRef('CA', g.token, v),
+      bookingId: idOf(b),
+      docType: 'charter_agreement',
+      ready: true
+    });
   }
   ledger.invoices
     .filter((i) => !['combined', 'void'].includes(i.status))
@@ -1574,12 +1668,15 @@ router.get('/trips/:id', async (req, res) => {
       ready: true
     });
   }
-  documents.push({ label: 'Flight brief', ref: null, bookingId: b.id || String(b._id), docType: 'flight_brief', ready: Boolean(b.lastBriefIssuedAt) });
-  // The signature certificate of the online signing
-  const signedFiles = signedFilesForRow;
-  if (signedFiles.some((f) => f.kind === 'certificate')) {
-    documents.push({ label: 'Signature certificate', ref: null, bookingId: b.id || String(b._id), file: 'certificate', ready: true });
+  if (ledger.invoices.length) {
+    documents.push({ label: 'Balance statement', ref: docRef('BS', g.token, v), bookingId: idOf(b), docType: 'balance_statement', ready: true });
   }
+  if (b.lastBriefIssuedAt) documents.push({ label: 'Flight brief', ref: docRef('FB', g.token, v), bookingId: idOf(b), docType: 'flight_brief', ready: true });
+  // The signature certificate of the online signing
+  void signedFilesForRow;
+  signedVersions
+    .filter((x) => Array.isArray(x.signedDocuments) && x.signedDocuments.some((f) => f && f.kind === 'certificate'))
+    .forEach((x) => documents.push({ label: `Signature certificate · -${P.versionOf(x)}`, ref: null, bookingId: idOf(x), file: 'certificate', ready: true }));
 
   const ac = b.aircraft || {};
   const st = String(b.status || '').toLowerCase();
@@ -1609,7 +1706,7 @@ router.get('/trips/:id', async (req, res) => {
       badges: {
         contract: P.isBooked(b) ? 'signed' : 'awaiting',
         open: ledger.totals.openBalance > 0.005 ? P.round2(ledger.totals.openBalance) : 0,
-        missingPassports: missing,
+        missingPassports: b.tripCancellation || String(b.status || '').toLowerCase() === 'cancelled' ? 0 : missing,
         cancelled: Boolean(b.isCancelled || st === 'cancelled')
       },
       currency,

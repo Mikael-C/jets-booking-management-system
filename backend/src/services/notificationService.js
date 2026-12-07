@@ -221,6 +221,29 @@ async function notify(people, { event, ref = '', title, text, link = '', priorit
   }
 }
 
+/**
+ * One item, one state (P2-15): when the thing a bell entry is about has been handled anywhere (thread answered,
+ * agreement signed, recheck done, trip cancelled), every unread entry about it is marked read, for everyone.
+ * token: the trip code (FE6460) or any reference containing it; events: which entries; titleLike: optional filter.
+ */
+async function resolveNotifications(token, { events = [], titleLike = null } = {}) {
+  const t = String(token || '').toUpperCase().match(/[A-Z]{2}\d{3,6}/);
+  if (!t || !events.length) return 0;
+  const esc = t[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const q = {
+    read: false,
+    event: { $in: events },
+    $or: [{ ref: { $regex: esc, $options: 'i' } }, { entityId: { $regex: esc, $options: 'i' } }, { title: { $regex: esc, $options: 'i' } }]
+  };
+  if (titleLike) q.title = { $regex: titleLike, $options: 'i' };
+  try {
+    const r = await Notification.updateMany(q, { $set: { read: true, readAt: new Date() } });
+    return r.modifiedCount || r.nModified || 0;
+  } catch {
+    return 0;
+  }
+}
+
 module.exports = {
   createNotification,
   notifyAdmins,
@@ -234,4 +257,5 @@ module.exports = {
   dutyDesk,
   usersByRole,
   curatorUser,
+  resolveNotifications,
 };

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, type CuratorChannel } from "@/lib/api";
 import { Ref } from "@/components/ui/proto";
+import NewDirectRequestModal from "./NewDirectRequestModal";
 
 type Data = { onRota: boolean; requests: CuratorChannel["requests"]; quotes: CuratorChannel["quotes"]; trips: CuratorChannel["trips"]; waiting?: CuratorChannel["waiting"] };
 
@@ -16,6 +17,7 @@ export default function DirectClientsView() {
   const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -45,7 +47,10 @@ export default function DirectClientsView() {
       <div className="ph">
         <h1>Direct clients</h1>
         <div className="acts">
-          <span className="mu">Clients who book on the website with a deposit. No Curator, no Curator mark-up.</span>
+          <span className="mu">From the website (with a deposit) or started by the desk. No Curator, no Curator mark-up.</span>
+          <button type="button" className="btn p" onClick={() => setNewOpen(true)}>
+            New request
+          </button>
         </div>
       </div>
 
@@ -72,6 +77,7 @@ export default function DirectClientsView() {
                   <th>Request</th>
                   <th>Client</th>
                   <th>Route</th>
+                  <th>Source</th>
                   <th>Deposit</th>
                   <th>Owner</th>
                   <th>Status</th>
@@ -80,7 +86,7 @@ export default function DirectClientsView() {
               <tbody>
                 {requests.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="s">
+                    <td colSpan={7} className="s">
                       No direct requests yet.
                     </td>
                   </tr>
@@ -95,6 +101,7 @@ export default function DirectClientsView() {
                       {r.route}
                       {r.date ? ` · ${r.date}` : ""}
                     </td>
+                    <td>{r.source && r.source !== "manual" ? r.source : r.deposit ? "Website" : "—"}</td>
                     <td>{r.deposit ? <span className="pill ok">{money(r.deposit, r.depositCurrency)} paid</span> : <span className="mu">None</span>}</td>
                     <td>{r.owner ? r.owner.split(" ")[0] : <span className="mu">Duty rota</span>}</td>
                     <td>{statusPill(r)}</td>
@@ -104,10 +111,42 @@ export default function DirectClientsView() {
             </table>
           </div>
 
+          {(data.quotes || []).length > 0 && (
+            <div className="card" style={{ padding: "4px 8px" }}>
+              <h2 style={{ padding: "10px 6px 0" }}>Direct quotes and trips</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Quote</th>
+                    <th>Client</th>
+                    <th>Route</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: "right" }}>Client total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.quotes || []).map((q) => (
+                    <tr key={q.ref + q.id} className="cl" onClick={() => router.push(q.href)}>
+                      <td>
+                        <Ref value={q.ref} />
+                      </td>
+                      <td>{q.client || "—"}</td>
+                      <td>{q.route}</td>
+                      <td>
+                        <span className="pill gr">{q.state}</span>
+                      </td>
+                      <td style={{ textAlign: "right" }}>{q.total ? money(q.total, q.currency) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           <div className="card">
             <h2>How a direct request runs</h2>
             {[
-              "Website form with route, dates, pax, contact; deposit paid by card. Request REQ-… created, source “Website”.",
+              "Website form with route, dates, pax, contact; deposit paid by card. Request REQ-… created, source “Website”. Or the desk starts it (New request) for a client who phoned, emailed, wrote on WhatsApp, a personal contact or a referral: no deposit.",
               "Assigned to the desk owner on duty (rota in Settings). Overdue after 30 min like any request.",
               "Quote (single or options) sent to the client by email with a client link; no Curator mark-up.",
               "Client chooses on the client link → desk rechecks → agreement signed online.",
@@ -121,6 +160,14 @@ export default function DirectClientsView() {
             ))}
           </div>
         </>
+      )}
+      {newOpen && (
+        <NewDirectRequestModal
+          onClose={() => {
+            setNewOpen(false);
+            load();
+          }}
+        />
       )}
     </>
   );

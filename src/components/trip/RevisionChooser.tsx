@@ -14,7 +14,7 @@ const CARDS: { key: string; title: string; what: string; version: string; docs: 
   { key: "date", title: "Date or route", what: "Another date, or another airport", version: "Next version", docs: "Revised agreement, new brief", money: "Price difference, if any", client: "One-click acknowledgement" },
   { key: "aircraft", title: "Aircraft or operator", what: "Replace the aircraft or the operating carrier", version: "Next version", docs: "Revised agreement, new brief", money: "Supplementary invoice or credit note", client: "Acknowledges" },
   { key: "passengers", title: "Passengers, pets or weapons per leg", what: "Seats per leg, names, passports, pets and weapons", version: "New version if passenger fees change · otherwise logged", docs: "Revised agreement and invoice or credit note when fees change · manifest and brief", money: "Fee difference (margins and taxes included), if any", client: "Signs the revised agreement when fees change" },
-  { key: "services", title: "Add or remove services", what: "Ground transport, helicopter, catering…", version: "Next version", docs: "INV-…-v-1 and/or CN-…-v-1", money: "Credit applied to open amounts first", client: "—" },
+  { key: "services", title: "Add or remove services", what: "Ground transport, helicopter, catering…", version: "Next version", docs: "Revised agreement, INV-…-v-1 or CN-…-v-1", money: "Supplementary invoice or credit note", client: "Signs the revised agreement" },
   { key: "fees", title: "Passenger fees", what: "Airport passenger fees per leg", version: "Next version if the amount changes", docs: "Supplementary invoice or credit note", money: "Difference", client: "—" }
 ];
 

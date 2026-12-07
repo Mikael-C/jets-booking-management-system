@@ -10,19 +10,37 @@ const crypto = require('crypto');
 const axios = require('axios');
 const Booking = require('../models/Booking');
 const { ensureLedger, computeLedger, syncSummary, round2 } = require('../services/ledgerService');
+const { getSettings } = require('../services/settingsService');
+
+/** The company's bank account for the currency (Settings → Company → bank accounts). Never the operator's. */
+function companyBank(settings, currency) {
+  const list = Array.isArray(settings && settings.bankAccounts) ? settings.bankAccounts : [];
+  const pick = list.find((a) => a && a.currency === currency && a.isDefault) || list.find((a) => a && a.currency === currency) || list.find((a) => a && a.isDefault) || list[0];
+  const company = (settings && settings.company) || {};
+  if (!pick || !String(pick.iban || pick.accountNumber || '').trim()) return null;
+  return {
+    accountHolder: String(pick.accountHolder || company.legalEntity || company.name || '').trim(),
+    bankName: String(pick.bankName || '').trim(),
+    iban: String(pick.iban || pick.accountNumber || '').trim(),
+    bic: String(pick.bic || pick.routingNumber || '').trim(),
+    currency: pick.currency || currency,
+  };
+}
 
 async function findByToken(token) {
   if (!token || String(token).length < 10) return null;
   return Booking.findOne({ isDeleted: { $ne: true }, 'invoices.paymentLink.token': String(token) });
 }
 
-function summary(doc, token) {
+function summary(doc, token, settings) {
   ensureLedger(doc);
   const l = computeLedger(doc.toObject());
   const inv = l.invoices.find((i) => i.paymentLink && i.paymentLink.token === token);
   if (!inv) return null;
-  const op = doc.operator || {};
+  const bank = companyBank(settings, l.currency) || { accountHolder: '', bankName: '', iban: '', bic: '' };
+  const company = (settings && settings.company) || {};
   return {
+    payee: String(company.legalEntity || company.name || '').trim(),
     invoiceNumber: inv.number,
     purpose: inv.purpose || 'Charter',
     trip: `TRI-${l.tripToken}`,
@@ -35,26 +53,30 @@ function summary(doc, token) {
     proofUploaded: inv.hasProof,
     card: Boolean(inv.paymentLink.checkoutUrl),
     checkoutUrl: inv.paymentLink.checkoutUrl || '',
+    method: inv.paymentLink.method || (inv.paymentLink.checkoutUrl ? 'card' : 'bank'),
+    cardFeePct: Number(inv.paymentLink.cardFeePct) || 0,
+    cardAmount: Number(inv.paymentLink.cardAmount) || 0,
     bank: {
-      accountHolder: op.accountHolder || op.companyName || '',
-      bankName: op.bankName || '',
-      iban: op.iban || '',
-      bic: op.bic || '',
+      accountHolder: bank.accountHolder,
+      bankName: bank.bankName,
+      iban: bank.iban,
+      bic: bank.bic,
       reference: inv.number
-    }
+    },
+    bankReady: Boolean(bank.iban)
   };
 }
 
 router.get('/:token', async (req, res) => {
   const doc = await findByToken(req.params.token);
-  const data = doc && summary(doc, req.params.token);
+  const data = doc && summary(doc, req.params.token, await getSettings());
   if (!data) return res.status(404).json({ success: false, message: 'This payment link is not valid any more.' });
   res.json({ success: true, data });
 });
 
 router.post('/:token/proof', async (req, res) => {
   const doc = await findByToken(req.params.token);
-  const data = doc && summary(doc, req.params.token);
+  const data = doc && summary(doc, req.params.token, await getSettings());
   if (!data) return res.status(404).json({ success: false, message: 'This payment link is not valid any more.' });
   if (!(data.open > 0)) return res.status(400).json({ success: false, message: 'This invoice is already paid.' });
   const proofUrl = typeof req.body.proofUrl === 'string' && req.body.proofUrl.length < 6 * 1024 * 1024 ? req.body.proofUrl : '';
@@ -80,12 +102,12 @@ router.post('/:token/proof', async (req, res) => {
   ];
   doc.markModified('payments');
   await doc.save();
-  res.json({ success: true, data: summary(doc, req.params.token) });
+  res.json({ success: true, data: summary(doc, req.params.token, await getSettings()) });
 });
 
 router.post('/:token/check', async (req, res) => {
   const doc = await findByToken(req.params.token);
-  const data = doc && summary(doc, req.params.token);
+  const data = doc && summary(doc, req.params.token, await getSettings());
   if (!data) return res.status(404).json({ success: false, message: 'This payment link is not valid any more.' });
   const inv = (doc.invoices || []).find((i) => i.paymentLink && i.paymentLink.token === req.params.token);
   const key = process.env.STRIPE_SECRET_KEY;
@@ -103,7 +125,9 @@ router.post('/:token/check', async (req, res) => {
           {
             id: `pay-${crypto.randomUUID()}`,
             invoiceNumber: inv.number,
-            amount: round2((r.data.amount_total || 0) / 100),
+            // The invoice is paid by its own amount; the card fee is recorded beside it
+            amount: round2(Number(inv.paymentLink.amount) > 0 && Number(inv.paymentLink.cardFeePct) > 0 ? Number(inv.paymentLink.amount) : (r.data.amount_total || 0) / 100),
+            cardFee: Number(inv.paymentLink.cardFeePct) > 0 ? round2((r.data.amount_total || 0) / 100 - Number(inv.paymentLink.amount || 0)) : 0,
             method: 'card',
             provider: 'Stripe',
             reference: inv.paymentLink.checkoutId,
@@ -122,7 +146,7 @@ router.post('/:token/check', async (req, res) => {
       // Stripe not reachable: the admin can still confirm by hand
     }
   }
-  res.json({ success: true, data: summary(doc, req.params.token) });
+  res.json({ success: true, data: summary(doc, req.params.token, await getSettings()) });
 });
 
 module.exports = router;

@@ -280,6 +280,8 @@ router.post('/:id/messages', async (req, res) => {
   if (req.userRole === 'agent') {
     notifyDesk({ curatorEmail: request.agentEmail, event: 'curator_message', entityId: ref, title: `Message from ${req.user.name || req.user.email} · ${ref}`, message: String(message).slice(0, 200), link: '/inbox', dedupe: true, priority: 'medium' }).catch(() => {});
   } else {
+    // The desk answered: its bell entries for this conversation are done for everyone (P2-15)
+    require('../services/notificationService').resolveNotifications(ref, { events: ['curator_message'] }).catch(() => {});
     curatorUser(request.agentEmail)
       .then((who) => who && notify(who, { event: 'desk_message', ref, title: `New message from the desk · ${ref}`, text: String(message).slice(0, 200), link: '/agent/messages', dedupe: true }))
       .catch(() => {});

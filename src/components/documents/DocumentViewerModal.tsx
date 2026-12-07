@@ -34,7 +34,7 @@ import {
   Sparkles
 } from "lucide-react";
 
-export default function DocumentViewerModal() {
+export default function DocumentViewerModal({ inline = false }: { inline?: boolean } = {}) {
   const {
     isDocumentModalOpen,
     closeDocument,
@@ -261,23 +261,35 @@ export default function DocumentViewerModal() {
   return (
     <div
       id="document-viewer-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:overflow-visible"
+      className={
+        inline
+          ? "relative w-full flex justify-center py-2 print:p-0 print:bg-white"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:overflow-visible"
+      }
     >
       {/* Modal Container */}
       <div
         id="document-viewer-container"
-        className="relative w-full max-w-5xl bg-[#0F1420] border border-gold/30 rounded-2xl shadow-2xl flex flex-col max-h-[96vh] overflow-hidden print:max-h-none print:border-none print:shadow-none print:bg-white"
+        className={
+          inline
+            ? "relative w-full max-w-5xl bg-[#0F1420] border border-gold/30 rounded-2xl shadow-sm flex flex-col overflow-hidden print:border-none print:shadow-none print:bg-white"
+            : "relative w-full max-w-5xl bg-[#0F1420] border border-gold/30 rounded-2xl shadow-2xl flex flex-col max-h-[96vh] overflow-hidden print:max-h-none print:border-none print:shadow-none print:bg-white"
+        }
       >
         {/* Top Header Bar (Hidden in Print) */}
         <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:px-6 bg-[#080C14] border-b border-gray-800 print:hidden select-none">
           <div className="flex items-center gap-3">
+            {inline && (
+              <button type="button" onClick={closeDocument} className="text-xs text-gray-300 hover:text-white border border-gray-700 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                ← Back
+              </button>
+            )}
             <div className="flex flex-col">
               <span className="text-xs uppercase tracking-wider text-gold font-mono font-bold flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                EXECUTIVE DOCUMENT ENGINE • {activeBooking.tripNumber}
+                {(docTabs.find((t) => t.type === currentDoc)?.label || "Document")} · {activeBooking.tripNumber}
               </span>
               <h2 className="text-white font-bold text-sm sm:text-base">
-                {activeBooking.client.fullName} • {activeBooking.aircraft.name}
+                {[activeBooking.client?.companyName || activeBooking.client?.fullName, activeBooking.aircraft?.name].filter(Boolean).join(" · ")}
               </h2>
             </div>
           </div>
@@ -400,7 +412,7 @@ export default function DocumentViewerModal() {
         <div
           ref={documentContentRef}
           id="printable-document-content"
-          className="flex-1 overflow-y-auto p-4 sm:p-8 bg-[#090D16] print:p-0 print:bg-white print:overflow-visible"
+          className={`flex-1 ${inline ? "" : "overflow-y-auto"} p-4 sm:p-8 bg-[#090D16] print:p-0 print:bg-white print:overflow-visible`}
         >
           {currentDoc === "quotation" && <QuotationDoc booking={activeBooking} />}
           {currentDoc === "invoice" && <InvoiceDoc booking={activeBooking} />}

@@ -299,13 +299,19 @@ export default function QuotesView() {
     const dates = last && last !== first ? `${first} – ${last}` : first;
     const opts: any[] = b.quoteKind === "options" && Array.isArray(b.options) ? b.options : [];
     const optText = opts.length > 1 ? (b.chosenOption ? `option ${b.chosenOption}` : `${opts.length} options`) : "";
-    const route = legs.length > 2 && !round ? `${q.originIcao} → … → ${legs[legs.length - 1]?.destination?.icao || q.destIcao}` : `${q.originIcao} ${round ? "⇄" : "→"} ${q.destIcao}`;
+    // The full route, every leg (P3)
+    const live = legs.filter((l: any) => l && !l.isCancelled);
+    const route =
+      live.length > 1 && !round
+        ? [live[0]?.origin?.icao || q.originIcao, ...live.map((l: any) => l?.destination?.icao || "")].filter(Boolean).join(" → ")
+        : `${q.originIcao} ${round ? "⇄" : "→"} ${q.destIcao}`;
     return [route, dates, `${q.pax} pax`, optText].filter(Boolean).join(" · ");
   };
   const statusPill = (q: QuoteItemData) => {
     const l: any = q.bookingRef || {};
     const opts = l.quoteKind === "options" && Array.isArray(l.options) ? l.options.length : 0;
     if (l.agreementSentAt) return <span className="pill warn">Agreement sent</span>;
+    if (l.changeRequestedAt && !l.isCancelled && !l.clientConfirmedAt) return <span className="pill bad">Change requested · revise</span>;
     if (l.recheck?.status === "not_available") return <span className="pill bad">Not available · revise</span>;
     if (l.clientConfirmedAt) return <span className="pill bad">{l.chosenOption ? `Option ${l.chosenOption} chosen · recheck` : "Confirmed · recheck"}</span>;
     if (q.status === "draft") return <span className="pill gr">Draft</span>;

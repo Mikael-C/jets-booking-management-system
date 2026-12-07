@@ -433,6 +433,16 @@ export interface TripServiceItem {
   instructions?: string;
   clientPrice: number;
   supplierCost: number;
+  /** The builder's service model (P2-7): buying (supplier), selling, and the line name as quoted */
+  buying?: number;
+  selling?: number;
+  label?: string;
+  applyMargins?: boolean;
+  /** Tax of the line (P2-11): short text ("VAT France 20 %", "Exempt"), amount and wording */
+  taxText?: string;
+  taxAmount?: number;
+  taxWording?: string;
+  where?: "onboard" | "departure" | "arrival";
   included?: boolean; // e.g. catering included in the charter price
   status: "requested" | "requested_operator" | "confirmed" | "cancelled";
   source: "quote" | "added";
@@ -1186,6 +1196,8 @@ export interface AppSettings {
   /** Wording printed on the charter agreement */
   documents?: {
     paymentTerms?: string; // e.g. "100 % on signature, and in all cases before departure"
+    /** First invoice due this many days after signing; 0 = on the signing day */
+    firstInvoiceDueDays?: number;
     passengerDocsDeadlineHours?: number; // e.g. 48
     checkInMinutes?: number; // passengers at the terminal / FBO before departure, e.g. 30
     legalBaseUrl?: string; // where C1–C5 are published, e.g. "orbaero.com"

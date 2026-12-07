@@ -18,6 +18,7 @@ import {
   money,
   refText,
   useLoad,
+  useConfirm,
   useOpenTripDocument
 } from "./curatorUi";
 import { DeskThreadModal, MessageDeskButton, announceMessagesChanged } from "./DeskThread";
@@ -137,6 +138,8 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
   const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string; newRequest?: boolean } | null>(null);
   const [messaging, setMessaging] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
+  // In-app confirmation (the browser's own box can be blocked, and the click then did nothing)
+  const [ask, confirmEl] = useConfirm();
   // Opening the quote reads the desk's messages about it, so the Requests count drops
   const readKey = useRef("");
   const threadKey = q ? String((q as any).id || (q as any).mongoId || "") : "";
@@ -192,7 +195,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
   };
 
   const confirm = async () => {
-    if (!window.confirm("Confirm that the client agrees to this quote? The desk rechecks the aircraft before the contract goes out.")) return;
+    if (!(await ask("The client agrees to this quote? The desk rechecks the aircraft before the contract goes out.", { title: "Client agrees", ok: "Yes, confirm" }))) return;
     setWorking("confirm");
     try {
       await api.curator.confirmQuote(q.id);
@@ -221,7 +224,13 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
 
   // Options quote: choosing creates the next version with that option only (build pack §6 F6)
   const choose = async (letter: string) => {
-    if (!window.confirm(`Choose option ${letter} for your client? The desk rechecks that aircraft before the agreement goes out; the other options close.`)) return;
+    if (
+      !(await ask(`Choose option ${letter} for your client? The desk rechecks that aircraft before the agreement goes out; the other options close.`, {
+        title: `Choose option ${letter}`,
+        ok: `Choose option ${letter}`
+      }))
+    )
+      return;
     setWorking(`choose-${letter}`);
     try {
       const res = await api.curator.confirmQuote(q.id, letter);
@@ -255,6 +264,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
 
   return (
     <div>
+      {confirmEl}
       <div className="ph">
         <div>
           <div style={{ fontSize: 20 }}>

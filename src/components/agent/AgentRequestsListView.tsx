@@ -187,13 +187,9 @@ export default function AgentRequestsListView() {
               ))}
             </tbody>
           </table>
-          <div className="mu" style={{ padding: "8px 2px" }}>
-            One row per request: once a quote exists, the row shows the quote.
-          </div>
         </div>
       )}
 
-      <p className="mu">You only ever see your own clients, requests and trips.</p>
 
       {uploading && (
         <UploadSignedModal

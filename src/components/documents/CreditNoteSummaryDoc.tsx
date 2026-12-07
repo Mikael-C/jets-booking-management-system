@@ -69,7 +69,7 @@ export default function CreditNoteSummaryDoc({ booking }: { booking: Booking }) 
                 </>
               )
             },
-            { label: "Account", value: party.account || booking.accountNumber || "—" },
+            { label: "Account", value: party.account || "—" },
             { label: "Trip", value: `TRI-${tripToken(booking)}-${ver}${dates ? ` · ${dates}` : ""}` },
             { label: "Date", value: fmtDate(new Date().toISOString()) },
             { label: "Credit notes", value: notes.length ? `${notes.length} · last ${fmtDate(latest) || "—"}` : "—" },

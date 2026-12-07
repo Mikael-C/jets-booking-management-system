@@ -7,8 +7,9 @@ import { api } from "@/lib/api";
 import CuratorAirportInput from "./CuratorAirportInput";
 import { AddClientModal, CuratorClient } from "./AgentClientsView";
 import { GhostButton, GoldButton, announceTokens, cardCls, fieldCls, goldLinkCls, labelCls } from "./curatorUi";
+import { CURATOR_RATE_CAP } from "@/lib/curatorRate";
 
-const STEPS = ["Client", "Route and dates", "Aircraft and options", "Passengers, luggage, pets", "Services", "Mark-up and send"];
+const STEPS = ["Client", "Route, passengers and dates", "Aircraft and options", "Luggage, pets and weapons", "Services", "Mark-up and send"];
 const CATEGORIES = ["Light", "Midsize", "Super midsize", "Heavy", "Ultra long range"];
 const CATEGORY_FROM_KEY: Record<string, string> = { light: "Light", midsize: "Midsize", "super-midsize": "Super midsize", large: "Heavy", "ultra-long-range": "Ultra long range" };
 const VEHICLES = ["Sedan", "SUV", "Van", "Luxury"];
@@ -28,6 +29,11 @@ interface LegAircraft {
   category: string;
   model: string;
   why: string;
+}
+interface Weapon {
+  type: string;
+  count: string;
+  permit: string;
 }
 interface Pet {
   name: string;
@@ -139,6 +145,8 @@ export default function AgentNewRequestWizard() {
   const [aircraftMode, setAircraftMode] = useState<"same" | "per_leg">("same");
   // How many options the desk should offer (build pack §6 F1 step 3)
   const [optionsWanted, setOptionsWanted] = useState(1);
+  // One category per option (P2-2): option A uses the aircraft below, B–D their own category
+  const [optionCats, setOptionCats] = useState<string[]>([]);
   // Practice account: every step works, Send stays off until the Curator agreement is signed (§7 F14)
   const [practice, setPractice] = useState(false);
   React.useEffect(() => {
@@ -151,13 +159,20 @@ export default function AgentNewRequestWizard() {
 
   // 4 · Passengers, luggage, pets
   const [passengers, setPassengers] = useState(params?.get("pax") || "");
+  // Passengers, pets and weapons per leg (P2-1): legs 2+ are "same as leg 1" until changed
+  const [legPax, setLegPax] = useState<string[]>([]);
+  const paxOfLeg = (i: number) => (i > 0 && legPax[i] !== undefined && legPax[i] !== "" ? legPax[i] : passengers);
+  // undefined = same as leg 1
+  const [petLegs, setPetLegs] = useState<(boolean | undefined)[]>([false]);
+  const [weaponLegs, setWeaponLegs] = useState<(boolean | undefined)[]>([false]);
+  const onLeg = (list: (boolean | undefined)[], i: number) => (i > 0 && list[i] !== undefined ? Boolean(list[i]) : Boolean(list[0]));
+  const [weapons, setWeapons] = useState<Weapon[]>([{ type: "", count: "1", permit: "" }]);
   const [bags, setBags] = useState<Bags>({ large: "", medium: "", cabin: "", soft: "" });
   const [luggageWeight, setLuggageWeight] = useState("");
   // Hold luggage (everything except cabin bags) is the suitcase count the desk and the quote use
   const holdBags = bagNum(bags.large) + bagNum(bags.medium) + bagNum(bags.soft);
   const allBags = holdBags + bagNum(bags.cabin);
   const [oversize, setOversize] = useState("");
-  const [hasPets, setHasPets] = useState(false);
   const [pets, setPets] = useState<Pet[]>([{ name: "", species: "Dog", breed: "", weightKg: "", travels: "In cabin" }]);
 
   // 5 · Services
@@ -208,6 +223,17 @@ export default function AgentNewRequestWizard() {
     return legs;
   }, [tripType, legs, ret]);
 
+  const petLegIdx = flightLegs.map((_, i) => i).filter((i) => onLeg(petLegs, i));
+  const weaponLegIdx = flightLegs.map((_, i) => i).filter((i) => onLeg(weaponLegs, i));
+  const hasPets = petLegIdx.length > 0;
+  const hasWeapons = weaponLegIdx.length > 0;
+  const setLegFlag = (which: "pets" | "weapons", i: number, v: boolean) =>
+    (which === "pets" ? setPetLegs : setWeaponLegs)((prev) => {
+      const next = [...prev];
+      next[i] = i === 0 ? v : v === Boolean(prev[0]) ? undefined : v;
+      return next;
+    });
+
   // Keep the per-leg lists the same length as the legs
   useEffect(() => {
     const n = flightLegs.length;
@@ -238,13 +264,18 @@ export default function AgentNewRequestWizard() {
         if (flightLegs[i].date < flightLegs[i - 1].date) return `Leg ${i + 1} is dated before leg ${i}.`;
       }
     }
+    if (s === 2) {
+      if (!(Number(passengers) >= 1)) return "Leg 1: add the number of passengers.";
+      for (let i = 1; i < flightLegs.length; i++) if (!(Number(paxOfLeg(i)) >= 1)) return `Leg ${i + 1}: add the number of passengers.`;
+    }
     if (s === 3) {
       const list = aircraftMode === "same" ? [aircraft[0]] : aircraft;
       if (list.some((a) => !a || !a.category)) return aircraftMode === "same" ? "Pick a category." : "Pick a category for every leg.";
+      for (let k = 1; k < optionsWanted; k++) if (!optionCats[k]) return `Pick a category for option ${"ABCD"[k]}.`;
     }
     if (s === 4) {
-      if (!(Number(passengers) >= 1)) return "Add the number of passengers.";
-      if (hasPets && !pets.some((p) => p.species || p.breed)) return "Add the pet details, or untick Travelling with pets.";
+      if (hasPets && !pets.some((p) => p.species || p.breed)) return "Add the pet details, or untick Pets on the legs (step 2).";
+      if (hasWeapons && !weapons.some((w) => w.type.trim())) return "Add the weapon type, or untick Weapons on the legs (step 2).";
     }
     return null;
   };
@@ -274,6 +305,12 @@ export default function AgentNewRequestWizard() {
         return;
       }
     }
+    const rate = Number(marginPct);
+    if (!(rate >= 0) || rate > CURATOR_RATE_CAP) {
+      setStep(6);
+      setError(`Your margin can be at most ${CURATOR_RATE_CAP} %.`);
+      return;
+    }
     setSending(true);
     setError(null);
     setNeedTokens(false);
@@ -282,7 +319,7 @@ export default function AgentNewRequestWizard() {
       const created = await api.curator.createRequest({
         clientId: client!.id,
         tripType,
-        legs: flightLegs.map((l) => ({ ...l, pax: Number(passengers) })),
+        legs: flightLegs.map((l, i) => ({ ...l, pax: Number(paxOfLeg(i)) || Number(passengers), pets: onLeg(petLegs, i), weapons: onLeg(weaponLegs, i) })),
         passengers: Number(passengers),
         aircraftMode,
         legAircraft: aircraftList,
@@ -291,7 +328,13 @@ export default function AgentNewRequestWizard() {
         luggageWeightKg: Number(luggageWeight) > 0 ? Math.round(Number(luggageWeight)) : undefined,
         oversizeItems: oversize,
         hasPets,
-        pets: hasPets ? pets.map((p) => ({ ...p, weightKg: Number(p.weightKg) || 0 })) : [],
+        pets: hasPets ? pets.map((p) => ({ ...p, weightKg: Number(p.weightKg) || 0, legs: petLegIdx })) : [],
+        hasWeapons,
+        weapons: hasWeapons
+          ? weapons
+              .filter((w) => w.type.trim())
+              .map((w) => ({ type: w.type.trim(), count: Math.max(1, Number(w.count) || 1), permit: w.permit.trim(), legs: weaponLegIdx }))
+          : [],
         ground: {
           enabled: ground.some((g) => g.selected) || groundExtra.length > 0,
           legs: ground.map((g, i) => ({ ...g, leg: i + 1, passengers: Number(g.passengers) || Number(passengers) })),
@@ -307,7 +350,8 @@ export default function AgentNewRequestWizard() {
         meetAssist,
         notes,
         marginPct: Number(marginPct) || 0,
-        optionsWanted
+        optionsWanted,
+        optionCategories: optionsWanted > 1 ? Array.from({ length: optionsWanted }, (_, k) => (k === 0 ? (aircraft[0]?.category || "") : optionCats[k] || "")) : []
       });
       announceTokens();
       toast(`Request ${created?.data?.requestNumber || ""} has been sent to the desk. ${tokenCost} token${tokenCost === 1 ? "" : "s"} used.`.replace("  ", " "));
@@ -321,7 +365,15 @@ export default function AgentNewRequestWizard() {
     }
   };
 
-  const updateLeg = (i: number, patch: Partial<Leg>) => setLegs((prev) => prev.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // A leg's arrival becomes the next leg's departure while that one is empty or still followed it (P3)
+  const updateLeg = (i: number, patch: Partial<Leg>) =>
+    setLegs((prev) =>
+      prev.map((l, j) => {
+        if (j === i) return { ...l, ...patch };
+        if (j === i + 1 && patch.to !== undefined && (!l.from || l.from === prev[i].to)) return { ...l, from: patch.to };
+        return l;
+      })
+    );
   const updateAircraft = (i: number, patch: Partial<LegAircraft>) => setAircraft((prev) => prev.map((a, j) => (j === i ? { ...a, ...patch } : a)));
   const updateGround = (i: number, patch: Partial<GroundLeg>) => setGround((prev) => prev.map((g, j) => (j === i ? { ...g, ...patch } : g)));
   const updateHeli = (i: number, patch: Partial<HeliLeg>) => setHeli((prev) => prev.map((h, j) => (j === i ? { ...h, ...patch } : h)));
@@ -519,6 +571,51 @@ export default function AgentNewRequestWizard() {
                   <GhostButton onClick={() => setLegs((prev) => [...prev, { ...emptyLeg(), from: prev[prev.length - 1].to }])}>+ Add leg</GhostButton>
                 )}
               </div>
+              <div className={`${boxCls} mt-5`}>
+                <div className={legTitleCls}>On board, per leg</div>
+                <div className="space-y-3">
+                  {flightLegs.map((l, i) => (
+                    <div key={i} className="grid grid-cols-1 md:grid-cols-[1fr_160px_auto_auto] gap-3 items-end">
+                      <div className="text-[15px] text-white pb-3">
+                        <span className="font-mono font-bold">Leg {i + 1}</span> <span className="text-[#93A1B5]">{l.from || "—"} → {l.to || "—"}</span>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Passengers</label>
+                        {i === 0 ? (
+                          <input type="number" min={1} value={passengers} onChange={(e) => setPassengers(e.target.value)} className={`${fieldCls} py-3`} />
+                        ) : (
+                          <input
+                            type="number"
+                            min={1}
+                            value={legPax[i] ?? ""}
+                            placeholder={`${passengers || "—"} · same as leg 1`}
+                            onChange={(e) =>
+                              setLegPax((list) => {
+                                const next = [...list];
+                                next[i] = e.target.value;
+                                return next;
+                              })
+                            }
+                            className={`${fieldCls} py-3`}
+                          />
+                        )}
+                      </div>
+                      <div className="pb-3">
+                        <Check checked={onLeg(petLegs, i)} onChange={(v) => setLegFlag("pets", i, v)}>
+                          Pets
+                        </Check>
+                      </div>
+                      <div className="pb-3">
+                        <Check checked={onLeg(weaponLegs, i)} onChange={(v) => setLegFlag("weapons", i, v)}>
+                          Weapons
+                        </Check>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {flightLegs.length > 1 && <p className="text-[13px] text-[#93A1B5] mt-3 mb-0">Legs 2 and on follow leg 1 until you change them.</p>}
+                {(hasPets || hasWeapons) && <p className="text-[13px] text-[#93A1B5] mt-1 mb-0">Add the {[hasPets ? "pet" : "", hasWeapons ? "weapon" : ""].filter(Boolean).join(" and ")} details in step 4.</p>}
+              </div>
               <p className="text-[15px] text-[#A8B3C2] mt-5 mb-0">Each leg uses 1 token when the request is sent.</p>
             </div>
           )}
@@ -537,8 +634,32 @@ export default function AgentNewRequestWizard() {
                   ))}
                 </div>
                 {optionsWanted > 1 && (
-                  <p className="text-[13px] text-[#93A1B5] mt-2 mb-0">The desk compares {optionsWanted} aircraft. Add the categories to compare below (one per leg or one for all).</p>
+                  <p className="text-[13px] text-[#93A1B5] mt-2 mb-0">The desk compares {optionsWanted} aircraft. Option A uses the category below; pick a category for each other option.</p>
                 )}
+                {optionsWanted > 1 &&
+                  Array.from({ length: optionsWanted - 1 }, (_, k) => k + 1).map((k) => (
+                    <div key={k} className="mt-3">
+                      <div className="text-[14px] text-[#A8B3C2] mb-2">Option {"ABCD"[k]} · category</div>
+                      <div className="flex flex-wrap gap-2.5">
+                        {CATEGORIES.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() =>
+                              setOptionCats((prev) => {
+                                const next = [...prev];
+                                next[k] = c;
+                                return next;
+                              })
+                            }
+                            className={pillCls(optionCats[k] === c, "sm")}
+                          >
+                            {c}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
               </div>
               {flightLegs.length > 1 && (
                 <div className="flex flex-wrap gap-3 mb-5">
@@ -590,14 +711,10 @@ export default function AgentNewRequestWizard() {
           {/* ───────── 4 · Passengers, luggage, pets ───────── */}
           {step === 4 && (
             <div>
-              <h2>Passengers, luggage, pets</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className={labelCls}>Passengers</label>
-                  <input type="number" min={1} value={passengers} onChange={(e) => setPassengers(e.target.value)} className={`${fieldCls} py-3`} />
-                </div>
-              </div>
-
+              <h2>Luggage, pets and weapons</h2>
+              <p className="text-[14px] text-[#93A1B5] mt-0 mb-2">
+                Passengers: {flightLegs.map((_, i) => paxOfLeg(i) || "—").join(" / ")} {flightLegs.length > 1 ? "(per leg)" : ""} · set in step 2.
+              </p>
               <div className="mt-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
                   <h3 className="text-[17px] font-semibold text-white m-0">Luggage by size</h3>
@@ -641,13 +758,9 @@ export default function AgentNewRequestWizard() {
                   </div>
                 </div>
               </div>
-              <div className="mt-5">
-                <Check checked={hasPets} onChange={setHasPets}>
-                  Travelling with pets
-                </Check>
-              </div>
               {hasPets && (
-                <div className={`${boxCls} mt-4`}>
+                <div className={`${boxCls} mt-5`}>
+                  <div className={legTitleCls}>Pets · {petLegIdx.map((i) => `leg ${i + 1}`).join(", ")}</div>
                   <div className="space-y-4">
                     {pets.map((p, i) => {
                       const set = (patch: Partial<Pet>) => setPets((prev) => prev.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -698,6 +811,43 @@ export default function AgentNewRequestWizard() {
                   <GhostButton className="mt-4" onClick={() => setPets((prev) => [...prev, { name: "", species: "Dog", breed: "", weightKg: "", travels: "In cabin" }])}>
                     + Add pet
                   </GhostButton>
+                </div>
+              )}
+              {hasWeapons && (
+                <div className={`${boxCls} mt-5`}>
+                  <div className={legTitleCls}>Weapons · {weaponLegIdx.map((i) => `leg ${i + 1}`).join(", ")}</div>
+                  <div className="space-y-4">
+                    {weapons.map((w, i) => {
+                      const set = (patch: Partial<Weapon>) => setWeapons((prev) => prev.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                      return (
+                        <div key={i} className="grid grid-cols-2 md:grid-cols-[2fr_0.6fr_1.4fr_auto] gap-3 items-end">
+                          <div>
+                            <label className={labelCls}>Type</label>
+                            <input value={w.type} placeholder="e.g. Hunting rifle" onChange={(e) => set({ type: e.target.value })} className={fieldCls} />
+                          </div>
+                          <div>
+                            <label className={labelCls}>Count</label>
+                            <input type="number" min={1} value={w.count} onChange={(e) => set({ count: e.target.value })} className={fieldCls} />
+                          </div>
+                          <div>
+                            <label className={labelCls}>Permit number (optional)</label>
+                            <input value={w.permit} onChange={(e) => set({ permit: e.target.value })} className={fieldCls} />
+                          </div>
+                          {weapons.length > 1 ? (
+                            <button type="button" onClick={() => setWeapons((prev) => prev.filter((_, j) => j !== i))} className="text-[13px] text-[#F08C8C] pb-3">
+                              Remove
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <GhostButton className="mt-4" onClick={() => setWeapons((prev) => [...prev, { type: "", count: "1", permit: "" }])}>
+                    + Add weapon
+                  </GhostButton>
+                  <p className="text-[13px] text-[#93A1B5] mt-3 mb-0">The desk arranges the declarations with the operator and the airports.</p>
                 </div>
               )}
             </div>
@@ -909,9 +1059,12 @@ export default function AgentNewRequestWizard() {
               <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-4 items-end">
                 <div>
                   <label className={labelCls}>Your margin %</label>
-                  <input type="number" min={0} max={30} step={0.5} value={marginPct} onChange={(e) => setMarginPct(e.target.value)} className={`${fieldCls} py-3`} />
+                  <input type="number" min={0} max={CURATOR_RATE_CAP} step={0.5} value={marginPct} onChange={(e) => setMarginPct(e.target.value)} className={`${fieldCls} py-3`} />
                 </div>
-                <p className="text-[15px] text-[#A8B3C2] m-0 pb-3">Added on top of the net price. The client sees only the final price.</p>
+                <p className="text-[15px] text-[#A8B3C2] m-0 pb-3">
+                  Up to {CURATOR_RATE_CAP} %, added on top of the net price. The client sees only the final price.
+                  {Number(marginPct) > CURATOR_RATE_CAP && <span className="block text-[#F2A7A0] mt-1">The most you can set is {CURATOR_RATE_CAP} %. Talk to the desk if this trip needs more.</span>}
+                </p>
               </div>
               <div className={`${boxCls} mt-5 space-y-2 text-[16px]`}>
                 <div className="text-white">
@@ -925,11 +1078,18 @@ export default function AgentNewRequestWizard() {
                     {(aircraftMode === "same" ? aircraft[0] : aircraft[i])?.model ? ` (${(aircraftMode === "same" ? aircraft[0] : aircraft[i])?.model})` : ""}
                   </div>
                 ))}
+                {optionsWanted > 1 && (
+                  <div className="text-white">
+                    <span className="text-[#A8B3C2]">Options:</span>{" "}
+                    {Array.from({ length: optionsWanted }, (_, k) => `${"ABCD"[k]} ${k === 0 ? aircraft[0]?.category || "any" : optionCats[k] || "any"}`).join(" · ")}
+                  </div>
+                )}
                 <div className="text-white">
-                  <span className="text-[#A8B3C2]">Passengers:</span> {passengers || "—"} · {bagsText(bags) || "no luggage"}
+                  <span className="text-[#A8B3C2]">Passengers:</span> {flightLegs.length > 1 ? flightLegs.map((_, i) => paxOfLeg(i) || "—").join(" / ") : passengers || "—"} · {bagsText(bags) || "no luggage"}
                   {Number(luggageWeight) > 0 ? ` · ≈ ${luggageWeight} kg` : ""}
                   {oversize ? ` · ${oversize}` : ""}
-                  {hasPets ? ` · ${pets.length} pet${pets.length === 1 ? "" : "s"}` : ""}
+                  {hasPets ? ` · ${pets.length} pet${pets.length === 1 ? "" : "s"} (leg ${petLegIdx.map((i) => i + 1).join(", ")})` : ""}
+                  {hasWeapons ? ` · weapons (leg ${weaponLegIdx.map((i) => i + 1).join(", ")})` : ""}
                 </div>
                 <div className="text-white">
                   <span className="text-[#A8B3C2]">Services:</span>{" "}

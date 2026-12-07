@@ -54,10 +54,10 @@ const plain = (doc) => (doc && doc.toObject ? doc.toObject() : doc || {});
 
 async function findForSigning(number, key) {
   if (!key || String(key).length < 16) return null;
-  const doc = await Booking.findOne({ signToken: String(key), isDeleted: { $ne: true } });
-  if (!doc) return null;
-  if (String(agreementNumber(doc)).toUpperCase() !== String(number || '').toUpperCase()) return null;
-  return doc;
+  // Older booking revisions shared the key with the version before: pick the version whose number was asked for
+  const docs = await Booking.find({ signToken: String(key), isDeleted: { $ne: true } });
+  const want = String(number || '').toUpperCase();
+  return docs.find((d) => String(agreementNumber(d)).toUpperCase() === want) || null;
 }
 
 /** An options quote is never signed: the client chooses first, the desk rechecks, the agreement follows. */
@@ -87,7 +87,12 @@ function signerOf(doc) {
 async function legalVersions(b) {
   const snap = (b.documentSnapshot && b.documentSnapshot.legalVersions) || {};
   const out = { C1: snap.C1 || '', C2: snap.C2 || '', C3: snap.C3 || '', C5: snap.C5 || '' };
-  if (out.C1 && out.C2 && out.C3 && out.C5) return out;
+  // A client never sees the word "draft": the version number only (P2-12; Obi publishes the final versions)
+  const clean = (o) => {
+    Object.keys(o).forEach((k) => (o[k] = String(o[k] || '').replace(/\s*\(?draft\)?\s*/gi, ' ').trim()));
+    return o;
+  };
+  if (out.C1 && out.C2 && out.C3 && out.C5) return clean(out);
   try {
     const { PolicyDocument } = require('../models/PolicyDocument');
     const docs = await PolicyDocument.find({ code: { $in: ['POL-C1', 'POL-C2', 'POL-C3', 'POL-C5'] } }).lean();
@@ -98,7 +103,7 @@ async function legalVersions(b) {
   } catch {
     /* library not available */
   }
-  return out;
+  return clean(out);
 }
 
 /** What the signing page may see: the agreement as printed, without margins, buying prices or operators. */
@@ -279,11 +284,18 @@ function certificatePdf(b, record, counter) {
     pdf.font('Helvetica').fontSize(10).fillColor('#4B5563').text(`Charter agreement ${agreementNumber(b)} · based on quote ${quoteNumber(b)}`);
     pdf.moveTo(56, pdf.y + 8).lineTo(539, pdf.y + 8).strokeColor('#C9A24A').lineWidth(2).stroke();
     pdf.moveDown(1.5);
-    row('Signed by', `${record.name}, ${record.position}`);
-    row('Email (one-time code sent to)', record.email);
-    row('Signed at (UTC)', new Date(record.signedAt).toISOString().replace('T', ' ').slice(0, 19));
-    row('IP address', record.ip);
-    row('Method', record.method === 'wet' ? `Wet signature uploaded by ${record.uploadedBy || 'the desk'}, confirmed by ${record.confirmedBy || 'the MD'}` : 'Online signature with one-time code');
+    row('Signed by', `${record.name}${record.position ? `, ${record.position}` : ''}`);
+    if (record.method === 'wet') {
+      row('Method', 'Signed by hand · copy confirmed by the desk');
+      row('Signed on', new Date(record.signedAt).toISOString().slice(0, 10));
+      row('Signed copy', `${record.fileName || 'uploaded file'}${record.receivedVia ? ` · received via ${record.receivedVia}` : ''} · uploaded by ${record.uploadedBy || 'the desk'}${record.uploadedAt ? ` on ${new Date(record.uploadedAt).toISOString().slice(0, 10)}` : ''}`);
+      row('Confirmed by', `${record.confirmedBy || '—'} · ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC`);
+    } else {
+      row('Email (one-time code sent to)', record.email);
+      row('Signed at (UTC)', new Date(record.signedAt).toISOString().replace('T', ' ').slice(0, 19));
+      row('IP address', record.ip);
+      row('Method', 'Online signature with one-time code');
+    }
     if (record.method !== 'wet') {
       row('One-time code', `${record.code} · sent ${record.codeSentAt ? new Date(record.codeSentAt).toISOString().replace('T', ' ').slice(0, 19) : ''} UTC · verified ${new Date(record.codeVerifiedAt).toISOString().replace('T', ' ').slice(0, 19)} UTC`);
       row('Confirmed by the client', 'Flights and price · C1, C3 and C5 by version · passenger details 48 h before departure · authorised to sign');
@@ -291,7 +303,7 @@ function certificatePdf(b, record, counter) {
     const v = record.versions || {};
     row('Versions accepted', `C1 Brokerage Terms ${v.C1 || '—'} · C2 Charter Agreement ${v.C2 || '—'} · C3 Cancellation Policy ${v.C3 || '—'} · C5 Privacy Notice ${v.C5 || '—'}`);
     if (record.documentSha256) row('Signed document (SHA-256)', record.documentSha256);
-    row('Countersigned', `${counter.name}${counter.title ? `, ${counter.title}` : ''} · ${new Date(counter.at).toISOString().replace('T', ' ').slice(0, 19)} UTC`);
+    row('Countersigned', `${counter.name}${counter.title && counter.title !== counter.name ? `, ${counter.title}` : ''} · ${new Date(counter.at).toISOString().replace('T', ' ').slice(0, 19)} UTC`);
     if (record.signatureImage) {
       try {
         const img = Buffer.from(String(record.signatureImage).split(',')[1], 'base64');
@@ -306,16 +318,26 @@ function certificatePdf(b, record, counter) {
   });
 }
 
-async function finalizeSignature(doc, record, { pdf = '', origin = '', user = null, req = null } = {}) {
+async function finalizeSignature(doc, record, { pdf = '', origin = '', user = null, req = null, emailClient = true } = {}) {
   const b0 = plain(doc);
   const snap = b0.documentSnapshot || {};
   const company = snap.company || {};
-  const counter = {
-    name: company.representativeName || process.env.MD_NAME || 'Managing Director',
-    title: company.signatoryTitle || 'Managing Director',
-    entity: company.legalEntity || '',
-    at: new Date().toISOString(),
-  };
+  const ROLE_TITLE = { super_admin: 'Managing Director', admin: 'Account Manager', finance: 'Finance', operations: 'Operations' };
+  // Hand-signed copy: countersigned by the desk user who confirmed it, with their own title (P1-8)
+  const counter =
+    record.method === 'wet' && user
+      ? {
+          name: user.name || user.email || 'Desk',
+          title: user.title || user.jobTitle || ROLE_TITLE[user.role] || '',
+          entity: company.legalEntity || '',
+          at: new Date().toISOString(),
+        }
+      : {
+          name: company.representativeName || process.env.MD_NAME || 'Managing Director',
+          title: company.signatoryTitle && company.signatoryTitle !== company.representativeName ? company.signatoryTitle : company.representativeName ? 'Managing Director' : '',
+          entity: company.legalEntity || '',
+          at: new Date().toISOString(),
+        };
 
   // 1 · signature, certificate and the signed document
   doc.set('contractSignature', { ...record, signatureImage: record.signatureImage });
@@ -334,8 +356,10 @@ async function finalizeSignature(doc, record, { pdf = '', origin = '', user = nu
   if (converted.error) return { error: converted.error };
   const bk = converted.booking;
 
-  // 4 · first invoice with its due date
-  ensureLedger(bk);
+  // 4 · first invoice: issued on the signing day, due that day (Obi: 100 % on signature) unless Settings set days
+  if (!bk.contractSignedDate) bk.set('contractSignedDate', new Date(record.signedAt || Date.now()).toISOString().slice(0, 10));
+  const dueSettings = await require('../services/settingsService').getSettings().catch(() => ({}));
+  ensureLedger(bk, { firstDueDays: Number(dueSettings && dueSettings.documents && dueSettings.documents.firstInvoiceDueDays) || 0 });
   const ledger = computeLedger(bk.toObject());
   syncSummary(bk, ledger);
   const firstInvoice = (bk.invoices || [])[0] || null;
@@ -382,16 +406,28 @@ async function finalizeSignature(doc, record, { pdf = '', origin = '', user = nu
   bk.markModified('overviewTasks');
   await bk.save();
 
+  // Signed: every bell entry about getting here is done, on both sides (P2-15)
+  {
+    const { resolveNotifications } = require('../services/notificationService');
+    const tok = bk.tripId || bk.tripNumber || '';
+    resolveNotifications(tok, { events: ['option_chosen', 'quote_confirmed', 'signed_copy_uploaded', 'signed_copy', 'change_requested', 'recheck_failed'] }).catch(() => {});
+    resolveNotifications(tok, { events: ['document_shared'], titleLike: 'Agreement|Quote' }).catch(() => {});
+  }
+
   // 3 · countersigned copy by email (with the certificate)
   const links = agreementLinks(bk, origin);
   const attachments = files.map((f) => ({ filename: f.fileName, content: Buffer.from(String(f.dataUrl).split(',')[1], 'base64'), contentType: 'application/pdf' }));
-  const mailed = await sendSignedAgreementEmail(record.email || signer.email, {
-    name: record.name,
-    number: agreementNumber(bk),
-    tripNumber: trip,
-    links,
-    attachments,
-  }).catch(() => ({ success: false }));
+  // Emailed to the client only when the desk ticks it for a hand-signed copy (off by default); an online signer
+  // gets their countersigned copy as before
+  const mailed = emailClient
+    ? await sendSignedAgreementEmail(record.email || signer.email, {
+        name: record.name,
+        number: agreementNumber(bk),
+        tripNumber: trip,
+        links,
+        attachments,
+      }).catch(() => ({ success: false }))
+    : { success: false, skipped: true };
 
   // 6 · the Curator
   const sourceRequestId = bk.get('sourceAgentRequestId');
@@ -539,6 +575,8 @@ deskRouter.post('/:id/wet-signed/confirm', authorize('super_admin', 'admin'), as
     email: signer.email,
     signedAt: new Date(wet.signedAt || wet.uploadedAt).toISOString(),
     receivedVia: wet.receivedVia || '',
+    fileName: wet.fileName || '',
+    uploadedAt: wet.uploadedAt || null,
     ip: '',
     uploadedBy: wet.uploadedBy,
     confirmedBy: req.user.name || req.user.email,
@@ -546,7 +584,8 @@ deskRouter.post('/:id/wet-signed/confirm', authorize('super_admin', 'admin'), as
     signatureImage: '',
   };
   const pdf = /^data:application\/pdf/.test(wet.file) ? wet.file : '';
-  const result = await finalizeSignature(doc, record, { pdf, origin: req.body && req.body.origin, user: req.user, req });
+  // The countersigned copy is emailed to the client only when the desk ticks it (P1-8)
+  const result = await finalizeSignature(doc, record, { pdf, origin: req.body && req.body.origin, user: req.user, req, emailClient: Boolean(req.body && req.body.emailClient === true) });
   if (result.error) return res.status(result.error.status).json({ success: false, message: result.error.message });
   res.json({ success: true, data: result.data });
 });

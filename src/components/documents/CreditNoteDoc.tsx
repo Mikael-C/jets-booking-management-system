@@ -91,7 +91,7 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
                 </>
               )
             },
-            { label: "Account", value: party.account || booking.accountNumber || "—" },
+            { label: "Account", value: party.account || "—" },
             { label: "Trip", value: `TRI-${tripToken(booking)}-${ver}${dates ? ` · ${dates}` : ""}` },
             { label: "Issued", value: fmtDate(issued) || "—" },
             { label: isCharge ? "Relates to" : "Credits invoice", value: against || "—" },
