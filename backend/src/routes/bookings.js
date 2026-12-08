@@ -350,7 +350,7 @@ router.post('/', async (req, res) => {
   let revisionAdjustment = null;
   let bookingRevised = false;
   if (isBooked && Number(bookingData.quoteVersion) > 1 && bookingData.tripId) {
-    const prev = await Booking.findOne({
+    const prevList = await Booking.find({
       isDeleted: { $ne: true },
       tripId: bookingData.tripId,
       quoteVersion: { $lt: Number(bookingData.quoteVersion) },
@@ -358,8 +358,27 @@ router.post('/', async (req, res) => {
     })
       .sort({ quoteVersion: -1 })
       .lean()
-      .catch(() => null);
-    if (prev) {
+      .catch(() => []);
+    const prev = prevList[0] || null;
+    const anySigned = prevList.some((x) => Boolean(x && (x.isContractSigned || (x.contractSignature && x.contractSignature.signedAt) || (x.wetSignature && x.wetSignature.confirmedAt))));
+    // Never carry a contract signature onto a new version; and if no version has signed a contract yet,
+    // keep the revision unbooked so it goes through the normal contract signing flow.
+    bookingData.signToken = require('crypto').randomBytes(12).toString('hex');
+    bookingData.isContractSigned = false;
+    bookingData.contractSignature = null;
+    bookingData.contractSignedDate = '';
+    bookingData.contractSignedBy = '';
+    bookingData.signOtp = null;
+    bookingData.wetSignature = null;
+    bookingData.wetSignatureHistory = [];
+    bookingData.signedDocuments = [];
+    bookingData.signLinkSentAt = null;
+    bookingData.signLinkSentTo = '';
+    if (!anySigned) {
+      bookingData.isBooked = false;
+      bookingData.status = 'quoted';
+      bookingData.quoteStatus = 'sent';
+    } else if (prev) {
       const { carryLedgerToRevision } = require('../services/ledgerService');
       const carried = carryLedgerToRevision(prev, bookingData, { by: (req.user && (req.user.name || req.user.email)) || '' });
       bookingData.invoices = carried.invoices;
@@ -372,19 +391,13 @@ router.post('/', async (req, res) => {
       revisionAdjustment = carried.adjustment;
       bookingRevised = true;
       if (revisionAdjustment) bookingData.revisionAdjustment = { ...revisionAdjustment, at: new Date().toISOString(), fromTotal: carried.oldTotal, toTotal: carried.newTotal };
-      // The revised agreement is a new document for the client to sign (P2-6): its own signing key, no signature
-      // carried over from the version before, issued now
-      bookingData.signToken = require('crypto').randomBytes(12).toString('hex');
-      bookingData.isContractSigned = false;
-      bookingData.contractSignature = null;
-      bookingData.signOtp = null;
-      bookingData.wetSignature = null;
-      bookingData.wetSignatureHistory = [];
-      bookingData.signedDocuments = [];
-      bookingData.signLinkSentAt = null;
-      bookingData.signLinkSentTo = '';
       bookingData.agreementSentAt = new Date();
     }
+  } else if (!bookingData.isContractSigned) {
+    bookingData.isContractSigned = false;
+    bookingData.contractSignature = null;
+    bookingData.wetSignature = null;
+    bookingData.signedDocuments = [];
   }
 
   const booking = await Booking.create(bookingData);
@@ -605,12 +618,15 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
     ))
   ) + 1;
   const suffix = tripSuffix(original);
+  const hasSignedContract = siblings.some((x) =>
+    Boolean(x && (x.isContractSigned || (x.contractSignature && x.contractSignature.signedAt) || (x.wetSignature && x.wetSignature.confirmedAt)))
+  );
   const identifiers = await createBookingIdentifiers({
     quoteGroupId: original.quoteGroupId || original.tripId || original.id || original._id.toString(),
     tripId: original.tripId || undefined,
     quoteVersion: nextRevision,
-    isQuote: false,
-    isBooked: true,
+    isQuote: !hasSignedContract,
+    isBooked: hasSignedContract,
   });
   const revisedData = original.toObject();
   delete revisedData._id;
@@ -635,9 +651,28 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
   revisedData.isCancelled = false;
   revisedData.cancellationReason = '';
   revisedData.supersededBy = '';
-  revisedData.isBooked = true;
-  revisedData.status = req.body?.status || original.status;
-  revisedData.quoteStatus = 'accepted';
+  // Never auto-sign a revised contract; and if no version has signed yet, do not book until signed.
+  revisedData.signToken = require('crypto').randomBytes(12).toString('hex');
+  revisedData.isContractSigned = false;
+  revisedData.contractSignature = null;
+  revisedData.contractSignedDate = '';
+  revisedData.contractSignedBy = '';
+  revisedData.signOtp = null;
+  revisedData.wetSignature = null;
+  revisedData.wetSignatureHistory = [];
+  revisedData.signedDocuments = [];
+  revisedData.signLinkSentAt = null;
+  revisedData.signLinkSentTo = '';
+  if (hasSignedContract) {
+    revisedData.isBooked = true;
+    revisedData.status = req.body?.status || original.status;
+    revisedData.quoteStatus = 'accepted';
+    revisedData.agreementSentAt = new Date();
+  } else {
+    revisedData.isBooked = false;
+    revisedData.status = 'quoted';
+    revisedData.quoteStatus = 'sent';
+  }
   revisedData.invoiceNumber = identifiers.invoiceNumber;
 
   const oldTotal = Number(original.pricing?.totalFlightPrice || 0);

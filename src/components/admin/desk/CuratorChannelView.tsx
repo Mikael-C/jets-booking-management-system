@@ -25,6 +25,7 @@ export default function CuratorChannelView({ id }: { id: string }) {
   const [error, setError] = useState<{ text: string; notYours?: boolean } | null>(null);
   const [tab, setTab] = useState<Tab>("waiting");
   const [editing, setEditing] = useState(false);
+  const [topUpOpen, setTopUpOpen] = useState(false);
   const [introBusy, setIntroBusy] = useState("");
 
   const load = useCallback(async () => {
@@ -144,6 +145,11 @@ export default function CuratorChannelView({ id }: { id: string }) {
           </div>
         </div>
         <div className="acts">
+          {(role === "super_admin" || role === "admin") && (
+            <button type="button" className="btn" onClick={() => setTopUpOpen(true)}>
+              Top up tokens
+            </button>
+          )}
           <button type="button" className="btn" onClick={() => go("messages")}>
             Message
           </button>
@@ -314,7 +320,14 @@ export default function CuratorChannelView({ id }: { id: string }) {
           </div>
           <div className="stat">
             <span className="s">Tokens</span>
-            <b>{c.tokens}</b>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+              <b>{c.tokens}</b>
+              {(role === "super_admin" || role === "admin") && (
+                <button type="button" className="link" style={{ fontSize: 12 }} onClick={() => setTopUpOpen(true)}>
+                  Top up
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -326,6 +339,17 @@ export default function CuratorChannelView({ id }: { id: string }) {
           onClose={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
+            load();
+          }}
+        />
+      )}
+
+      {topUpOpen && (
+        <TopUpTokensModal
+          curator={c}
+          onClose={() => setTopUpOpen(false)}
+          onSaved={() => {
+            setTopUpOpen(false);
             load();
           }}
         />
@@ -447,6 +471,81 @@ function EditCuratorModal({
           </button>
           <button type="button" className={deskBtn} onClick={save} disabled={busy}>
             {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+    </DeskModal>
+  );
+}
+
+function TopUpTokensModal({
+  curator,
+  onClose,
+  onSaved
+}: {
+  curator: CuratorChannel["curator"];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [tokens, setTokens] = useState("5");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async () => {
+    const n = Math.round(Number(tokens));
+    if (!Number.isFinite(n) || n <= 0 || n > 1000) {
+      setError("Enter a number between 1 and 1000.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.curators.topUp(curator.id, { tokens: n, reason: reason.trim() || undefined });
+      toast(`Added ${n} token${n === 1 ? "" : "s"} to ${curator.name} (balance ${res.data?.tokens ?? ""}).`, "success");
+      onSaved();
+    } catch (err: any) {
+      setError(err?.message || "Tokens could not be added.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <DeskModal title={`Top up tokens · ${curator.name}`} onClose={onClose}>
+      <div className="space-y-3">
+        <p className="mu" style={{ margin: 0 }}>
+          Current balance: <b>{curator.tokens}</b> token{curator.tokens === 1 ? "" : "s"}. Added tokens never expire.
+        </p>
+        <div className="grid grid-cols-1 gap-3">
+          <label>
+            <span className={deskLabel}>Tokens to add</span>
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              className={deskField}
+              value={tokens}
+              onChange={(e) => setTokens(e.target.value)}
+            />
+          </label>
+          <label>
+            <span className={deskLabel}>Note (optional)</span>
+            <input
+              className={deskField}
+              placeholder="e.g. Goodwill allowance or onboarding"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+        </div>
+        {error && <div className="s" style={{ color: "var(--red)" }}>{error}</div>}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className={deskGhostBtn} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className={deskBtn} onClick={submit} disabled={busy}>
+            {busy ? "Adding…" : "Add tokens"}
           </button>
         </div>
       </div>

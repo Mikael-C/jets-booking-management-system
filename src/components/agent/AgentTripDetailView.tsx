@@ -311,6 +311,7 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
               legs={paxLegs.legs}
               people={paxLegs.people}
               canEdit={!t.badges.cancelled}
+              isCancelled={Boolean(t.badges.cancelled)}
               onSave={async (people, what) => {
                 try {
                   const r = await api.curator.savePassengers(t.bookingId || t.token, people, what);

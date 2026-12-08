@@ -43,6 +43,13 @@ const categoryKey = (label) => CATEGORY_KEYS[String(label || '').toLowerCase().t
 
 /* ───────────────────────── trips and versions ───────────────────────── */
 
+/** Lowercase URL slug for a quote document, matching its own document ID (e.g. `quo-fe6460-003`). */
+function quoteSlug(b) {
+  const token = tripToken(b);
+  if (!token) return encodeURIComponent(String((b && (b.id || b._id)) || ''));
+  return `quo-${String(token).toLowerCase()}-${versionOf(b)}`;
+}
+
 /** Groups a Curator's saved versions by trip code; each group knows its latest and booked version. */
 function groupTrips(bookings) {
   const groups = new Map();
@@ -199,7 +206,11 @@ function servicesText(b) {
   (b.tripServices || [])
     .filter((s) => s && s.status !== 'cancelled')
     .forEach((s) => {
-      const base = { limousine: 'Limousine', helicopter: 'Helicopter transfer', catering: 'Catering' }[s.type] || s.title || 'Service';
+      const veh = s.vehicle ? (String(s.vehicle).toLowerCase() === 'luxury' ? 'limousine' : String(s.vehicle).toLowerCase()) : '';
+      const base =
+        s.type === 'limousine'
+          ? `Ground transfer${veh ? ` · ${veh}` : ''}`
+          : { helicopter: 'Helicopter transfer', catering: 'Catering' }[s.type] || s.title || 'Service';
       const where = s.airport ? ` at ${cityOf({ icao: s.airport, city: s.airportCity }) || s.airport}` : '';
       out.push(`${base}${where}`);
     });
@@ -221,12 +232,12 @@ function parseBundles(rules) {
       if (!m) return null;
       const tokens = Number(m[1]);
       const price = Number(m[3].replace(/,/g, ''));
-      return { tokens, price, currency: { $: 'USD', '€': 'EUR', '£': 'GBP' }[m[2]] || 'USD', symbol: m[2] };
+      return { tokens, price, currency: { '€': 'EUR', $: 'USD', '£': 'GBP' }[m[2]] || 'EUR', symbol: m[2] === '$' ? '€' : m[2] };
     })
     .filter(Boolean)
     .map((b) => ({ ...b, savePct: per > 0 ? Math.max(0, Math.round((1 - b.price / (b.tokens * per)) * 100)) : 0 }));
-  const symbol = bundles[0] ? bundles[0].symbol : '$';
-  return { single: { tokens: 1, price: per, currency: bundles[0] ? bundles[0].currency : 'USD', symbol, savePct: 0 }, bundles };
+  const symbol = bundles[0] ? bundles[0].symbol : '€';
+  return { single: { tokens: 1, price: per, currency: 'EUR', symbol, savePct: 0 }, bundles };
 }
 
 const monthKey = (d = new Date()) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -238,7 +249,7 @@ function tierOf(user, config) {
   return tiers.find((t) => String(t.tier).toLowerCase() === want) || tiers.find((t) => t.tier === 'Patron') || tiers[0] || { tier: 'Patron', monthlyTokens: 0 };
 }
 
-function pushTx(user, { type, amount, bucket, movement, tripRef = '', action, pricePaid = 0, currency = 'USD', at }) {
+function pushTx(user, { type, amount, bucket, movement, tripRef = '', action, pricePaid = 0, currency = 'EUR', at }) {
   const state = user.tokenState;
   const balanceAfter = (state.monthly || 0) + (state.free || 0) + (state.paid || 0);
   user.tokenTransactions = user.tokenTransactions || [];
@@ -644,6 +655,7 @@ module.exports = {
   versionNumber,
   tripToken,
   versionOf,
+  quoteSlug,
   isBooked,
   firstDeparture,
   clientName,

@@ -353,7 +353,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
                           first?.category || o.category,
                           first?.year || o.year ? `built ${first?.year || o.year}` : "",
                           first?.seats || o.seats ? `${first?.seats || o.seats} seats` : "",
-                          o.lavatory ? "lavatory" : "no lavatory"
+                          o.lavatory ? "Yes, enclosed lavatory" : "no lavatory"
                         ]
                           .filter(Boolean)
                           .join(" · ");
@@ -423,7 +423,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
                             l.category,
                             l.year ? `built ${l.year}` : "",
                             l.seats ? `${l.seats} seats` : "",
-                            l.lavatory ? "lavatory" : "no lavatory",
+                            l.lavatory ? "Yes, enclosed lavatory" : "no lavatory",
                             `${l.pax} pax`
                           ]
                             .filter(Boolean)

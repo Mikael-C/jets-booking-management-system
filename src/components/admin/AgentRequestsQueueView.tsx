@@ -10,7 +10,7 @@ import { useAviation } from "@/lib/aviationContext";
 import { AgentRequest } from "@/types/aviation";
 import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
-import { extractFeToken } from "@/lib/idGenerator";
+import { extractFeToken, quotePathFromRef } from "@/lib/idGenerator";
 
 interface AgentRequestsQueueViewProps {
   selectedRequestId?: string;
@@ -21,6 +21,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
   const {
     agentRequests,
     accounts,
+    clients,
     updateAgentRequestStatus,
     settings,
     refreshAgentRequests,
@@ -102,18 +103,29 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     if (!activeRequest) return null;
     const r: any = activeRequest;
     const accNo = String(r.clientAccountNumber || r.accountId || "");
+    const cId = String(r.clientId || "");
     const mail = String(r.clientEmail || "").toLowerCase();
     const lower = (v: any) => String(v || "").toLowerCase().trim();
-    return (
-      accounts.find((a: any) => accNo && (a.accountNumber === accNo || a.id === accNo)) ||
+    const fromAccounts =
+      accounts.find((a: any) => (accNo && (a.accountNumber === accNo || a.id === accNo)) || (cId && (String(a.id) === cId || String(a._id || "") === cId))) ||
       accounts.find((a: any) =>
         Boolean(mail) &&
         [a.email, a.preferredContactEmail, ...((a.authorizedPersons || []) as any[]).map((p: any) => p && p.email)].some((x) => lower(x) === mail)
       ) ||
-      accounts.find((a: any) => (r.companyName && lower(a.name) === lower(r.companyName)) || (r.clientName && lower(a.name) === lower(r.clientName))) ||
-      null
-    );
-  }, [activeRequest, accounts]);
+      accounts.find((a: any) => (r.companyName && lower(a.name) === lower(r.companyName)) || (r.clientName && lower(a.name) === lower(r.clientName)));
+    if (fromAccounts) return fromAccounts;
+    const clientMatch: any =
+      clients.find((c: any) => (cId && (String(c.id || c._id) === cId || c.accountNumber === cId)) || (accNo && c.accountNumber === accNo)) ||
+      clients.find((c: any) => mail && lower(c.email) === mail) ||
+      clients.find((c: any) => (r.companyName && lower(c.companyName) === lower(r.companyName)) || (r.clientName && lower(c.fullName) === lower(r.clientName)));
+    if (!clientMatch) return null;
+    return {
+      id: clientMatch.id || clientMatch._id || clientMatch.accountNumber,
+      accountNumber: clientMatch.accountNumber || clientMatch.id || clientMatch._id,
+      name: clientMatch.companyName || clientMatch.fullName || clientMatch.email,
+      totalBookings: clientMatch.totalBookings || 0
+    };
+  }, [activeRequest, accounts, clients]);
 
   // Counts for filter pills
   const counts = useMemo(() => {
@@ -404,7 +416,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
               ]}
             />
             {activeRequest.status === "completed" && (activeRequest.quoteGroupId || activeRequest.tripId) ? (
-              <button type="button" className="btn p" onClick={() => router.push(`/quotes/${encodeURIComponent(String(activeRequest.quoteGroupId || activeRequest.tripId).replace(/^TRI-/, "QUO-"))}`)}>
+              <button type="button" className="btn p" onClick={() => router.push(quotePathFromRef(String(activeRequest.quoteGroupId || activeRequest.tripId), bookings))}>
                 Open quote
               </button>
             ) : (

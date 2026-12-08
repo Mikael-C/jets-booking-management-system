@@ -164,7 +164,7 @@ function QuotationPages({ booking }: QuotationDocProps) {
               built: o.year ? String(o.year) : "",
               refurbished: (o as any).refurbished ? String((o as any).refurbished) : "",
               seats: o.seats ? String(o.seats) : "",
-              lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes" : "",
+              lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes, enclosed" : "",
               smoking: "",
               photos: optionPhotos(o, routes),
               floating: Boolean(o.floatingFleet),
@@ -180,7 +180,7 @@ function QuotationPages({ booking }: QuotationDocProps) {
                       category: l.category || "",
                       built: [l.year ? String(l.year) : "", l.refurbished ? `refurb. ${l.refurbished}` : ""].filter(Boolean).join(" · "),
                       seats: l.seats ? String(l.seats) : "",
-                      lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes" : "",
+                      lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes, enclosed" : "",
                       price: Array.isArray(o.legCharter) && opts.showPricePerLeg ? Number(o.legCharter[i]) || 0 : undefined
                     }))
                   : []

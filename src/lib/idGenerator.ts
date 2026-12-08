@@ -204,6 +204,32 @@ export function formatDocumentId(
   return `${kind}-${feToken}-${padVer}`;
 }
 
+/** URL slug for a quote document using its own lowercase doc ID (e.g. "quo-fe6460-003"). */
+export function quoteUrlSlug(b: any): string {
+  const token = extractFeToken(String(b?.tripId || b?.tripNumber || b?.quoteReference || b?.quoteId || b?.id || b?.quoteCode || ""));
+  if (!token) return encodeURIComponent(String(b?.id || b?._id || ""));
+  const ver = pad3(Number(b?.quoteVersion) || 1);
+  return `quo-${token.toLowerCase()}-${ver}`;
+}
+
+/** Canonical Desk quote path (`/quotes/quo-fe6460-003`). */
+export function quotePath(b: any): string {
+  return `/quotes/${quoteUrlSlug(b)}`;
+}
+
+/** Builds `/quotes/quo-<token>-<nnn>` from a quote/trip reference or matching booking. */
+export function quotePathFromRef(ref: string, bookings?: any[]): string {
+  const token = extractFeToken(String(ref || ""));
+  if (!token) return `/quotes/${encodeURIComponent(String(ref || ""))}`;
+  const vm = String(ref || "").match(/-(\d{3})(?:$|[^0-9])/);
+  if (vm) return `/quotes/quo-${token.toLowerCase()}-${vm[1]}`;
+  const fam = (bookings || [])
+    .filter((b) => !b?.isDeleted && extractFeToken(b.tripId || b.tripNumber || b.quoteReference || b.quoteId || b.id) === token)
+    .sort((a, b) => (Number(b.quoteVersion) || 1) - (Number(a.quoteVersion) || 1));
+  if (fam[0]) return quotePath(fam[0]);
+  return `/quotes/quo-${token.toLowerCase()}-001`;
+}
+
 /**
  * Renders an ID string with smaller version suffix and non-wrapping style (MOD-01 / Build Pack R-053).
  * Example: QUO-FE4455-001 -> "QUO-" (smaller) "FE4455" (bold) "-001" (smaller)

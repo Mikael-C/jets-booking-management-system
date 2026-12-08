@@ -22,11 +22,16 @@ export default function AirportInput({
   const [airports, , loaded] = useAirportDirectory();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
   const dq = useDeferredValue(q);
   const box = useRef<HTMLDivElement>(null);
   const label = value?.icao ? `${value.icao} ${value.city || value.name || ""}`.trim() : "";
 
   const hits = useMemo(() => (dq.trim() ? rankAirports(airports, dq, true).slice(0, 8) : []), [airports, dq]);
+
+  useEffect(() => {
+    setHi(0);
+  }, [dq]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,16 +59,30 @@ export default function AirportInput({
         onFocus={() => {
           setOpen(true);
           setQ("");
+          setHi(0);
         }}
         onChange={(e) => {
           setQ(e.target.value);
+          setHi(0);
           setOpen(true);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
-          if (e.key === "Enter" && hits[0]) {
+          if (e.key === "Escape") {
+            setOpen(false);
+            return;
+          }
+          if (!open || !hits.length) return;
+          if (e.key === "ArrowDown") {
             e.preventDefault();
-            pick(hits[0]);
+            setHi((h) => Math.min(hits.length - 1, h + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setHi((h) => Math.max(0, h - 1));
+          } else if (e.key === "Enter" || e.key === "Tab") {
+            const chosen = hits[Math.min(hi, hits.length - 1)];
+            if (!chosen) return;
+            if (e.key === "Enter") e.preventDefault();
+            pick(chosen);
           }
         }}
       />
@@ -87,18 +106,25 @@ export default function AirportInput({
               No airport matches “{q}”
             </div>
           ) : (
-            hits.map((a: any) => (
+            hits.map((a: any, idx: number) => (
               <div
                 key={a.icao}
                 role="option"
-                aria-selected={a.icao === value?.icao}
+                aria-selected={a.icao === value?.icao || idx === hi}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   pick(a);
                 }}
-                style={{ padding: "7px 10px", borderRadius: 8, cursor: "pointer", display: "flex", gap: 10, alignItems: "baseline" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "#f1f3f5")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "")}
+                style={{
+                  padding: "7px 10px",
+                  borderRadius: 8,
+                  cursor: "pointer",
+                  display: "flex",
+                  gap: 10,
+                  alignItems: "baseline",
+                  background: idx === hi ? "#f1f3f5" : ""
+                }}
+                onMouseEnter={() => setHi(idx)}
               >
                 <span className="m" style={{ fontWeight: 500 }}>
                   {a.icao}

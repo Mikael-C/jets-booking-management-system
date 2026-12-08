@@ -17,6 +17,7 @@ export default function LegPassengersPanel({
   legs,
   people: initial,
   canEdit,
+  isCancelled = false,
   onSave,
   onCreateContact,
   showFlagsNote = true
@@ -24,6 +25,7 @@ export default function LegPassengersPanel({
   legs: LegRow[];
   people: LegPerson[];
   canEdit: boolean;
+  isCancelled?: boolean;
   onSave?: (people: LegPerson[], what: string) => Promise<void> | void;
   /** Desk only: saves the new passenger in Contacts (linked to the trip's account) and returns the contact id */
   onCreateContact?: (name: NameParts) => string | undefined;
@@ -125,12 +127,12 @@ export default function LegPassengersPanel({
               return (
                 <tr key={l.index}>
                   <td style={{ whiteSpace: "nowrap" }}>
-                    <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: dot(x.sev), marginRight: 6 }} />
+                    <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: isCancelled ? "#aab1b8" : dot(x.sev), marginRight: 6 }} />
                     <b>{i + 1}</b>
                   </td>
                   <td>
                     {l.from} → {l.to}
-                    <div className="mu">{[day(l.date), l.departs, whenLabel(x.hoursToGo)].filter(Boolean).join(" · ")}</div>
+                    <div className="mu">{[day(l.date), l.departs, isCancelled ? "" : whenLabel(x.hoursToGo)].filter(Boolean).join(" · ")}</div>
                   </td>
                   <td style={{ textAlign: "center" }}>
                     <b>{l.pax}</b>
@@ -139,7 +141,7 @@ export default function LegPassengersPanel({
                   <td style={{ textAlign: "center" }}>{l.pets}</td>
                   <td style={{ textAlign: "center" }}>{l.weapons}</td>
                   <td style={{ fontSize: 12 }}>
-                    {x.sev === "flown" ? (
+                    {isCancelled || x.sev === "flown" ? (
                       <span className="mu">—</span>
                     ) : x.issues.length ? (
                       <span style={{ color: x.sev === "bad" ? "var(--red)" : "var(--amber)" }}>{x.issues.join(" · ")}</span>
@@ -148,7 +150,7 @@ export default function LegPassengersPanel({
                     )}
                   </td>
                   <td>
-                    {x.sev === "ok" ? <span className="pill ok">Ready</span> : x.sev === "flown" ? <span className="pill gr">Flown</span> : <span className="pill bad">Blocked</span>}
+                    {isCancelled ? <span className="pill gr">Cancelled</span> : x.sev === "ok" ? <span className="pill ok">Ready</span> : x.sev === "flown" ? <span className="pill gr">Flown</span> : <span className="pill bad">Blocked</span>}
                   </td>
                 </tr>
               );
@@ -193,7 +195,7 @@ export default function LegPassengersPanel({
                 <React.Fragment key={p.key}>
                   <tr className={canEdit ? "cl" : undefined} onClick={() => canEdit && setOpen(isOpen ? null : p.key)}>
                     <td>{p.name || <i className="mu">No name</i>}</td>
-                    <td>{m.length ? <span style={{ color: "var(--red)", fontSize: 12 }}>{m.join(", ")}</span> : <span className="mu">complete</span>}</td>
+                    <td>{isCancelled ? <span className="mu">—</span> : m.length ? <span style={{ color: "var(--red)", fontSize: 12 }}>{m.join(", ")}</span> : <span className="mu">complete</span>}</td>
                     {legs.map((l, i) => (
                       <td key={l.index} style={{ textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" checked={p.legs[i]} disabled={!canEdit || saving} onChange={() => toggle(p.key, i)} aria-label={`${p.name} on leg ${i + 1}`} />

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { Booking } from "@/types/aviation";
-import { extractFeToken, renderFormattedId } from "@/lib/idGenerator";
+import { extractFeToken, quotePath, renderFormattedId } from "@/lib/idGenerator";
 import { formatCurrency } from "@/lib/pricingCalculator";
 import { serviceRows, servicesSummary } from "@/lib/documentData";
 
@@ -18,9 +18,21 @@ function luggagePetsOf(b: any): string {
   const parts: string[] = [];
   const legLug = (b.legs || []).map((l: any) => l?.luggage).find((x: any) => x && (x.pieceCount || x.standardSuitcases));
   const lug = b.luggage || legLug;
-  const pieces = Number(lug?.pieceCount || lug?.standardSuitcases || b.luggageCount || 0);
-  if (pieces > 0) parts.push(`${pieces} piece${pieces === 1 ? "" : "s"} of luggage`);
-  if (lug?.specialLuggageDescription) parts.push(String(lug.specialLuggageDescription));
+  const sz = lug?.sizes;
+  if (sz && typeof sz === "object") {
+    const bits = [
+      sz.large ? `${sz.large} large` : "",
+      sz.medium ? `${sz.medium} medium` : "",
+      sz.cabin ? `${sz.cabin} cabin` : "",
+      sz.soft ? `${sz.soft} soft` : "",
+      lug.totalWeightKg ? `≈ ${lug.totalWeightKg} kg` : ""
+    ].filter(Boolean);
+    if (bits.length) parts.push(bits.join(", "));
+  } else {
+    const pieces = Number(lug?.pieceCount || lug?.standardSuitcases || b.luggageCount || 0);
+    if (pieces > 0) parts.push(`${pieces} piece${pieces === 1 ? "" : "s"} of luggage`);
+  }
+  if (lug?.specialLuggageDescription || lug?.oversize) parts.push(String(lug.specialLuggageDescription || lug.oversize));
   const pets: any[] = Array.isArray(b.pets) && b.pets.length ? b.pets : b.petDetails?.hasPets ? [b.petDetails] : [];
   if (pets.length) {
     parts.push(
@@ -364,7 +376,7 @@ export default function QuotesView() {
           </thead>
           <tbody>
             {paged.pageRows.map((q) => (
-              <tr key={q.id} className="cl" onClick={() => router.push(`/quotes/${encodeURIComponent(q.id)}`)}>
+              <tr key={q.id} className="cl" onClick={() => router.push(quotePath(q.bookingRef || q))}>
                 <td>
                   <Ref value={q.quoteCode} />
                 </td>

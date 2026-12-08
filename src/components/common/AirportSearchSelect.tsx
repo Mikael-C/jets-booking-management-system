@@ -24,6 +24,7 @@ export default function AirportSearchSelect({
   const isDisabled = disabled || !directoryLoaded;
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [hi, setHi] = useState(0);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const isSearchPending = searchQuery !== deferredSearchQuery;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -130,12 +131,22 @@ export default function AirportSearchSelect({
               ref={inputRef}
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setHi(0);
+              }}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                if (isSearchPending || visibleAirports.length === 0) return;
+                if (event.key === "ArrowDown") {
                   event.preventDefault();
-                  if (isSearchPending || filteredAirports.length === 0) return;
-                  handleSelectAirport(filteredAirports[0].icao);
+                  setHi((h) => Math.min(visibleAirports.length - 1, h + 1));
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setHi((h) => Math.max(0, h - 1));
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  const chosen = visibleAirports[Math.min(hi, visibleAirports.length - 1)];
+                  if (chosen) handleSelectAirport(chosen.icao);
                 }
               }}
               placeholder="Search by airport code, IATA code, name, city, or country..."
@@ -183,17 +194,20 @@ export default function AirportSearchSelect({
                 </p>
               </div>
             ) : (
-              visibleAirports.map((airport) => {
+              visibleAirports.map((airport, idx) => {
                 const isSelected =
                   airport.icao.toUpperCase() === (value || "").toUpperCase();
                 return (
                   <button
                     key={airport.id}
                     type="button"
+                    onMouseEnter={() => setHi(idx)}
                     onClick={() => handleSelectAirport(airport.icao)}
                     className={`w-full text-left p-2 rounded-lg transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                       isSelected
                         ? "bg-[#0F1420] text-white shadow-sm"
+                        : idx === hi
+                        ? "bg-[#F5F2EC] text-[#0F1420]"
                         : "hover:bg-[#F5F2EC] text-[#0F1420]"
                     }`}
                   >

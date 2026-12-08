@@ -21,7 +21,7 @@ import { fleetData } from "@/data/fleet";
 import { airportsData, findAirportByCode } from "@/data/airports";
 import AirportSearchSelect from "@/components/common/AirportSearchSelect";
 import AircraftSearchSelect from "@/components/common/AircraftSearchSelect";
-import { OptionsEditor, type PricedOptionRow } from "@/components/quotes/QuoteOptionsPanel";
+import type { PricedOptionRow } from "@/components/quotes/QuoteOptionsPanel";
 import { Ref } from "@/components/ui/proto";
 import { priceOption, optionProblems, blankOption, OPTION_LETTERS, round2 as r2, type OptionLetter, type QuoteOption } from "@/lib/quoteOptions";
 import AirportInput from "@/components/quotes/AirportInput";
@@ -58,6 +58,8 @@ export interface MultiLegItem {
   destination: any;
   flightDate: string;
   departureTime: string;
+  arrivalTime?: string;
+  arrivalEdited?: boolean;
   aircraft: Aircraft;
   operatorId?: string;
   buyingPrice?: number;
@@ -267,15 +269,6 @@ function IdMark({ id, large = false }: { id?: string; large?: boolean }) {
   return <HeaderId id={id} affix={large ? 0.52 : 0.72} />;
 }
 
-function StepNote({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="bg-slate-50/80 border border-slate-100 rounded-xl px-4 py-3.5">
-      <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">{title}</div>
-      <div className="text-[13px] text-slate-800 leading-relaxed space-y-1">{children}</div>
-    </div>
-  );
-}
-
 interface QuoteBuilderProps {
   reviseTripId?: string;
   fromRequestId?: string;
@@ -403,6 +396,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       return Boolean(bToken) && bToken!.toUpperCase() === token.toUpperCase();
     });
     if (!family.length) return undefined;
+    const vm = clean.match(/-(\d{3})(?:$|[^0-9])/);
+    if (vm) {
+      const byVer = family.find((b) => Number(b.quoteVersion || 1) === Number(vm[1]));
+      if (byVer) return byVer;
+    }
     const ranked = [...family].sort(
       (a, b) =>
         Number(Boolean(a.isCancelled)) - Number(Boolean(b.isCancelled)) ||
@@ -413,15 +411,31 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     return ranked[0];
   }, [bookings, effectiveReviseId]);
 
+  const familyHasSignedContract = useMemo(() => {
+    const signedOf = (b: any) =>
+      Boolean(
+        b?.isContractSigned ||
+        b?.contractSignature?.signedAt ||
+        b?.wetSignature?.confirmedAt ||
+        (Array.isArray(b?.signedDocuments) && b.signedDocuments.some((f: any) => f?.kind === "agreement"))
+      );
+    if (signedOf(sourceTrip)) return true;
+    const tok = extractFeToken(sourceTrip?.tripId || sourceTrip?.tripNumber || sourceTrip?.quoteId || sourceTrip?.id || effectiveReviseId || "");
+    if (!tok) return false;
+    return bookings.some(
+      (b) => extractFeToken(b.tripId || b.tripNumber || b.quoteId || b.quoteReference || b.id) === tok && signedOf(b)
+    );
+  }, [sourceTrip, bookings, effectiveReviseId]);
+
   const isBookingRevision = useMemo(() => {
-    if (effectiveMode === "booking") return true;
-    if (!sourceTrip) return false;
-    return Boolean(
+    if (!sourceTrip) return effectiveMode === "booking";
+    const bookedOrSigned = Boolean(
       sourceTrip.isBooked ||
       ["booked", "confirmed", "paid", "flown", "dispatched"].includes(sourceTrip.status) ||
       sourceTrip.id.toLowerCase().startsWith("booking-")
     );
-  }, [effectiveMode, sourceTrip]);
+    return (effectiveMode === "booking" || bookedOrSigned) && familyHasSignedContract;
+  }, [effectiveMode, sourceTrip, familyHasSignedContract]);
 
   const sourceRequest = useMemo(() => {
     if (!reqId) return undefined;
@@ -633,6 +647,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if (sourceRequest?.departureTime) return parseTimeToLocal(sourceRequest.departureTime, "08:30");
     return "08:30";
   });
+  const [arrivalTime, setArrivalTime] = useState<string>(() => sourceTrip?.legs[0]?.arrivalEdited ? (sourceTrip.legs[0].arrivalTimeLocal || "") : "");
+  const [arrivalEdited, setArrivalEdited] = useState<boolean>(() => Boolean(sourceTrip?.legs[0]?.arrivalEdited));
   const [returnFlightDate, setReturnFlightDate] = useState<string>(() => {
     if (sourceTrip?.legs[1]?.flightDate) return sourceTrip.legs[1].flightDate;
     if (sourceRequest?.returnFlightDate) return parseDateToIso(sourceRequest.returnFlightDate, "");
@@ -643,6 +659,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     if ((sourceRequest as any)?.returnDepartureTime) return parseTimeToLocal((sourceRequest as any).returnDepartureTime, "16:00");
     return "16:00";
   });
+  const [returnArrivalTime, setReturnArrivalTime] = useState<string>(() => sourceTrip?.legs[1]?.arrivalEdited ? (sourceTrip.legs[1].arrivalTimeLocal || "") : "");
+  const [returnArrivalEdited, setReturnArrivalEdited] = useState<boolean>(() => Boolean(sourceTrip?.legs[1]?.arrivalEdited));
 
   // Multi-Leg state with "Same aircraft on all legs"
   const [sameAircraftOnAllLegs, setSameAircraftOnAllLegs] = useState<boolean>(true);
@@ -700,6 +718,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   const [paxCount, setPaxCount] = useState<number>(() => {
     return sourceTrip?.legs[0]?.paxCount || sourceRequest?.paxCount || (isFreshQuote ? 0 : 4);
   });
+  const [luggageLarge, setLuggageLarge] = useState<number>(() => Math.max(0, Number((sourceRequest as any)?.luggage?.sizes?.large) || 0));
+  const [luggageMedium, setLuggageMedium] = useState<number>(() => Math.max(0, Number((sourceRequest as any)?.luggage?.sizes?.medium) || 0));
+  const [luggageSoft, setLuggageSoft] = useState<number>(() => Math.max(0, Number((sourceRequest as any)?.luggage?.sizes?.soft) || 0));
+  const [luggageWeightKg, setLuggageWeightKg] = useState<number>(() => Math.max(0, Number((sourceRequest as any)?.luggage?.totalWeightKg) || 0));
   const [luggagePieces, setLuggagePieces] = useState<number>(() => {
     if (sourceRequest?.luggageCount) return sourceRequest.luggageCount;
     if (sourceRequest?.luggageDetailsText) {
@@ -862,8 +884,6 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   // ===== Seven stages (design): the existing steps grouped, one stage on screen at a time =====
   const [stage, setStage] = useState<number>(1);
   const [stagesSeen, setStagesSeen] = useState<number>(1);
-  // The older step blocks stay mounted (hidden) for the pieces the new cards open on demand
-  const stageCls = (_n: number) => "hidden";
   const goToStage = (n: number) => {
     const next = Math.max(1, Math.min(7, n));
     setStage(next);
@@ -1332,6 +1352,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     // Passengers, luggage and pets
     setPaxCount(pax);
     setPassengerFeesPax(pax);
+    const reqSizes = (r as any).luggage?.sizes;
+    if (reqSizes && typeof reqSizes === "object") {
+      setLuggageLarge(Math.max(0, Number(reqSizes.large) || 0));
+      setLuggageMedium(Math.max(0, Number(reqSizes.medium) || 0));
+      setCarryOnBags(Math.max(0, Number(reqSizes.cabin) || 0));
+      setLuggageSoft(Math.max(0, Number(reqSizes.soft) || 0));
+    } else {
+      setLuggageLarge(Number(r.luggageCount ?? r.luggage?.standardSuitcases) || 0);
+      setLuggageMedium(0);
+      setCarryOnBags(0);
+      setLuggageSoft(0);
+    }
+    setLuggageWeightKg(Math.max(0, Number((r as any).luggage?.totalWeightKg) || 0));
     setLuggagePieces(Number(r.luggageCount ?? r.luggage?.pieceCount) || 0);
     setOversizeItems(String(r.oversizeItems || r.luggage?.specialLuggageDescription || ""));
     const reqPets: any[] = Array.isArray(r.petList) && r.petList.length ? r.petList : Array.isArray(r.pets) ? r.pets : [];
@@ -1554,8 +1587,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       setLegPaxOverride(o);
     }
     if (l0?.departureTimeLocal) setDepartureTime(l0.departureTimeLocal);
+    if (l0?.arrivalEdited && l0?.arrivalTimeLocal) {
+      setArrivalTime(l0.arrivalTimeLocal);
+      setArrivalEdited(true);
+    }
     if (l1?.flightDate) setReturnFlightDate(l1.flightDate);
     if (l1?.departureTimeLocal) setReturnDepartureTime(l1.departureTimeLocal);
+    if (l1?.arrivalEdited && l1?.arrivalTimeLocal) {
+      setReturnArrivalTime(l1.arrivalTimeLocal);
+      setReturnArrivalEdited(true);
+    }
 
     // Aircraft, operator and buying price per leg
     const tripAircraft: Aircraft = (has("selectedAircraft") && s.selectedAircraft) || t.aircraft || selectedAircraft;
@@ -1583,6 +1624,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             destination: leg.destination || airportsData[1],
             flightDate: leg.flightDate || "",
             departureTime: leg.departureTimeLocal || "10:00",
+            ...(leg.arrivalEdited && leg.arrivalTimeLocal ? { arrivalTime: leg.arrivalTimeLocal, arrivalEdited: true } : {}),
             aircraft: aircraftFor(leg),
             operatorId: legOps[i]?.operatorId || undefined,
             buyingPrice: buying,
@@ -1624,8 +1666,21 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     // Passengers, luggage and pets
     const pax = Number(l0?.paxCount) || Number(t.passengerCount) || 0;
     if (pax) setPaxCount(pax);
+    const savedLug: any = (t as any).luggage || {};
+    const savedSizes = savedLug.sizes;
+    if (has("luggageLarge")) setLuggageLarge(Number(s.luggageLarge) || 0);
+    else if (savedSizes && typeof savedSizes.large === "number") setLuggageLarge(savedSizes.large);
+    else if (has("luggagePieces")) setLuggageLarge(Number(s.luggagePieces) || 0);
+    else if (typeof savedLug.suitcases === "number") setLuggageLarge(savedLug.suitcases);
+    if (has("luggageMedium")) setLuggageMedium(Number(s.luggageMedium) || 0);
+    else if (savedSizes && typeof savedSizes.medium === "number") setLuggageMedium(savedSizes.medium);
+    if (has("luggageSoft")) setLuggageSoft(Number(s.luggageSoft) || 0);
+    else if (savedSizes && typeof savedSizes.soft === "number") setLuggageSoft(savedSizes.soft);
+    if (has("luggageWeightKg")) setLuggageWeightKg(Number(s.luggageWeightKg) || 0);
+    else if (typeof savedLug.totalWeightKg === "number") setLuggageWeightKg(savedLug.totalWeightKg);
     if (has("luggagePieces")) setLuggagePieces(Number(s.luggagePieces) || 0);
     if (has("oversizeItems")) setOversizeItems(String(s.oversizeItems || ""));
+    else if (savedLug.specialLuggageDescription || savedLug.oversize) setOversizeItems(String(savedLug.specialLuggageDescription || savedLug.oversize || ""));
     const savedPets: any[] = Array.isArray(t.pets) ? t.pets : [];
     setHasPets(savedPets.length > 0 || Boolean(t.petDetails?.hasPets));
     if (savedPets.length) {
@@ -1831,6 +1886,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       setWeapons(ws);
       setHasWeapons(s && has("hasWeapons") ? Boolean(s.hasWeapons) : ws.length > 0);
       if (s && has("carryOnBags")) setCarryOnBags(Number(s.carryOnBags) || 0);
+      else if (typeof (t as any).luggage?.sizes?.cabin === "number") setCarryOnBags((t as any).luggage.sizes.cabin);
+      else if (typeof (t as any).luggage?.carryOn === "number") setCarryOnBags((t as any).luggage.carryOn);
       if (s && has("quoteSource")) setQuoteSource(String(s.quoteSource || "Phone"));
       if (s && s.pickedCurator && s.pickedCurator.email) setPickedCurator({ email: String(s.pickedCurator.email), name: String(s.pickedCurator.name || "") });
     }
@@ -1984,6 +2041,8 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         destination,
         flightDate: date,
         departureTime: time,
+        arrivalTime: i === 0 ? arrivalTime : i === 1 ? returnArrivalTime : m.arrivalTime,
+        arrivalEdited: i === 0 ? arrivalEdited : i === 1 ? returnArrivalEdited : m.arrivalEdited,
         aircraft: ac,
         operatorId: oneWay ? selectedOperatorId || m.operatorId : m.operatorId || first.operatorId || selectedOperatorId,
         buyingPrice: buying,
@@ -2006,7 +2065,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       ];
     }
     return [legOf(0, originAirport, destAirport, flightDate, departureTime, true)];
-  }, [tripType, multiLegs, originAirport, destAirport, flightDate, departureTime, returnFlightDate, returnDepartureTime, selectedAircraft, selectedOperatorId, operatorFlightCost, customExteriorPhoto, customCabinPhoto, sameAircraftOnAllLegs]);
+  }, [tripType, multiLegs, originAirport, destAirport, flightDate, departureTime, arrivalTime, arrivalEdited, returnFlightDate, returnDepartureTime, returnArrivalTime, returnArrivalEdited, selectedAircraft, selectedOperatorId, operatorFlightCost, customExteriorPhoto, customCabinPhoto, sameAircraftOnAllLegs]);
 
   // Same aircraft on every leg → printed once, and one charter line by default
   const allLegsSameAircraft = useMemo(() => {
@@ -2648,15 +2707,6 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     }
   };
 
-  const applyAircraftToTarget = (ac: Aircraft) => {
-    if (effectiveOpTarget === "all") {
-      setSelectedAircraft(ac);
-      displayLegs.forEach((_, i) => updateLegField(i, "aircraft", ac));
-    } else {
-      updateLegField(effectiveOpTarget, "aircraft", ac);
-    }
-  };
-
   const handleToggleNewOperator = (checked: boolean) => {
     setNewOpEnabled(checked);
     setNewOpError("");
@@ -2671,78 +2721,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     );
   };
 
-  const openOperatorSearch = (target: number | "all") => {
-    setOpTargetLeg(target);
-    if (typeof document !== "undefined") {
-      document.getElementById("qb-step-04a")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  };
-
-  // ===== Leg strip shown above 04a and 06 =====
   const formatShortDate = (iso?: string) => {
     if (!iso) return "";
     const d = new Date(`${iso}T00:00:00`);
     if (isNaN(d.getTime())) return iso;
     return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
   };
-
-  const renderLegStrip = (extra: string) => (
-    <div className="bg-slate-50/80 border border-slate-100 rounded-xl px-4 py-3 flex flex-wrap items-baseline gap-x-6 gap-y-1.5 text-[15px] text-slate-800">
-      {displayLegs.map((leg, i) => {
-        const o = leg.origin?.icao || "";
-        const d = leg.destination?.icao || "";
-        const oCity = i === 0 ? leg.origin?.city || "" : "";
-        const dCity = i === 0 ? leg.destination?.city || "" : "";
-        return (
-          <span key={leg.id || `strip-${i}`} className="whitespace-nowrap">
-            <strong className="font-semibold">Leg</strong> <strong className="font-semibold ml-1">{i + 1}</strong>{" "}
-            {o}
-            {oCity ? ` ${oCity}` : ""} → {d}
-            {dCity ? ` ${dCity}` : ""} · {formatShortDate(leg.flightDate)} {leg.departureTime} LT
-          </span>
-        );
-      })}
-      <span className="text-[13px] text-slate-500">{extra}</span>
-    </div>
-  );
-
-  // ===== Compact live total for the steps between 02 and 05 =====
-  const renderLiveTotalNote = () => (
-    <StepNote title="Live total">
-      <div className="flex justify-between gap-3">
-        <span className="text-slate-500">Buying prices</span>
-        <span className="font-mono">{money(effectiveOperatorFlightCost)}</span>
-      </div>
-      {passengerFeesLineAtCost > 0 && (
-        <div className="flex justify-between gap-3">
-          <span className="text-slate-500">Passenger fees</span>
-          <span className="font-mono">{money(passengerFeesLineAtCost)}</span>
-        </div>
-      )}
-      <div className="flex justify-between gap-3">
-        <span className="text-slate-500">Margins</span>
-        <span className="font-mono">{money(companyMarginAmount + agentMarginAmount)}</span>
-      </div>
-      <div className="flex justify-between gap-3">
-        <span className="text-slate-500">Services</span>
-        <span className="font-mono">{money(servicesTotal)}</span>
-      </div>
-      <div className="flex justify-between gap-3 border-t border-slate-200 pt-1.5 mt-1 font-semibold text-slate-900">
-        <span>Client total</span>
-        <span className="font-mono">{money(grandTotal)}</span>
-      </div>
-      <div className={`text-[12px] pt-1 ${documentsAddUp ? "text-emerald-700" : "text-amber-700"}`}>
-        {documentsAddUp ? "✓ Document lines add up" : "▲ Document lines do not add up"}
-      </div>
-      <button
-        type="button"
-        onClick={() => goToStage(6)}
-        className="text-[12px] text-blue-600 hover:underline pt-0.5"
-      >
-        Go to price (06)
-      </button>
-    </StepNote>
-  );
 
   // Track the step in view for the breadcrumb
   useEffect(() => {
@@ -3525,7 +3509,15 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         leg.flightNumber = "";
       }
       const keepTimes = prev && prev.departureTimeLocal === leg.departureTimeLocal && (prev.arrivalEdited || prev.flightTimeMinutes);
-      if (keepTimes) {
+      if (dl.arrivalEdited && dl.arrivalTime) {
+        const minutes = estimateLegMinutes(leg.origin, leg.destination, ac);
+        if (minutes) {
+          leg.flightTimeMinutes = minutes;
+          leg.flightTimeFormatted = fmtDuration(minutes);
+        }
+        leg.arrivalTimeLocal = dl.arrivalTime;
+        leg.arrivalEdited = true;
+      } else if (keepTimes) {
         leg.arrivalTimeLocal = prev.arrivalTimeLocal;
         leg.flightTimeFormatted = prev.flightTimeFormatted;
         leg.flightTimeMinutes = prev.flightTimeMinutes;
@@ -3557,6 +3549,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       paymentDueDate: sourceTrip?.paymentDueDate || "Upon contract execution",
       status: isBookingRevision ? (sourceTrip?.status || "confirmed") : "quoted",
       isBooked: isBookingRevision ? true : false,
+      isContractSigned: false,
       quoteStatus: isBookingRevision ? "accepted" : "sent",
       paymentStatus: isBookingRevision
         ? sourceTrip?.paymentStatus || "fully_paid"
@@ -3654,7 +3647,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       // "New quote" from a Curator channel carries the Curator in the address (?curator=email&curatorName=…)
       agentName: sourceRequest?.agentName || (sourceTrip as any)?.agentName || searchParams.get("curatorName") || pickedCurator?.name || undefined,
       agentEmail: sourceRequest?.agentEmail || (sourceTrip as any)?.agentEmail || searchParams.get("curator") || pickedCurator?.email || undefined,
-      ...({ quoteSource: sourceRequest ? "Curator request" : quoteSource, luggage: { suitcases: luggagePieces, carryOn: carryOnBags, oversize: oversizeItems } } as any),
+      ...({
+        quoteSource: sourceRequest ? "Curator request" : quoteSource,
+        luggage: {
+          sizes: { large: luggageLarge, medium: luggageMedium, cabin: carryOnBags, soft: luggageSoft },
+          suitcases: luggageLarge + luggageMedium + luggageSoft,
+          carryOn: carryOnBags,
+          pieceCount: luggageLarge + luggageMedium + carryOnBags + luggageSoft,
+          standardSuitcases: luggageLarge + luggageMedium,
+          totalWeightKg: luggageWeightKg,
+          specialLuggageDescription: oversizeItems,
+          oversize: oversizeItems
+        }
+      } as any),
       commissionPercentage: effectiveAgentMarginPct,
       adminMarginValue: effectiveCompanyMarginPct,
       // Documents print each service at its client price (selling, plus the trip margins when the switch is on)
@@ -3746,7 +3751,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       legalVersions: { ...legalVersions },
       at: new Date().toISOString()
     };
-    (newBooking as any).signToken = (sourceTrip as any)?.signToken && isBookingRevision ? (sourceTrip as any).signToken : signToken;
+    (newBooking as any).signToken = signToken;
+    (newBooking as any).isContractSigned = false;
+    (newBooking as any).contractSignature = undefined;
+    (newBooking as any).wetSignature = undefined;
+    (newBooking as any).signedDocuments = undefined;
     // Step 7 print choices and where the quote goes
     (newBooking as any).docOptions = { ...docOptionsValue };
     (newBooking as any).sendTo = { client: sendToClient, curator: sendToCurator, whatsapp: sendWhatsApp };
@@ -3785,7 +3794,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       },
       selectedOperatorId: savedNewOperator && selectedOperatorId === NEW_OPERATOR_DRAFT_ID ? savedNewOperator.id : selectedOperatorId,
       operatorFlightCost,
-      luggagePieces,
+      luggageLarge,
+      luggageMedium,
+      luggageSoft,
+      luggageWeightKg,
+      luggagePieces: luggageLarge + luggageMedium + luggageSoft,
       oversizeItems,
       serviceOptions,
       hasGroundTransport,
@@ -5069,14 +5082,23 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   // ---- legs: one-way and round trips keep their own fields; anything else becomes a multi-leg trip ----
   const legsAsMulti = (): MultiLegItem[] => displayLegs.map((l: any, i) => ({ ...l, id: l.id || `leg-${i + 1}` }));
-  const setLegRoute = (i: number, field: "origin" | "destination" | "flightDate" | "departureTime", value: any) => {
+  const setLegRoute = (i: number, field: "origin" | "destination" | "flightDate" | "departureTime" | "arrivalTime", value: any) => {
     if (tripType === "multi_leg") {
       setMultiLegs((prev) => {
         const next = prev.map((l) => ({ ...l }));
         if (!next[i]) return prev;
-        (next[i] as any)[field] = value;
-        // The next leg starts where this one ends
-        if (field === "destination" && next[i + 1] && !next[i + 1].origin?.icao) next[i + 1].origin = value;
+        const prevDestIcao = next[i].destination?.icao;
+        if (field === "arrivalTime") {
+          const clean = String(value || "").trim();
+          next[i].arrivalTime = clean;
+          next[i].arrivalEdited = Boolean(clean);
+        } else {
+          (next[i] as any)[field] = value;
+          // The next leg starts where this one ends (while empty or still following it)
+          if (field === "destination" && next[i + 1] && (!next[i + 1].origin?.icao || next[i + 1].origin.icao === prevDestIcao)) {
+            next[i + 1].origin = value;
+          }
+        }
         return next;
       });
       return;
@@ -5086,10 +5108,21 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       if (field === "destination") setDestAirport(value);
       if (field === "flightDate") setFlightDate(value);
       if (field === "departureTime") setDepartureTime(value);
+      if (field === "arrivalTime") {
+        const clean = String(value || "").trim();
+        setArrivalTime(clean);
+        setArrivalEdited(Boolean(clean));
+      }
       return;
     }
     if (field === "flightDate") return setReturnFlightDate(value);
     if (field === "departureTime") return setReturnDepartureTime(value);
+    if (field === "arrivalTime") {
+      const clean = String(value || "").trim();
+      setReturnArrivalTime(clean);
+      setReturnArrivalEdited(Boolean(clean));
+      return;
+    }
     // Another airport on the return leg: the trip is no longer a plain round trip
     const list = legsAsMulti();
     (list[i] as any)[field] = value;
@@ -5869,7 +5902,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </div>
           <div>
             <label className="f">Leg</label>
-            <select className="in" value={Number(cs.leg) || 1} onChange={(e) => upd({ leg: Number(e.target.value) })}>
+            <select className="in" data-search value={Number(cs.leg) || 1} onChange={(e) => upd({ leg: Number(e.target.value) })}>
               {displayLegs.map((l: any, j) => (
                 <option key={j} value={j + 1}>
                   Leg {j + 1} · {l.origin?.icao || "?"} → {l.destination?.icao || "?"}
@@ -5902,6 +5935,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           <label className="f">Account (who pays)</label>
           <select
             className="in"
+            data-search
             value={activeAccount && accounts.some((a) => a.accountNumber === selectedAccountId || a.id === selectedAccountId) ? activeAccount.accountNumber || activeAccount.id : ""}
             onChange={(e) => {
               const acc = accounts.find((a) => (a.accountNumber || a.id) === e.target.value);
@@ -5930,7 +5964,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         <div>
           <label className="f">Authorised owner</label>
           {accountPeople.length ? (
-            <select className="in" value={selectedOwnerPerson?.id || ""} onChange={(e) => handleSelectOwnerPerson(e.target.value)}>
+            <select className="in" data-search value={selectedOwnerPerson?.id || ""} onChange={(e) => handleSelectOwnerPerson(e.target.value)}>
               {!selectedOwnerPerson && <option value="">Choose the owner</option>}
               {accountPeople.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -5977,7 +6011,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           <div>
             <label className="f">Assistant</label>
             {assistantCandidates.length ? (
-              <select className="in" value={paContactId || ""} onChange={(e) => handleSelectAssistant(e.target.value)}>
+              <select className="in" data-search value={paContactId || ""} onChange={(e) => handleSelectAssistant(e.target.value)}>
                 <option value="">Choose the assistant</option>
                 {assistantCandidates.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -6013,6 +6047,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             <label className="f">Curator</label>
             <select
               className="in"
+              data-search
               value={pickedCurator?.email || ""}
               onChange={(e) => {
                 const c = curatorChoices.find((x) => x.email === e.target.value) || null;
@@ -6140,7 +6175,30 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                     />
                   </td>
                   <td>
-                    <input className="in" placeholder="auto" readOnly value={legArrival(l)} style={{ background: "#fff", color: "var(--ink)" }} title="Worked out from the departure time and the flight time" />
+                    {(() => {
+                      const autoArr = legArrival(l);
+                      const shown = l.arrivalEdited && l.arrivalTime ? l.arrivalTime : autoArr;
+                      return (
+                        <input
+                          className="in"
+                          placeholder={autoArr || "hhmm"}
+                          defaultValue={shown}
+                          key={`arr-${i}-${shown}`}
+                          title="Arrival time (local). Clear to compute from departure and flight time."
+                          onBlur={(e) => {
+                            const raw = e.target.value.trim();
+                            if (!raw) {
+                              if (l.arrivalEdited) setLegRoute(i, "arrivalTime", "");
+                              return;
+                            }
+                            const v = fmtTime(raw);
+                            e.target.value = v;
+                            if (v && v !== shown) setLegRoute(i, "arrivalTime", v);
+                          }}
+                          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                        />
+                      );
+                    })()}
                   </td>
                   <td>
                     <input
@@ -6182,19 +6240,28 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         </div>
 
         <h3 style={{ marginTop: 18 }}>Luggage</h3>
-        {(sourceRequest as any)?.luggage?.sizes && (sourceRequest as any)?.luggageDetailsText && (
-          <div className="mu" style={{ marginTop: 4 }}>
-            Curator&apos;s request: {(sourceRequest as any).luggageDetailsText}
-          </div>
-        )}
         <div className="qbp-g4" style={{ marginTop: 8 }}>
           <div>
-            <label className="f">Suitcases</label>
-            <input className="in" type="number" min={0} value={luggagePieces} onChange={(e) => setLuggagePieces(Math.max(0, parseInt(e.target.value) || 0))} />
+            <label className="f">Large suitcases</label>
+            <input className="in" type="number" min={0} value={luggageLarge} onChange={(e) => setLuggageLarge(Math.max(0, parseInt(e.target.value) || 0))} />
           </div>
           <div>
-            <label className="f">Carry-on bags</label>
+            <label className="f">Medium suitcases</label>
+            <input className="in" type="number" min={0} value={luggageMedium} onChange={(e) => setLuggageMedium(Math.max(0, parseInt(e.target.value) || 0))} />
+          </div>
+          <div>
+            <label className="f">Cabin bags</label>
             <input className="in" type="number" min={0} value={carryOnBags} onChange={(e) => setCarryOnBags(Math.max(0, parseInt(e.target.value) || 0))} />
+          </div>
+          <div>
+            <label className="f">Soft bags / duffels</label>
+            <input className="in" type="number" min={0} value={luggageSoft} onChange={(e) => setLuggageSoft(Math.max(0, parseInt(e.target.value) || 0))} />
+          </div>
+        </div>
+        <div className="qbp-g3" style={{ marginTop: 8 }}>
+          <div>
+            <label className="f">Total weight, approx. (kg)</label>
+            <input className="in" type="number" min={0} value={luggageWeightKg || ""} placeholder="0" onChange={(e) => setLuggageWeightKg(Math.max(0, parseInt(e.target.value) || 0))} />
           </div>
           <div style={{ gridColumn: "span 2" }}>
             <label className="f">Oversize items</label>
@@ -6383,6 +6450,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   const opSelect = (value: string | undefined, onChange: (id: string, name: string) => void) => (
     <select
       className="in"
+      data-search
       value={value && opChoices.some((o) => o.id === value) ? value : ""}
       onChange={(e) => {
         const o = opChoices.find((x) => x.id === e.target.value);
@@ -6400,7 +6468,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     </select>
   );
   const acSelect = (value: string | undefined, onChange: (name: string) => void) => (
-    <select className="in" value={value && acNames.includes(value) ? value : ""} onChange={(e) => e.target.value && onChange(e.target.value)}>
+    <select className="in" data-search value={value && acNames.includes(value) ? value : ""} onChange={(e) => e.target.value && onChange(e.target.value)}>
       <option value="" disabled>
         {value && !acNames.includes(value) ? value : "Choose the aircraft"}
       </option>
@@ -6451,7 +6519,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </div>
           <div className="mu" style={{ marginTop: 6 }}>
             Operator not in the list?{" "}
-            <span className="link" onClick={() => setLegacyOpen(legacyOpen === "operator" ? "" : "operator")}>
+            <span
+              className="link"
+              onClick={() => {
+                const opening = legacyOpen !== "operator";
+                setLegacyOpen(opening ? "operator" : "");
+                if (opening && !newOpEnabled) handleToggleNewOperator(true);
+              }}
+            >
               {legacyOpen === "operator" ? "Close" : "Add a new operator"}
             </span>
           </div>
@@ -6564,7 +6639,14 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         ))}
         <div className="mu" style={{ marginTop: 8 }}>
           Operator not in the list?{" "}
-          <span className="link" onClick={() => setLegacyOpen(legacyOpen === "operator" ? "" : "operator")}>
+          <span
+            className="link"
+            onClick={() => {
+              const opening = legacyOpen !== "operator";
+              setLegacyOpen(opening ? "operator" : "");
+              if (opening && !newOpEnabled) handleToggleNewOperator(true);
+            }}
+          >
             {legacyOpen === "operator" ? "Close" : "Add a new operator"}
           </span>
         </div>
@@ -6751,6 +6833,89 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </div>
         </div>
         <div style={{ marginTop: 12 }}>{o ? renderOptionBBody(o) : renderOptionABody()}</div>
+        {!o && legacyOpen === "operator" && (
+          <div className="card" style={{ marginTop: 12, background: "#fffcf5", borderColor: "#f1e3c4" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+              <b>New operator · saved to Operators when the quote is saved</b>
+              <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={newOpEnabled}
+                  onChange={(e) => handleToggleNewOperator(e.target.checked)}
+                />
+                Use on this quote
+              </label>
+            </div>
+            <div className="qbp-g3" style={{ marginTop: 10 }}>
+              <div>
+                <label className="f">Operator name</label>
+                <input
+                  className="in"
+                  value={newOpLegalName}
+                  onChange={(e) => {
+                    setNewOpLegalName(e.target.value);
+                    if (newOpError) setNewOpError("");
+                  }}
+                  placeholder="e.g. Skyline Executive Aviation"
+                />
+              </div>
+              <div>
+                <label className="f">AOC number</label>
+                <input
+                  className="in"
+                  value={newOpAoc}
+                  onChange={(e) => setNewOpAoc(e.target.value.toUpperCase())}
+                  placeholder="e.g. GB-2291"
+                />
+              </div>
+              <div>
+                <label className="f">Issuing authority / country</label>
+                <select className="in" data-search value={newOpAuthority} onChange={(e) => setNewOpAuthority(e.target.value)}>
+                  <option value="">Choose authority</option>
+                  {AOC_AUTHORITIES.map((a) => (
+                    <option key={a.label} value={a.label}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="f">Base (ICAO)</label>
+                <input
+                  className="in"
+                  maxLength={4}
+                  value={newOpBaseIcao}
+                  onChange={(e) => setNewOpBaseIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                  placeholder="EGGW"
+                />
+              </div>
+              <div>
+                <label className="f">Ops contact email</label>
+                <input
+                  className="in"
+                  type="email"
+                  value={newOpEmail}
+                  onChange={(e) => setNewOpEmail(e.target.value)}
+                  placeholder="ops@operator.example"
+                />
+              </div>
+              <div>
+                <label className="f">24h phone</label>
+                <input
+                  className="in"
+                  type="tel"
+                  value={newOpPhone}
+                  onChange={(e) => setNewOpPhone(e.target.value)}
+                  placeholder="+44 20 ..."
+                />
+              </div>
+            </div>
+            {newOpError && <div style={{ color: "var(--red)", marginTop: 8, fontSize: 13 }}>{newOpError}</div>}
+            <div className="mu" style={{ marginTop: 8 }}>
+              Saved with status &ldquo;Documents pending&rdquo; (9-point check).
+            </div>
+          </div>
+        )}
         {o && (
           <div style={{ marginTop: 10, textAlign: "right" }}>
             <span className="link" style={{ color: "var(--red)" }} onClick={() => removeOption(o.letter)}>
@@ -6989,7 +7154,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
                 <React.Fragment key={r.id}>
                   <tr>
                     <td>
-                      <select className="in" value={r.leg} onChange={(e) => updFee(r.id, { leg: Number(e.target.value) })}>
+                      <select className="in" data-search value={r.leg} onChange={(e) => updFee(r.id, { leg: Number(e.target.value) })}>
                         {displayLegs.map((_, j) => (
                           <option key={j} value={j + 1}>
                             Leg {j + 1}
@@ -7884,3280 +8049,6 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           {stage === 5 && renderP5()}
           {stage === 6 && renderP6()}
           {stage === 7 && renderP7()}
-      {/* Builder rows */}
-      <div className="space-y-6">
-        {/* ===== STEP 01 · CLIENT, AUTHORISED OWNER AND ASSISTANT ===== */}
-        <div id="qb-step-01" data-qb-step="01" className={`grid grid-cols-1 gap-6 scroll-mt-6 ${stageCls(1)}`}>
-          <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 shadow-2xs">
-            <div className="flex items-baseline gap-2.5 mb-5">
-              <span className="font-mono text-sm font-semibold text-slate-500">1</span>
-              <h3 className="text-lg font-bold text-slate-900 m-0">Client, Authorised Owner and assistant</h3>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
-              {/* LEFT · Client account search (self-start: the grid cell must not stretch, or the list opens far below the field) */}
-              <div className="relative self-start" ref={accountDropdownRef}>
-                <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                  Client account
-                </label>
-                <input
-                  type="text"
-                  value={isAccountDropdownOpen ? accountSearchQuery : activeAccount?.name || ""}
-                  onFocus={() => {
-                    setAccountSearchQuery("");
-                    setIsAccountDropdownOpen(true);
-                  }}
-                  onChange={(e) => {
-                    setAccountSearchQuery(e.target.value);
-                    if (!isAccountDropdownOpen) setIsAccountDropdownOpen(true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      setIsAccountDropdownOpen(false);
-                      (e.target as HTMLInputElement).blur();
-                    }
-                    if (e.key === "Enter" && filteredAccounts[0]) {
-                      e.preventDefault();
-                      handleSelectAccount(filteredAccounts[0]);
-                      (e.target as HTMLInputElement).blur();
-                    }
-                  }}
-                  placeholder="Search by account name, number, city or person"
-                  className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500"
-                />
-
-                {isAccountDropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-40 overflow-hidden">
-                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                      {filteredAccounts.map((acc) => {
-                        const isSelected = acc.accountNumber === selectedAccountId;
-                        const personCount = acc.authorizedPersons?.length || 0;
-                        const trips = getAccountTripCount(acc);
-                        const city = getAccountCity(acc);
-                        const curator = formatCuratorShort(acc.agentName);
-                        return (
-                          <button
-                            key={acc.id}
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => handleSelectAccount(acc)}
-                            className={`w-full text-left px-4 py-3 transition-colors ${
-                              isSelected ? "bg-slate-50" : "hover:bg-slate-50"
-                            }`}
-                          >
-                            <div className="flex items-baseline gap-2 flex-wrap">
-                              <span className="text-[17px] font-bold text-slate-900">{acc.name}</span>
-                              <span className="font-mono text-[13px] text-slate-500">{acc.accountNumber}</span>
-                            </div>
-                            <div className="text-[13px] text-slate-500 mt-0.5">
-                              {[
-                                city,
-                                `${personCount} authorised ${personCount === 1 ? "person" : "persons"}`,
-                                `${trips} ${trips === 1 ? "trip" : "trips"}`,
-                                curator ? `Curator ${curator}` : ""
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </div>
-                          </button>
-                        );
-                      })}
-                      {filteredAccounts.length === 0 && (
-                        <div className="px-4 py-4 text-sm text-slate-500">
-                          No account matches &ldquo;{accountSearchQuery}&rdquo;.
-                        </div>
-                      )}
-                    </div>
-                    <div className="px-4 py-3 border-t border-slate-100">
-                      <Link
-                        href="/accounts"
-                        className="text-[15px] text-[#1F5FAE] underline underline-offset-2 hover:text-[#174A88]"
-                      >
-                        + New account
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* RIGHT · Owner, assistant and document routing */}
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                    Authorised Owner (person on the account)
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={selectedOwnerPerson?.id || (accountPeople.length === 0 ? "__none__" : "__request__")}
-                      onChange={(e) => handleSelectOwnerPerson(e.target.value)}
-                      className="w-full appearance-none bg-white border border-slate-300 rounded-lg pl-3.5 pr-9 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500 cursor-pointer"
-                    >
-                      {accountPeople.length === 0 && (
-                        <option value="__none__">No authorised persons on this account yet</option>
-                      )}
-                      {accountPeople.length > 0 && !selectedOwnerPerson && (
-                        <option value="__request__" disabled>
-                          {leadPaxName ? `${leadPaxName} · not listed on the account` : "Choose a person"}
-                        </option>
-                      )}
-                      {accountPeople.map((person) => (
-                        <option key={person.id} value={person.id}>
-                          {person.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                  <p className="text-[13px] text-slate-500 mt-1.5 mb-0 leading-snug">
-                    Only people listed as authorised persons on the account can be chosen.{" "}
-                    <Link
-                      href={activeAccount?.id ? `/accounts/${activeAccount.id}` : "/accounts"}
-                      className="text-[#1F5FAE] underline underline-offset-2 hover:text-[#174A88]"
-                    >
-                      Add authorised person
-                    </Link>
-                  </p>
-                </div>
-
-                <label className="flex items-center gap-2.5 text-[15px] text-slate-900 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={isHandledByPa}
-                    onChange={(e) => {
-                      setIsHandledByPa(e.target.checked);
-                      if (e.target.checked) setSendDocsTo("both");
-                    }}
-                    className="w-4 h-4 rounded border-slate-300 accent-[#1F6FEB] cursor-pointer"
-                  />
-                  <span>Handled by an assistant or representative (PA)</span>
-                </label>
-
-                {isHandledByPa && (
-                  <div>
-                    <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                      Assistant / representative
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={paContactId || "__manual__"}
-                        onChange={(e) => handleSelectAssistant(e.target.value)}
-                        className="w-full appearance-none bg-white border border-slate-300 rounded-lg pl-3.5 pr-9 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500 cursor-pointer truncate"
-                      >
-                        {assistantCandidates.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {[a.name, a.role, a.phone, a.email].filter(Boolean).join(" · ")}
-                          </option>
-                        ))}
-                        <option value="__manual__">Someone else · type the details</option>
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                    {paContactId === "__manual__" && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
-                        <input
-                          type="text"
-                          value={paName}
-                          onChange={(e) => setPaName(e.target.value)}
-                          placeholder="Name"
-                          className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500"
-                        />
-                        <input
-                          type="tel"
-                          value={paPhone}
-                          onChange={(e) => setPaPhone(e.target.value)}
-                          placeholder="Mobile"
-                          className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500"
-                        />
-                        <input
-                          type="email"
-                          value={paEmail}
-                          onChange={(e) => setPaEmail(e.target.value)}
-                          placeholder="Email"
-                          className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500"
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                    Send quotes, contracts and invoices to
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(["owner", "assistant", "both"] as const).map((opt) => {
-                      const disabled = !isHandledByPa && opt !== "owner";
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => setSendDocsTo(opt)}
-                          className={`px-4 py-2 rounded-full border text-[15px] transition-all ${
-                            sendDocsTo === opt
-                              ? "bg-[#0B1320] text-white border-[#0B1320]"
-                              : "bg-white text-slate-800 border-slate-300 hover:border-slate-500"
-                          } disabled:opacity-40 disabled:cursor-not-allowed`}
-                        >
-                          {opt === "owner" ? "Owner" : opt === "assistant" ? "Assistant" : "Both"}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                    Signs the charter agreement
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(["owner", "assistant"] as const).map((opt) => {
-                      const disabled = !isHandledByPa && opt === "assistant";
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => setSignsAgreement(opt)}
-                          className={`px-4 py-2 rounded-full border text-[15px] transition-all ${
-                            signsAgreement === opt
-                              ? "bg-[#0B1320] text-white border-[#0B1320]"
-                              : "bg-white text-slate-800 border-slate-300 hover:border-slate-500"
-                          } disabled:opacity-40 disabled:cursor-not-allowed`}
-                        >
-                          {opt === "owner" ? "Owner" : "Assistant (with written authority)"}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[13px] text-slate-500 mt-2 mb-0 leading-snug">
-                    Assistant signing needs an authority letter on file (upload on the Contact record).
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Billing · Curator · From request */}
-            <div className="mt-5 bg-slate-50 rounded-lg px-5 py-3.5 flex flex-wrap gap-x-10 gap-y-3">
-              <div>
-                <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">Billing</div>
-                <div className="text-[15px] text-slate-900 mt-0.5">{billingLine}</div>
-              </div>
-              <div>
-                <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">Curator</div>
-                <div className="text-[15px] text-slate-900 mt-0.5">
-                  {curatorName ? curatorName.replace(/\s*\(.*\)\s*$/, "") : "No Curator · direct client"}
-                </div>
-              </div>
-              <div>
-                <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">From request</div>
-                <div className="text-[15px] text-slate-900 mt-0.5">
-                  {sourceRequest ? <IdMark id={sourceRequest.id} /> : "—"}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Notes column (shown in the right panel in the staged layout) */}
-          <div className="hidden">
-            <StepNote title="Rules">
-              <p className="m-0">Search by account name, number, city or person.</p>
-              <p className="m-0">Authorised Owner is always a person (Contact), never the company.</p>
-              <p className="m-0">The assistant gets documents but signs only with written authority.</p>
-              <p className="m-0">Choices are saved on the account as defaults for next time.</p>
-            </StepNote>
-          </div>
-        </div>
-
-        {/* ===== STAGES 2 (legs), 3 (aircraft) and 4 (passengers) ===== */}
-        <div className="hidden">
-          <div className="space-y-6 min-w-0">
-          {/* SECTION 2: ITINERARY */}
-          <div id="qb-step-02" data-qb-step="02" className={`${stageCls(2)} scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                  2
-                </span>
-                <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                  Legs and times
-                </h3>
-              </div>
-
-              {/* Trip Type Toggle */}
-              <div className="flex items-center gap-1 bg-[var(--wf)] p-1 rounded-lg border border-[var(--line)]">
-                {(["one_way", "round_trip", "multi_leg"] as TripType[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTripType(t)}
-                    className={`text-[12px] font-mono px-2.5 py-1 rounded transition-all ${
-                      tripType === t
-                        ? "bg-[var(--ink)] text-[var(--card)] font-bold shadow-sm"
-                        : "text-[var(--muted)] hover:text-[var(--ink)]"
-                    }`}
-                  >
-                    {t.replace("_", " ").toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Multi-Leg Layout if Multi Leg */}
-            {tripType === "multi_leg" ? (
-              <div className="space-y-4">
-                {/* Multi-Leg Top Bar with Same Aircraft toggle */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-blue-50/70 border border-blue-200 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-blue-950">
-                      MULTI-LEG ROUTING ({multiLegs.length} LEGS)
-                    </span>
-                    <span className="text-[12px] text-blue-800 font-sans hidden sm:inline">
-                      • Add waypoints & chain stations
-                    </span>
-                  </div>
-
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-800 cursor-pointer select-none bg-white px-3 py-1.5 rounded-md border border-gray-300 shadow-2xs">
-                    <input
-                      type="checkbox"
-                      checked={sameAircraftOnAllLegs}
-                      onChange={(e) => {
-                        setSameAircraftOnAllLegs(e.target.checked);
-                        if (e.target.checked) {
-                          setMultiLegs((prev) =>
-                            prev.map((l) => ({ ...l, aircraft: selectedAircraft }))
-                          );
-                        }
-                      }}
-                      className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                    />
-                    <span>Same aircraft on all legs</span>
-                  </label>
-                </div>
-
-                {/* Legs List */}
-                <div className="space-y-3">
-                  {multiLegs.map((mLeg, idx) => (
-                    <div
-                      key={mLeg.id}
-                      className="space-y-3 p-3.5 bg-[var(--paper)] rounded-lg border border-[var(--line)]"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="font-display font-bold text-xs uppercase text-[var(--ink)]">
-                            Leg {String(idx + 1).padStart(2, "0")}{" "}
-                            {idx === 0
-                              ? "(Initial Departure)"
-                              : idx === multiLegs.length - 1
-                              ? "(Final Leg)"
-                              : `(Waypoint Leg ${idx + 1})`}
-                          </span>
-                          {idx > 0 && (
-                            <span className="text-[12px] font-mono px-2 py-0.5 rounded bg-gray-200 text-gray-700">
-                              Chained from Leg {idx}
-                            </span>
-                          )}
-                        </div>
-
-                        {multiLegs.length > 2 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMultiLegs(multiLegs.filter((_, i) => i !== idx));
-                            }}
-                            className="text-xs text-red-600 hover:text-red-700 font-medium inline-flex items-center gap-1 hover:underline cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Remove Leg</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
-                            Origin Station
-                          </label>
-                          <AirportSearchSelect
-                            value={mLeg.origin?.icao || "LSGG"}
-                            onChange={(icao) => {
-                              const apt = findAirportByCode(icao);
-                              if (apt) {
-                                const updated = [...multiLegs];
-                                updated[idx].origin = apt;
-                                setMultiLegs(updated);
-                              }
-                            }}
-                            placeholder="Departure Airport"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
-                            Destination Station
-                          </label>
-                          <AirportSearchSelect
-                            value={mLeg.destination?.icao || "EGSS"}
-                            onChange={(icao) => {
-                              const apt = findAirportByCode(icao);
-                              if (apt) {
-                                const updated = [...multiLegs];
-                                updated[idx].destination = apt;
-                                if (idx + 1 < updated.length) {
-                                  updated[idx + 1].origin = apt;
-                                }
-                                setMultiLegs(updated);
-                              }
-                            }}
-                            placeholder="Arrival Airport"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
-                            Flight Date
-                          </label>
-                          <input
-                            type="date"
-                            value={mLeg.flightDate}
-                            onChange={(e) => {
-                              const updated = [...multiLegs];
-                              updated[idx].flightDate = e.target.value;
-                              setMultiLegs(updated);
-                            }}
-                            className="w-full bg-[var(--card)] border border-[var(--line)] rounded px-3 py-1.5 text-xs font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">
-                            Departure Time (Local)
-                          </label>
-                          <input
-                            type="time"
-                            value={mLeg.departureTime}
-                            onChange={(e) => {
-                              const updated = [...multiLegs];
-                              updated[idx].departureTime = e.target.value;
-                              setMultiLegs(updated);
-                            }}
-                            className="w-full bg-[var(--card)] border border-[var(--line)] rounded px-3 py-1.5 text-xs font-mono"
-                          />
-                        </div>
-
-                        {/* Per-leg aircraft when Same aircraft on all legs is unchecked */}
-                        {!sameAircraftOnAllLegs && (
-                          <div className="sm:col-span-2 pt-2 border-t border-[var(--line)]">
-                            <label className="block text-[12px] font-mono font-bold text-gray-700 mb-1">
-                              Aircraft for Leg {idx + 1}
-                            </label>
-                            <AircraftSearchSelect
-                              value={mLeg.aircraft?.id || selectedAircraft.id}
-                              onChange={(ac) => {
-                                const updated = [...multiLegs];
-                                updated[idx].aircraft = ac;
-                                setMultiLegs(updated);
-                              }}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Add Leg button */}
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const last = multiLegs[multiLegs.length - 1];
-                      const nextDest =
-                        airportsData.find((a) => a.icao !== last?.destination?.icao) ||
-                        airportsData[2] ||
-                        airportsData[0];
-                      setMultiLegs([
-                        ...multiLegs,
-                        {
-                          id: `leg-${Date.now()}`,
-                          origin: last?.destination || airportsData[0],
-                          destination: nextDest,
-                          flightDate: last?.flightDate || flightDate,
-                          departureTime: "14:00",
-                          aircraft: sameAircraftOnAllLegs ? selectedAircraft : fleetData[0]
-                        }
-                      ]);
-                    }}
-                    className="btn-secondary text-xs flex items-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Leg</span>
-                  </button>
-                  <span className="text-[12px] text-[var(--muted)] font-sans">
-                    Leg {multiLegs.length + 1} origin automatically connects to{" "}
-                    {multiLegs[multiLegs.length - 1]?.destination?.icao || "previous arrival"}.
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <>
-                {/* Leg 1 */}
-                <div className="space-y-3 p-3.5 bg-[var(--paper)] rounded-lg border border-[var(--line)]">
-                  <div className="flex items-center justify-between">
-                    <span className="font-display font-bold text-xs uppercase text-[var(--muted)]">
-                      Leg 01 (Outbound)
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Origin Station</label>
-                      <AirportSearchSelect
-                        value={originAirport?.icao || "LSGG"}
-                        onChange={(icao) => {
-                          const apt = findAirportByCode(icao);
-                          if (apt) setOriginAirport(apt);
-                        }}
-                        placeholder="Departure Airport"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Destination Station</label>
-                      <AirportSearchSelect
-                        value={destAirport?.icao || "EGSS"}
-                        onChange={(icao) => {
-                          const apt = findAirportByCode(icao);
-                          if (apt) setDestAirport(apt);
-                        }}
-                        placeholder="Arrival Airport"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Flight Date</label>
-                      <input
-                        type="date"
-                        value={flightDate}
-                        onChange={(e) => setFlightDate(e.target.value)}
-                        className="w-full bg-[var(--card)] border border-[var(--line)] rounded px-3 py-1.5 text-xs font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Departure Time (Local)</label>
-                      <input
-                        type="time"
-                        value={departureTime}
-                        onChange={(e) => setDepartureTime(e.target.value)}
-                        className="w-full bg-[var(--card)] border border-[var(--line)] rounded px-3 py-1.5 text-xs font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Leg 2 if Round Trip (R-014: Leg 2 origin locked to Leg 1 arrival) */}
-                {tripType === "round_trip" && (
-                  <div className="space-y-3 p-3.5 bg-[var(--paper)] rounded-lg border border-[var(--line)]">
-                    <div className="flex items-center justify-between">
-                      <span className="font-display font-bold text-xs uppercase text-[var(--muted)]">
-                        Leg 02 (Return Flight — Departure Locked to Leg 1 Destination)
-                      </span>
-                      <span className="pill grey text-[12px]">LOCKED ORIGIN</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Origin (Locked)</label>
-                        <div className="p-2 bg-[var(--wf)] rounded border border-[var(--line)] text-xs font-mono font-bold text-[var(--ink)]">
-                          {destAirport?.name} ({destAirport?.icao})
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Destination (Return)</label>
-                        <div className="p-2 bg-[var(--wf)] rounded border border-[var(--line)] text-xs font-mono font-bold text-[var(--ink)]">
-                          {originAirport?.name} ({originAirport?.icao})
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Return Date</label>
-                        <input
-                          type="date"
-                          value={returnFlightDate}
-                          onChange={(e) => setReturnFlightDate(e.target.value)}
-                          className="w-full bg-[var(--card)] border border-[var(--line)] rounded px-3 py-1.5 text-xs font-mono"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-mono text-[var(--muted)] mb-1">Return Time (Local)</label>
-                        <input
-                          type="time"
-                          value={returnDepartureTime}
-                          onChange={(e) => setReturnDepartureTime(e.target.value)}
-                          className="w-full bg-[var(--card)] border border-[var(--line)] rounded px-3 py-1.5 text-xs font-mono"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* SECTION 3: PASSENGERS, LUGGAGE & PETS (Image 5 & 10) */}
-          <div id="qb-step-03" data-qb-step="03" className={`${stageCls(2)} scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
-            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
-              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                4
-              </span>
-              <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                Passengers, luggage and pets
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-sans">
-              <div>
-                <label className="block text-xs font-mono font-bold text-[var(--muted)] mb-1 uppercase tracking-wide">
-                  PASSENGERS
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={19}
-                  value={paxCount}
-                  onChange={(e) => setPaxCount(parseInt(e.target.value, 10) || 1)}
-                  className="w-full bg-[var(--paper)] border border-[var(--line)] rounded-lg px-3 py-2 text-xs font-mono font-bold text-[var(--ink)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono font-bold text-[var(--muted)] mb-1 uppercase tracking-wide">
-                  STANDARD LUGGAGE (PIECES)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={luggagePieces}
-                  onChange={(e) => setLuggagePieces(parseInt(e.target.value, 10) || 0)}
-                  className="w-full bg-[var(--paper)] border border-[var(--line)] rounded-lg px-3 py-2 text-xs font-mono text-[var(--ink)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono font-bold text-[var(--muted)] mb-1 uppercase tracking-wide">
-                  OVERSIZE ITEMS
-                </label>
-                <input
-                  type="text"
-                  value={oversizeItems}
-                  onChange={(e) => setOversizeItems(e.target.value)}
-                  placeholder="e.g. Golf bag ×1, Ski gear"
-                  className="w-full bg-[var(--paper)] border border-[var(--line)] rounded-lg px-3 py-2 text-xs font-mono text-[var(--ink)]"
-                />
-              </div>
-            </div>
-
-            {/* Passengers per leg (client change 8): what is sold and priced on each leg */}
-            {displayLegs.length > 1 && (
-              <div className="card" style={{ background: "#fafbfc", marginTop: 12 }}>
-                <h3>Passengers per leg</h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Leg</th>
-                      <th>Route</th>
-                      <th>Passengers</th>
-                      <th>Same as leg 1</th>
-                      <th>Seats</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayLegs.map((l: any, i) => {
-                      const same = i > 0 && !(Number(legPaxOverride[i]) > 0);
-                      const seats = Number(l.seats || l.aircraft?.passengers || 0);
-                      const n = legPaxOf(i);
-                      return (
-                        <tr key={i}>
-                          <td>
-                            <b>{i + 1}</b>
-                          </td>
-                          <td>
-                            {l.origin?.icao || "—"} → {l.destination?.icao || "—"}
-                            <div className="mu">{l.flightDate || ""}</div>
-                          </td>
-                          <td>
-                            {i === 0 ? (
-                              <span>{n} <span className="mu">(passengers field)</span></span>
-                            ) : same ? (
-                              <span className="s">{n}</span>
-                            ) : (
-                              <input
-                                className="in"
-                                type="number"
-                                min={1}
-                                max={19}
-                                style={{ width: 80 }}
-                                value={legPaxOverride[i]}
-                                onChange={(e) => setLegPaxOverride((m) => ({ ...m, [i]: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
-                              />
-                            )}
-                          </td>
-                          <td>
-                            {i > 0 && (
-                              <label className="mu" style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
-                                <input
-                                  type="checkbox"
-                                  checked={same}
-                                  onChange={(e) =>
-                                    setLegPaxOverride((m) => {
-                                      const next = { ...m };
-                                      if (e.target.checked) delete next[i];
-                                      else next[i] = Math.max(1, Number(paxCount) || 1);
-                                      return next;
-                                    })
-                                  }
-                                />
-                                same
-                              </label>
-                            )}
-                          </td>
-                          <td>{seats ? n > seats ? <span className="pill bad">{n} &gt; {seats}</span> : <span className="pill ok">{n} of {seats}</span> : <span className="mu">—</span>}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <div className="mu" style={{ marginTop: 6 }}>
-                  Per-passenger fees take each leg’s count. A leg above the aircraft’s seats blocks sending. A count filled from the request stays editable; the change is logged.
-                </div>
-              </div>
-            )}
-
-            {/* Travelling with pets toggle */}
-            <div className="pt-2">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--ink)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={hasPets}
-                  onChange={(e) => {
-                    setHasPets(e.target.checked);
-                    if (e.target.checked && pets.length === 0) setPets([newPetRow()]);
-                  }}
-                  className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                />
-                <span className="font-semibold text-gray-900">Travelling with pets</span>
-              </label>
-
-              {hasPets && (
-                <div className="mt-3 p-4 bg-[var(--paper)] border border-[var(--line)] rounded-xl space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono font-bold text-gray-800 uppercase tracking-wide">
-                      PETS · {pets.length}
-                    </span>
-                    <span className="text-[12px] font-mono text-gray-500">
-                      Operator crate rules and destination permits required
-                    </span>
-                  </div>
-
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="border-b border-gray-200 text-[12px] font-mono font-bold text-gray-500 uppercase">
-                          <th className="pb-1.5 pr-2 w-6">#</th>
-                          <th className="pb-1.5 px-2">NAME</th>
-                          <th className="pb-1.5 px-2">SPECIES</th>
-                          <th className="pb-1.5 px-2">BREED</th>
-                          <th className="pb-1.5 px-2 w-24">WEIGHT (KG)</th>
-                          <th className="pb-1.5 px-2">TRAVELS</th>
-                          <th className="pb-1.5 px-2">DOCUMENTS</th>
-                          <th className="pb-1.5 px-2">DOC NO.</th>
-                          <th className="pb-1.5 px-2">NOTES</th>
-                          <th className="pb-1.5 pl-2 text-right">ACTION</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {pets.map((pet, idx) => (
-                          <tr key={pet.id} className="align-middle">
-                            <td className="py-2 pr-2 font-mono font-bold text-gray-600">{idx + 1}</td>
-                            <td className="py-2 px-2">
-                              <input
-                                type="text"
-                                value={pet.name || ""}
-                                onChange={(e) => updatePet(pet.id, { name: e.target.value })}
-                                placeholder="e.g. Toby"
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs w-24"
-                              />
-                            </td>
-                            <td className="py-2 px-2">
-                              <select
-                                value={pet.species}
-                                onChange={(e) => {
-                                  updatePet(pet.id, { species: e.target.value });
-                                }}
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs"
-                              >
-                                <option value="Dog">Dog</option>
-                                <option value="Cat">Cat</option>
-                                <option value="Bird">Bird</option>
-                                <option value="Falcon">Falcon</option>
-                                <option value="Other">Other</option>
-                              </select>
-                            </td>
-                            <td className="py-2 px-2">
-                              <input
-                                type="text"
-                                value={pet.breed}
-                                onChange={(e) => {
-                                  updatePet(pet.id, { breed: e.target.value });
-                                }}
-                                placeholder="Breed..."
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs w-28"
-                              />
-                            </td>
-                            <td className="py-2 px-2">
-                              <input
-                                type="number"
-                                min={0}
-                                step={0.1}
-                                value={pet.weightKg}
-                                onChange={(e) => {
-                                  updatePet(pet.id, { weightKg: Math.max(0, parseFloat(e.target.value) || 0) });
-                                }}
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs w-16 font-mono"
-                              />
-                            </td>
-                            <td className="py-2 px-2">
-                              <select
-                                value={pet.travels}
-                                onChange={(e) => {
-                                  updatePet(pet.id, { travels: e.target.value });
-                                }}
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs"
-                              >
-                                <option value="In cabin, in carrier">In cabin, in carrier</option>
-                                <option value="In cabin, on leash">In cabin, on leash</option>
-                                <option value="In hold">In hold (pressurized)</option>
-                              </select>
-                            </td>
-                            <td className="py-2 px-2">
-                              <select
-                                value={pet.documents}
-                                onChange={(e) => {
-                                  updatePet(pet.id, { documents: e.target.value });
-                                }}
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs"
-                              >
-                                <option value="EU pet passport">EU pet passport</option>
-                                <option value="Health cert & rabies">Health cert & rabies</option>
-                                <option value="Rabies titre test">Rabies titre test</option>
-                                <option value="Import permit">Import permit</option>
-                              </select>
-                            </td>
-                            <td className="py-2 px-2">
-                              <input
-                                type="text"
-                                value={pet.documentNumber || ""}
-                                onChange={(e) => updatePet(pet.id, { documentNumber: e.target.value.toUpperCase() })}
-                                placeholder="e.g. ES-0098812"
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs w-28 font-mono"
-                              />
-                            </td>
-                            <td className="py-2 px-2">
-                              <input
-                                type="text"
-                                value={pet.notes}
-                                onChange={(e) => {
-                                  updatePet(pet.id, { notes: e.target.value });
-                                }}
-                                placeholder="e.g. Snub-nose"
-                                className="bg-white border border-gray-200 rounded px-2 py-1 text-xs w-24"
-                              />
-                            </td>
-                            <td className="py-2 pl-2 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setPets(pets.filter((p) => p.id !== pet.id))}
-                                className="text-rose-600 hover:text-rose-800 text-xs font-semibold"
-                              >
-                                Remove
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPets([...pets, newPetRow()])
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-gray-300 text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>+ Add pet</span>
-                    </button>
-                    <p className="text-[12px] text-gray-500 font-sans italic">
-                      Pets are sent to operator with sourcing request; entry rules checked in Passengers tab.
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* SECTION 4: LEGS, OPERATORS AND AIRCRAFT (Matching Image 8) */}
-          <div id="qb-step-04" data-qb-step="04" className={`${stageCls(3)} scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                  3
-                </span>
-                <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                  Aircraft and operators
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => openOperatorSearch(sameAircraftOnAllLegs ? "all" : 0)}
-                className="btn-secondary text-xs flex items-center gap-1.5 py-1 px-2.5"
-              >
-                <Search className="w-3.5 h-3.5 text-[var(--accent)]" />
-                <span>Search or add operator</span>
-              </button>
-            </div>
-
-            {operatorFeedback && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>{operatorFeedback}</span>
-              </div>
-            )}
-
-            {/* Toggle: Same aircraft and operator on all legs (Exact matching Image 8) */}
-            <div className="flex items-center gap-3 p-3 bg-gray-50/80 rounded-lg border border-[var(--line)]">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sameAircraftOnAllLegs}
-                  onChange={(e) => {
-                    const val = e.target.checked;
-                    setSameAircraftOnAllLegs(val);
-                    if (val) {
-                      setMultiLegs((prev) =>
-                        prev.map((l) => ({
-                          ...l,
-                          aircraft: selectedAircraft,
-                          operatorId: selectedOperatorId,
-                          buyingPrice: Math.round(operatorFlightCost / (prev.length || 1))
-                        }))
-                      );
-                    }
-                  }}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--accent)]"></div>
-              </label>
-              <div>
-                <span className="text-xs font-bold text-gray-900 block">
-                  Same aircraft and operator on all legs
-                </span>
-                <span className="text-[12px] text-gray-500 font-sans">
-                  {sameAircraftOnAllLegs
-                    ? "On: leg 1 is copied to every leg."
-                    : "Off: each leg has its own operator, aircraft and buying price. On: leg 1 is copied to every leg."}
-                </span>
-              </div>
-            </div>
-
-            {/* Render Legs Cards */}
-            <div className="space-y-4">
-              {displayLegs.map((legItem, idx) => {
-                const legNum = idx + 1;
-                const legOriginCode = legItem.origin?.icao || (typeof legItem.origin === "string" ? legItem.origin : "LSGG");
-                const legOriginCity = legItem.origin?.city || legItem.origin?.name || "";
-                const legDestCode = legItem.destination?.icao || (typeof legItem.destination === "string" ? legItem.destination : "LFMN");
-                const legDestCity = legItem.destination?.city || legItem.destination?.name || "";
-
-                const currentLegOp = allOperators.find((o) => o.id === legItem.operatorId) || selectedOperator || allOperators[0];
-                const isQualified = currentLegOp?.status === "approved";
-                const legAircraft = legItem.aircraft || selectedAircraft;
-                const legBuyingPrice = legItem.buyingPrice ?? Math.round(operatorFlightCost / (displayLegs.length || 1));
-
-                const legExterior = legItem.exteriorPhoto || (idx === 0 ? customExteriorPhoto : legAircraft.imageExterior);
-                const legCabin = legItem.cabinPhoto || (idx === 0 ? customCabinPhoto : legAircraft.imageInterior);
-
-                return (
-                  <div key={legItem.id || `leg-${idx}`} className="bg-white border border-gray-200 rounded-xl p-4 space-y-3.5 shadow-2xs">
-                    {/* Leg Header */}
-                    <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-gray-900 font-display">
-                          Leg {legNum} · {legOriginCode} {legOriginCity} → {legDestCode} {legDestCity}
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono text-gray-500">
-                        {legItem.flightDate} · {legItem.departureTime} LT
-                      </span>
-                    </div>
-
-                    {/* Row 1: Operator & Buying Price */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      <div className="md:col-span-2">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
-                            OPERATOR · INTERNAL, NEVER ON DOCUMENTS
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => openOperatorSearch(sameAircraftOnAllLegs ? "all" : idx)}
-                            className="text-[12px] text-blue-600 font-semibold hover:underline"
-                          >
-                            Search or add operator
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <div className="relative flex-1">
-                            <select
-                              value={legItem.operatorId || selectedOperatorId}
-                              onChange={(e) => {
-                                const newOpId = e.target.value;
-                                if (sameAircraftOnAllLegs) {
-                                  setSelectedOperatorId(newOpId);
-                                  setMultiLegs((prev) => prev.map((l) => ({ ...l, operatorId: newOpId })));
-                                } else {
-                                  updateLegField(idx, "operatorId", newOpId);
-                                }
-                              }}
-                              className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-2xs appearance-none pr-8 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                            >
-                              {allOperators.map((op) => (
-                                <option key={op.id} value={op.id}>
-                                  {op.tradingName || op.legalName}
-                                  {op.id === NEW_OPERATOR_DRAFT_ID ? " · new, documents pending" : ` · AOC ${op.aocNumber}`}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                          {isQualified ? (
-                            <span className="inline-flex items-center px-2 py-1 rounded text-[12px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              Qualified
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2 py-1 rounded text-[12px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                              Documents pending
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          BUYING PRICE · ALL-INCLUSIVE (EUR)
-                        </label>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={legBuyingPrice}
-                            onChange={(e) => {
-                              const price = parseFloat(e.target.value) || 0;
-                              if (sameAircraftOnAllLegs) {
-                                setOperatorFlightCost(price * displayLegs.length);
-                                setMultiLegs((prev) => prev.map((l) => ({ ...l, buyingPrice: price })));
-                              } else {
-                                updateLegField(idx, "buyingPrice", price);
-                              }
-                            }}
-                            className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Row 2: Aircraft Specs */}
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                      <div className="sm:col-span-2">
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          AIRCRAFT TYPE
-                        </label>
-                        <AircraftSearchSelect
-                          value={legAircraft.id}
-                          onChange={(ac) => {
-                            if (sameAircraftOnAllLegs) {
-                              setSelectedAircraft(ac);
-                              setMultiLegs((prev) => prev.map((l) => ({ ...l, aircraft: ac })));
-                            } else {
-                              updateLegField(idx, "aircraft", ac);
-                            }
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          CATEGORY
-                        </label>
-                        <input
-                          type="text"
-                          readOnly
-                          value={legAircraft.category || "Super midsize"}
-                          className="w-full bg-gray-50 border border-gray-200 rounded-md px-3 py-1.5 text-xs text-gray-700 shadow-2xs focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          YEAR OF MAKE
-                        </label>
-                        <input
-                          type="text"
-                          value={legItem.yearOfMake ?? ""}
-                          onChange={(e) => updateLegField(idx, "yearOfMake", e.target.value)}
-                          className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          REFURBISHMENT
-                        </label>
-                        <input
-                          type="text"
-                          value={legItem.yearOfRefurbishment || "2023"}
-                          onChange={(e) => updateLegField(idx, "yearOfRefurbishment", e.target.value)}
-                          className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                      </div>
-                    </div>
-
-                    {idx === 0 && (
-                      <label className="flex items-center gap-2 text-[13px] text-[var(--ink)]" title="Documents print: the aircraft flown may differ in interior and year of manufacture, within the same type and category">
-                        <input type="checkbox" checked={floatingFleet} onChange={(e) => setFloatingFleet(e.target.checked)} />
-                        Floating fleet <span className="text-[12px] text-gray-500">· the aircraft may differ in interior and year, same type and category</span>
-                      </label>
-                    )}
-                    {/* Row 3: Seats, Smoking, Lavatory */}
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
-                      <div>
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          SEATS
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={legItem.seats || legAircraft.passengers || 9}
-                          onChange={(e) => updateLegField(idx, "seats", parseInt(e.target.value, 10) || 9)}
-                          className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          SMOKING CABIN
-                        </label>
-                        <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
-                          <button
-                            type="button"
-                            onClick={() => updateLegField(idx, "smokingCabin", true)}
-                            className={`px-3 py-1 text-xs font-semibold rounded ${legItem.smokingCabin ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                          >
-                            Yes
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateLegField(idx, "smokingCabin", false)}
-                            className={`px-3 py-1 text-xs font-semibold rounded ${!legItem.smokingCabin ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                          >
-                            No
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                          LAVATORY ON BOARD
-                        </label>
-                        <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
-                          <button
-                            type="button"
-                            onClick={() => updateLegField(idx, "lavatoryOnBoard", true)}
-                            className={`px-3 py-1 text-xs font-semibold rounded ${legItem.lavatoryOnBoard !== false ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                          >
-                            Yes
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateLegField(idx, "lavatoryOnBoard", false)}
-                            className={`px-3 py-1 text-xs font-semibold rounded ${legItem.lavatoryOnBoard === false ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                          >
-                            No
-                          </button>
-                        </div>
-                      </div>
-
-                      {legItem.lavatoryOnBoard !== false && (
-                        <div>
-                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                            IF YES
-                          </label>
-                          <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
-                            <button
-                              type="button"
-                              onClick={() => updateLegField(idx, "lavatoryType", "Enclosed")}
-                              className={`px-3 py-1 text-xs font-semibold rounded ${(legItem.lavatoryType || "Enclosed") === "Enclosed" ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                            >
-                              Enclosed
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateLegField(idx, "lavatoryType", "Semi-private")}
-                              className={`px-3 py-1 text-xs font-semibold rounded ${legItem.lavatoryType === "Semi-private" ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                            >
-                              Semi-private
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Row 4: Photos for this leg (Image 8 design) */}
-                    <div className="pt-1">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
-                          PHOTOS FOR THIS LEG (ON THE QUOTE PDF)
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => openPhotoPickerForLeg(idx)}
-                          className="text-xs text-blue-600 font-semibold hover:underline flex items-center gap-1"
-                        >
-                          <ImageIcon className="w-3.5 h-3.5" />
-                          <span>Change photos for Leg {legNum}</span>
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        {/* Exterior */}
-                        <div
-                          onClick={() => openPhotoPickerForLeg(idx)}
-                          className="group relative cursor-pointer border border-dashed border-gray-300 hover:border-gray-900 rounded-lg p-2 flex flex-col items-center justify-center text-center bg-gray-50/50 hover:bg-gray-50 transition-all min-h-[84px] overflow-hidden"
-                        >
-                          {legExterior ? (
-                            <div className="w-full h-full relative">
-                              <img src={legExterior} alt="Exterior" className="w-full h-16 object-cover rounded" />
-                              <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[12px] px-1 py-0.5 rounded font-mono">Exterior</span>
-                            </div>
-                          ) : (
-                            <>
-                              <ImageIcon className="w-4 h-4 text-gray-400 group-hover:text-gray-700 mb-1" />
-                              <span className="text-xs font-medium text-gray-700">Exterior</span>
-                            </>
-                          )}
-                        </div>
-
-                        {/* Cabin */}
-                        <div
-                          onClick={() => openPhotoPickerForLeg(idx)}
-                          className="group relative cursor-pointer border border-dashed border-gray-300 hover:border-gray-900 rounded-lg p-2 flex flex-col items-center justify-center text-center bg-gray-50/50 hover:bg-gray-50 transition-all min-h-[84px] overflow-hidden"
-                        >
-                          {legCabin ? (
-                            <div className="w-full h-full relative">
-                              <img src={legCabin} alt="Cabin" className="w-full h-16 object-cover rounded" />
-                              <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[12px] px-1 py-0.5 rounded font-mono">Cabin</span>
-                            </div>
-                          ) : (
-                            <>
-                              <ImageIcon className="w-4 h-4 text-gray-400 group-hover:text-gray-700 mb-1" />
-                              <span className="text-xs font-medium text-gray-700">Cabin</span>
-                            </>
-                          )}
-                        </div>
-
-                        {/* Cabin 2 */}
-                        <div
-                          onClick={() => openPhotoPickerForLeg(idx)}
-                          className="group relative cursor-pointer border border-dashed border-gray-300 hover:border-gray-900 rounded-lg p-2 flex flex-col items-center justify-center text-center bg-gray-50/50 hover:bg-gray-50 transition-all min-h-[84px]"
-                        >
-                          <ImageIcon className="w-4 h-4 text-gray-400 group-hover:text-gray-700 mb-1" />
-                          <span className="text-xs font-medium text-gray-700">Cabin 2</span>
-                        </div>
-
-                        {/* + Add */}
-                        <div
-                          onClick={() => openPhotoPickerForLeg(idx)}
-                          className="group relative cursor-pointer border border-dashed border-gray-300 hover:border-gray-900 rounded-lg p-2 flex flex-col items-center justify-center text-center bg-gray-50/50 hover:bg-gray-50 transition-all min-h-[84px]"
-                        >
-                          <Plus className="w-4 h-4 text-gray-400 group-hover:text-gray-700 mb-1" />
-                          <span className="text-xs font-medium text-gray-700">+ Add</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between text-[12px] text-gray-500 font-sans pt-1">
-                        <span>Kept in the operator&apos;s file for reuse</span>
-                        <div className="flex items-center gap-3">
-                          <button type="button" onClick={() => openPhotoPickerForLeg(idx)} className="text-blue-600 hover:underline">
-                            Pick from operator file
-                          </button>
-                          <span>·</span>
-                          <button type="button" onClick={() => openPhotoPickerForLeg(idx)} className="text-blue-600 hover:underline">
-                            Generic type photos
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {!isQualified && (
-                      <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl text-xs space-y-0.5">
-                        <div className="font-bold text-amber-900">
-                          Operator not in database · saved as new with &ldquo;Documents pending&rdquo;
-                        </div>
-                        <div className="text-amber-800 text-[12px] leading-relaxed">
-                          AOC, authority, base and ops contact are filled in on the new-operator panel (step 04a). The nine-point check shows on the quote, the trip and the Operators list until done.
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="text-[12px] text-gray-500 italic pt-1">
-              Passenger fees for this leg are added on step 5.
-            </div>
-          </div>
-
-          </div>
-
-        </div>
-
-        {/* ===== STEP 04a · OPERATOR SEARCH AND NEW OPERATOR ===== */}
-        <div id="qb-step-04a" data-qb-step="04a" className={`space-y-4 scroll-mt-6 ${legacyOpen === "operator" && stage === 3 ? "" : "hidden"}`}>
-          {renderLegStrip(`${paxCount} pax · ${(displayLegs[0]?.aircraft as any)?.categoryLabel || selectedAircraft.categoryLabel || "Aircraft TBC"}`)}
-
-          <div className="grid grid-cols-1 gap-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 shadow-2xs min-w-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-3 mb-4">
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono text-sm font-semibold text-slate-500">3</span>
-                  <h3 className="text-lg font-bold text-slate-900 m-0">Operator search and new operator</h3>
-                </div>
-                {displayLegs.length > 1 && !sameAircraftOnAllLegs && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="text-slate-500 mr-1">For</span>
-                    {displayLegs.map((leg, legIdx) => (
-                      <button
-                        key={`op-target-${legIdx}`}
-                        type="button"
-                        onClick={() => setOpTargetLeg(legIdx)}
-                        title={`${leg.origin?.icao || ""} → ${leg.destination?.icao || ""}`}
-                        className={`px-2.5 py-1 rounded-full border font-semibold transition-all ${
-                          opTargetLeg === legIdx
-                            ? "bg-[#0B1320] text-white border-[#0B1320]"
-                            : "bg-white text-slate-700 border-slate-300 hover:border-slate-500"
-                        }`}
-                      >
-                        Leg {legIdx + 1}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setOpTargetLeg("all")}
-                      className={`px-2.5 py-1 rounded-full border font-semibold transition-all ${
-                        opTargetLeg === "all"
-                          ? "bg-[#0B1320] text-white border-[#0B1320]"
-                          : "bg-white text-slate-700 border-slate-300 hover:border-slate-500"
-                      }`}
-                    >
-                      All legs
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* AIR CARRIER / OPERATOR */}
-                <div className="min-w-0">
-                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                    Air carrier / operator
-                  </label>
-                  <input
-                    type="text"
-                    value={opSearchQuery}
-                    onChange={(e) => setOpSearchQuery(e.target.value)}
-                    placeholder="Name, AOC number or country"
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500"
-                  />
-                  {opSearchQuery.trim().length > 0 && (
-                    <div className="mt-2 border border-slate-200 rounded-lg overflow-hidden bg-white">
-                      {operatorSearchResults.map((op) => {
-                        const qualified = op.status === "approved" || op.status === "approved_with_conditions";
-                        const isChosen = targetLegOperatorIds.includes(op.id);
-                        return (
-                          <button
-                            key={op.id}
-                            type="button"
-                            onClick={() => applyOperatorToTarget(op.id)}
-                            className={`w-full text-left px-4 py-2.5 border-b border-slate-100 last:border-b-0 flex flex-wrap items-center gap-x-2 gap-y-1 transition-colors ${
-                              isChosen ? "bg-slate-50" : "hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className="text-[17px] font-bold text-slate-900">{op.tradingName || op.legalName}</span>
-                            <span className="font-mono text-[13px] text-slate-500">
-                              {getOperatorCountryCode(op)} · {op.aocNumber ? `AOC ${op.aocNumber}` : "AOC —"}
-                            </span>
-                            <span
-                              className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                                qualified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"
-                              }`}
-                            >
-                              {qualified ? "Qualified" : "Documents pending"}
-                            </span>
-                            {isChosen && <CheckCircle2 className="w-4 h-4 text-emerald-600 ml-auto" />}
-                          </button>
-                        );
-                      })}
-                      <div className="px-4 py-3 bg-[#FFF8E8] text-[15px] text-slate-800 leading-snug">
-                        {operatorSearchResults.length > 0 ? "No other match" : "No match"} for &ldquo;{opSearchQuery.trim()}…&rdquo;.{" "}
-                        <strong>Operator not in database?</strong> Turn on the switch below.
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* AIRCRAFT MODEL */}
-                <div className="min-w-0">
-                  <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                    Aircraft model
-                  </label>
-                  <input
-                    type="text"
-                    value={acSearchQuery}
-                    onChange={(e) => setAcSearchQuery(e.target.value)}
-                    placeholder="e.g. phenom 300"
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500"
-                  />
-                  {acSearchQuery.trim().length > 0 && (
-                    <div className="mt-2 border border-slate-200 rounded-lg overflow-hidden bg-white">
-                      <div className="px-4 py-2 text-[13px] text-slate-500 border-b border-slate-100">
-                        &ldquo;{acSearchQuery.trim()}&rdquo; · exact and starts-with matches first
-                      </div>
-                      {aircraftSearchResults.map(({ aircraft, rank }) => {
-                        const isChosen = targetLegAircraftIds.includes(aircraft.id);
-                        return (
-                          <button
-                            key={aircraft.id}
-                            type="button"
-                            onClick={() => applyAircraftToTarget(aircraft)}
-                            className={`w-full text-left px-4 py-2.5 border-b border-slate-100 last:border-b-0 flex flex-wrap items-baseline gap-x-2 transition-colors ${
-                              isChosen ? "bg-slate-100" : "hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className="text-[17px] font-bold text-slate-900">{aircraft.name}</span>
-                            <span className="text-[13px] text-slate-500">
-                              {AIRCRAFT_CATEGORY_SHORT[aircraft.category] || aircraft.categoryLabel} ·{" "}
-                              {rank >= 3 ? "similar name" : `${aircraft.passengers} pax`}
-                            </span>
-                          </button>
-                        );
-                      })}
-                      {aircraftSearchResults.length === 0 && (
-                        <div className="px-4 py-3 text-sm text-slate-500">No aircraft type matches. Check the spelling.</div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <label className="mt-5 flex items-center gap-2.5 text-[15px] text-slate-900 cursor-pointer select-none w-fit">
-                <input
-                  type="checkbox"
-                  checked={newOpEnabled}
-                  onChange={(e) => handleToggleNewOperator(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 accent-[#1F6FEB] cursor-pointer"
-                />
-                <span>Operator not in database</span>
-              </label>
-
-              {newOpEnabled && (
-                <div className="mt-4 border border-[#F1E3C4] bg-[#FFFCF5] rounded-xl p-5 space-y-4">
-                  <div className="text-[15px] font-bold text-slate-900">New operator · saved to Operators when the quote is saved</div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.75fr)_minmax(0,1.1fr)] gap-3">
-                    <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                        Operator name
-                      </label>
-                      <input
-                        type="text"
-                        value={newOpLegalName}
-                        onChange={(e) => {
-                          setNewOpLegalName(e.target.value);
-                          if (newOpError) setNewOpError("");
-                        }}
-                        placeholder="e.g. Skyline Executive Aviation"
-                        className={`w-full bg-white border rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 ${
-                          newOpError ? "border-red-400" : "border-slate-300"
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                        AOC number
-                      </label>
-                      <input
-                        type="text"
-                        value={newOpAoc}
-                        onChange={(e) => setNewOpAoc(e.target.value.toUpperCase())}
-                        placeholder="e.g. GB-2291"
-                        className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                        Issuing authority / country
-                      </label>
-                      <div className="relative">
-                        <select
-                          value={newOpAuthority}
-                          onChange={(e) => setNewOpAuthority(e.target.value)}
-                          className="w-full appearance-none bg-white border border-slate-300 rounded-lg pl-3.5 pr-9 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-slate-500 cursor-pointer"
-                        >
-                          <option value="">Choose authority</option>
-                          {AOC_AUTHORITIES.map((a) => (
-                            <option key={a.label} value={a.label}>
-                              {a.label}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="w-40">
-                    <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                      Base (ICAO)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={4}
-                      value={newOpBaseIcao}
-                      onChange={(e) => setNewOpBaseIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-                      placeholder="EGGW"
-                      className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-3">
-                    <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                        Ops contact email
-                      </label>
-                      <input
-                        type="email"
-                        value={newOpEmail}
-                        onChange={(e) => setNewOpEmail(e.target.value)}
-                        placeholder="ops@operator.example"
-                        className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1.5">
-                        24h phone
-                      </label>
-                      <input
-                        type="tel"
-                        value={newOpPhone}
-                        onChange={(e) => setNewOpPhone(e.target.value)}
-                        placeholder="+44 20 ..."
-                        className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-500"
-                      />
-                    </div>
-                  </div>
-
-                  {newOpError && <p className="text-sm text-red-600 m-0">{newOpError}</p>}
-
-                  <div>
-                    <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-2">
-                      Documents (9-point check)
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {NEW_OPERATOR_DOCUMENTS.map((doc) => (
-                        <span
-                          key={doc}
-                          className="text-[13px] font-semibold text-amber-800 bg-[#FCEFD2] px-2.5 py-1 rounded-full"
-                        >
-                          {doc} · pending
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="bg-[#FCEFD2] rounded-lg px-4 py-3 text-[15px] text-amber-900 leading-snug">
-                    <strong>Documents pending.</strong> The quote can be sent as &ldquo;subject to operator approval&rdquo;. The
-                    trip cannot be booked until the MD marks the operator qualified. [Rule to confirm]
-                  </div>
-                </div>
-              )}
-
-              <p className="text-[13px] text-slate-500 mt-5 mb-0">
-                Opens from a leg&apos;s operator field (step 04). Aircraft, buying price and photos are entered on that leg.
-              </p>
-            </div>
-
-            <div className="hidden">
-              <StepNote title="Search">
-                <p className="m-0">Operators: name, AOC number, country.</p>
-                <p className="m-0">Aircraft: exact and starts-with matches first, then similar names; filter by category.</p>
-              </StepNote>
-              <StepNote title="New operator">
-                <p className="m-0">Saved with status &lsquo;Documents pending&rsquo;.</p>
-                <p className="m-0">Flag shows on the quote, the trip and the Operators list until all nine checks are done.</p>
-              </StepNote>
-            </div>
-          </div>
-        </div>
-
-        {/* ===== STEP 04 · OPTIONS A–D ===== */}
-        {false && (
-          <div className="hidden">
-            <OptionsEditor
-              enabled={optionsOn}
-              onToggle={toggleOptions}
-              options={extraOptions}
-              setOptions={setExtraOptions}
-              active={activeOptionLetter}
-              setActive={setActiveOptionLetter}
-              legLabels={displayLegs.map((l: any) => `${l.origin?.icao || ""} → ${l.destination?.icao || ""}`)}
-              operators={optionOperatorChoices}
-              optionA={{ aircraft: optionA.aircraftName, operator: optionA.operatorName, buying: optionA.buyingTotal }}
-              money={money}
-            />
-          </div>
-        )}
-
-        {/* ===== STAGE 5 · SERVICES ===== */}
-        <div className={`grid grid-cols-1 gap-6 ${stageCls(4)}`}>
-          <div className="space-y-6 min-w-0">
-          {/* SECTION 5: SERVICES · HELICOPTER TRANSFER (Image 6) */}
-          <div id="qb-step-05" data-qb-step="05" className={`scroll-mt-6 bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4`}>
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                  5
-                </span>
-                <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                  Services · Helicopter transfer
-                </h3>
-              </div>
-            </div>
-
-            {/* Radio / Pill: Add a helicopter transfer? */}
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-mono font-bold text-gray-600 uppercase tracking-wider">
-                ADD A HELICOPTER TRANSFER?
-              </span>
-              <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
-                <button
-                  type="button"
-                  onClick={() => setHasHeliTransfer(true)}
-                  className={`px-3 py-1 text-xs font-semibold rounded ${hasHeliTransfer ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHasHeliTransfer(false)}
-                  className={`px-3 py-1 text-xs font-semibold rounded ${!hasHeliTransfer ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                >
-                  No
-                </button>
-              </div>
-            </div>
-
-            {hasHeliTransfer && (
-              <div className="space-y-4 pt-1">
-                {/* Flight legs checkboxes */}
-                <div className="space-y-1.5">
-                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
-                    FLIGHT LEGS
-                  </span>
-                  <div className="flex flex-wrap items-center gap-4 text-xs">
-                    {displayLegs.map((leg, lIdx) => {
-                      const legKey = `leg-${lIdx + 1}`;
-                      const origCode = leg.origin?.icao || (typeof leg.origin === "string" ? leg.origin : "LSGG");
-                      const destCode = leg.destination?.icao || (typeof leg.destination === "string" ? leg.destination : "LFMN");
-                      return (
-                        <label key={legKey} className="inline-flex items-center gap-2 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(heliLegsEnabled[legKey])}
-                            onChange={(e) =>
-                              setHeliLegsEnabled((prev) => ({ ...prev, [legKey]: e.target.checked }))
-                            }
-                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                          />
-                          <span className="font-semibold text-gray-800">
-                            Leg {lIdx + 1} · {origCode} → {destCode}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Leg Helicopter Transfer Cards */}
-                {displayLegs.map((leg, lIdx) => {
-                  const legKey = `leg-${lIdx + 1}`;
-                  if (!heliLegsEnabled[legKey]) return null;
-
-                  const origCode = leg.origin?.icao || (typeof leg.origin === "string" ? leg.origin : "LSGG");
-                  const destCode = leg.destination?.icao || (typeof leg.destination === "string" ? leg.destination : "LFMN");
-                  const curHeli = heliTransfers[legKey] || {
-                    transferType: "arrival",
-                    passengers: paxCount || 4,
-                    prefType: "Twin-engine, e.g. AW109 or similar",
-                    depArrLocation: `${destCode} Airport`,
-                    destination: "",
-                    clientPrice: 0,
-                    luggageDetails: "",
-                    specialRequests: ""
-                  };
-
-                  const updateHeliField = (f: string, v: any) => {
-                    setHeliTransfers((prev) => ({
-                      ...prev,
-                      [legKey]: { ...curHeli, [f]: v }
-                    }));
-                  };
-
-                  return (
-                    <div key={legKey} className="border border-gray-200 rounded-xl p-4 bg-white space-y-4 shadow-2xs">
-                      <div className="font-bold text-xs text-gray-900 border-b border-gray-100 pb-2">
-                        Leg {lIdx + 1} · {origCode} → {destCode}
-                      </div>
-
-                      {/* 1 · Transfer type */}
-                      <div className="space-y-1.5">
-                        <span className="text-[12px] font-bold text-gray-700 block">
-                          1 · Transfer type
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          {[
-                            { id: "arrival", label: "On arrival (airport → helicopter destination)" },
-                            { id: "departure", label: "On departure (helicopter destination → airport)" },
-                            { id: "both", label: "Both" }
-                          ].map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => updateHeliField("transferType", t.id)}
-                              className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-all ${curHeli.transferType === t.id ? "bg-gray-900 text-white border-gray-900 shadow-2xs" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
-                            >
-                              {t.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* 2 · Helicopter details - Dynamically adapts format based on transferType */}
-                      {curHeli.transferType === "arrival" && (
-                        <div className="space-y-3 bg-blue-50/40 p-3.5 rounded-lg border border-blue-100">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold text-gray-800">
-                              2 · Arrival helicopter details (Airport → Helicopter destination)
-                            </span>
-                            <span className="text-[12px] font-mono font-bold text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded">
-                              On arrival
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                DEPARTURE AIRPORT (FLIGHT ARRIVAL)
-                              </label>
-                              <input
-                                type="text"
-                                value={curHeli.depArrLocation || `${destCode} Airport`}
-                                onChange={(e) => updateHeliField("depArrLocation", e.target.value)}
-                                placeholder={`${destCode} Airport`}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                TRANSFER DESTINATION
-                              </label>
-                              <input
-                                type="text"
-                                value={curHeli.destination}
-                                onChange={(e) => updateHeliField("destination", e.target.value)}
-                                placeholder=""
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                PASSENGERS
-                              </label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={curHeli.passengers}
-                                onChange={(e) => updateHeliField("passengers", parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                PREFERRED HELICOPTER TYPE
-                              </label>
-                              <select
-                                value={curHeli.prefType}
-                                onChange={(e) => updateHeliField("prefType", e.target.value)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                              >
-                                <option value="Twin-engine, e.g. AW109 or similar">Twin-engine, e.g. AW109 or similar</option>
-                                <option value="Single-engine, e.g. Bell 407">Single-engine, e.g. Bell 407</option>
-                                <option value="Heavy twin, e.g. Sikorsky S-76">Heavy twin, e.g. Sikorsky S-76</option>
-                                <option value="Airbus H145 / EC145">Airbus H145 / EC145</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                CLIENT PRICE
-                              </label>
-                              <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={curHeli.clientPrice}
-                                  onChange={(e) => updateHeliField("clientPrice", parseFloat(e.target.value) || 0)}
-                                  className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {curHeli.transferType === "departure" && (
-                        <div className="space-y-3 bg-amber-50/40 p-3.5 rounded-lg border border-amber-100">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-bold text-gray-800">
-                              2 · Departure helicopter details (Helicopter destination → Airport)
-                            </span>
-                            <span className="text-[12px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
-                              On departure
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                HELICOPTER PICKUP LOCATION
-                              </label>
-                              <input
-                                type="text"
-                                value={curHeli.destination || ""}
-                                onChange={(e) => updateHeliField("destination", e.target.value)}
-                                placeholder=""
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500 font-semibold"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                DESTINATION AIRPORT (FLIGHT DEPARTURE)
-                              </label>
-                              <input
-                                type="text"
-                                value={curHeli.depArrLocation || `${origCode} Airport`}
-                                onChange={(e) => updateHeliField("depArrLocation", e.target.value)}
-                                placeholder={`${origCode} Airport`}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500 font-semibold"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                PASSENGERS
-                              </label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={curHeli.passengers}
-                                onChange={(e) => updateHeliField("passengers", parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                PREFERRED HELICOPTER TYPE
-                              </label>
-                              <select
-                                value={curHeli.prefType}
-                                onChange={(e) => updateHeliField("prefType", e.target.value)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer"
-                              >
-                                <option value="Twin-engine, e.g. AW109 or similar">Twin-engine, e.g. AW109 or similar</option>
-                                <option value="Single-engine, e.g. Bell 407">Single-engine, e.g. Bell 407</option>
-                                <option value="Heavy twin, e.g. Sikorsky S-76">Heavy twin, e.g. Sikorsky S-76</option>
-                                <option value="Airbus H145 / EC145">Airbus H145 / EC145</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                CLIENT PRICE
-                              </label>
-                              <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={curHeli.clientPrice}
-                                  onChange={(e) => updateHeliField("clientPrice", parseFloat(e.target.value) || 0)}
-                                  className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {curHeli.transferType === "both" && (
-                        <div className="space-y-4">
-                          <div className="flex items-center justify-between border-b border-gray-100 pb-1.5">
-                            <span className="text-[12px] font-bold text-gray-800">
-                              2 · Dual Helicopter Transfers (Both Departure & Arrival Legs)
-                            </span>
-                            <span className="text-[12px] font-mono font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                              Both transfers configured
-                            </span>
-                          </div>
-
-                          {/* Segment A: Departure transfer */}
-                          <div className="bg-amber-50/30 border border-amber-200/70 rounded-lg p-3 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[12px] font-bold text-amber-900 flex items-center gap-1.5">
-                                <span className="w-4 h-4 rounded-full bg-amber-200 text-amber-800 text-[12px] font-mono flex items-center justify-center font-bold">A</span>
-                                Departure Transfer: Helicopter Destination → Departure Airport
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                              <div>
-                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                  PICKUP LOCATION
-                                </label>
-                                <input
-                                  type="text"
-                                  value={curHeli.departurePickup || ""}
-                                  onChange={(e) => updateHeliField("departurePickup", e.target.value)}
-                                  placeholder=""
-                                  className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                  DESTINATION AIRPORT
-                                </label>
-                                <input
-                                  type="text"
-                                  value={curHeli.departureAirport || `${origCode} Airport`}
-                                  onChange={(e) => updateHeliField("departureAirport", e.target.value)}
-                                  placeholder={`${origCode} Airport`}
-                                  className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                  DEPARTURE HELI PRICE
-                                </label>
-                                <div className="relative">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={curHeli.departurePrice ?? 1200}
-                                    onChange={(e) => {
-                                      const depP = parseFloat(e.target.value) || 0;
-                                      const arrP = curHeli.arrivalPrice ?? 1200;
-                                      setHeliTransfers((prev) => ({
-                                        ...prev,
-                                        [legKey]: { ...curHeli, departurePrice: depP, clientPrice: depP + arrP }
-                                      }));
-                                    }}
-                                    className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Segment B: Arrival transfer */}
-                          <div className="bg-blue-50/30 border border-blue-200/70 rounded-lg p-3 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[12px] font-bold text-blue-900 flex items-center gap-1.5">
-                                <span className="w-4 h-4 rounded-full bg-blue-200 text-blue-800 text-[12px] font-mono flex items-center justify-center font-bold">B</span>
-                                Arrival Transfer: Arrival Airport → Helicopter Destination
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                              <div>
-                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                  DEPARTURE AIRPORT
-                                </label>
-                                <input
-                                  type="text"
-                                  value={curHeli.arrivalAirport || `${destCode} Airport`}
-                                  onChange={(e) => updateHeliField("arrivalAirport", e.target.value)}
-                                  placeholder={`${destCode} Airport`}
-                                  className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                  TRANSFER DESTINATION
-                                </label>
-                                <input
-                                  type="text"
-                                  value={curHeli.arrivalDestination || ""}
-                                  onChange={(e) => updateHeliField("arrivalDestination", e.target.value)}
-                                  placeholder=""
-                                  className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                  ARRIVAL HELI PRICE
-                                </label>
-                                <div className="relative">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={curHeli.arrivalPrice ?? 1200}
-                                    onChange={(e) => {
-                                      const arrP = parseFloat(e.target.value) || 0;
-                                      const depP = curHeli.departurePrice ?? 1200;
-                                      setHeliTransfers((prev) => ({
-                                        ...prev,
-                                        [legKey]: { ...curHeli, arrivalPrice: arrP, clientPrice: depP + arrP }
-                                      }));
-                                    }}
-                                    className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Shared Specs & Combined Total */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                PASSENGERS
-                              </label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={curHeli.passengers}
-                                onChange={(e) => updateHeliField("passengers", parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                PREFERRED HELICOPTER TYPE
-                              </label>
-                              <select
-                                value={curHeli.prefType}
-                                onChange={(e) => updateHeliField("prefType", e.target.value)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                              >
-                                <option value="Twin-engine, e.g. AW109 or similar">Twin-engine, e.g. AW109 or similar</option>
-                                <option value="Single-engine, e.g. Bell 407">Single-engine, e.g. Bell 407</option>
-                                <option value="Heavy twin, e.g. Sikorsky S-76">Heavy twin, e.g. Sikorsky S-76</option>
-                                <option value="Airbus H145 / EC145">Airbus H145 / EC145</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                CLIENT PRICE (TOTAL FOR BOTH)
-                              </label>
-                              <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={curHeli.clientPrice}
-                                  onChange={(e) => updateHeliField("clientPrice", parseFloat(e.target.value) || 0)}
-                                  className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* 3 · Additional requirements */}
-                      <div className="space-y-2">
-                        <span className="text-[12px] font-bold text-gray-700 block">
-                          3 · Additional requirements
-                        </span>
-                        <div>
-                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                            LUGGAGE DETAILS
-                          </label>
-                          <input
-                            type="text"
-                            value={curHeli.luggageDetails}
-                            onChange={(e) => updateHeliField("luggageDetails", e.target.value)}
-                            className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                            SPECIAL REQUESTS / INSTRUCTIONS
-                          </label>
-                          <input
-                            type="text"
-                            value={curHeli.specialRequests}
-                            onChange={(e) => updateHeliField("specialRequests", e.target.value)}
-                            className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {/* Write-up on the quote preview card (Image 6 & Image 3) */}
-                <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-1">
-                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
-                    WRITE-UP ON THE QUOTE
-                  </span>
-                  <div className="text-xs font-mono text-gray-800">
-                    {displayLegs.map((leg, lIdx) => {
-                      const legKey = `leg-${lIdx + 1}`;
-                      if (!heliLegsEnabled[legKey]) return null;
-                      const origCode = leg.origin?.icao || "LSGG";
-                      const destCode = leg.destination?.icao || "LFMN";
-                      const h = heliTransfers[legKey] || {
-                        transferType: "arrival",
-                        destination: "",
-                        prefType: "Twin-engine, e.g. AW109 or similar",
-                        passengers: paxCount,
-                        clientPrice: 0
-                      };
-                      if (h.transferType === "both") {
-                        const depPick = h.departurePickup || "";
-                        const depApt = h.departureAirport || `${origCode} Airport`;
-                        const arrApt = h.arrivalAirport || `${destCode} Airport`;
-                        const arrDest = h.arrivalDestination || h.destination || "";
-                        return (
-                          <div key={legKey}>
-                            Leg {lIdx + 1} · helicopter on both · Departure: {depPick} → {depApt} & Arrival: {arrApt} → {arrDest} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                        );
-                      } else if (h.transferType === "departure") {
-                        const depPick = h.destination || "";
-                        const depApt = h.depArrLocation || `${origCode} Airport`;
-                        return (
-                          <div key={legKey}>
-                            Leg {lIdx + 1} · helicopter on departure · {depPick} → {depApt} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                        );
-                      } else {
-                        const arrApt = h.depArrLocation || `${destCode} Airport`;
-                        const arrDest = h.destination || "";
-                        return (
-                          <div key={legKey}>
-                            Leg {lIdx + 1} · helicopter on arrival · {arrApt} → {arrDest} · {h.prefType} · {h.passengers} pax · € {h.clientPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                        );
-                      }
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* SECTION 5: SERVICES · GROUND TRANSPORTATION (Image 7) */}
-          <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                  5
-                </span>
-                <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                  Services · Ground transportation
-                </h3>
-              </div>
-            </div>
-
-            {/* Radio / Pill: Add ground transportation? */}
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-mono font-bold text-gray-600 uppercase tracking-wider">
-                ADD GROUND TRANSPORTATION?
-              </span>
-              <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
-                <button
-                  type="button"
-                  onClick={() => setHasGroundTransport(true)}
-                  className={`px-3 py-1 text-xs font-semibold rounded ${hasGroundTransport ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHasGroundTransport(false)}
-                  className={`px-3 py-1 text-xs font-semibold rounded ${!hasGroundTransport ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                >
-                  No
-                </button>
-              </div>
-            </div>
-
-            {hasGroundTransport && (
-              <div className="space-y-4 pt-1">
-                {/* Flight legs checkboxes */}
-                <div className="space-y-1.5">
-                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
-                    FLIGHT LEGS
-                  </span>
-                  <div className="flex flex-wrap items-center gap-4 text-xs">
-                    {displayLegs.map((leg, lIdx) => {
-                      const legKey = `leg-${lIdx + 1}`;
-                      const origCode = leg.origin?.icao || (typeof leg.origin === "string" ? leg.origin : "LSGG");
-                      const destCode = leg.destination?.icao || (typeof leg.destination === "string" ? leg.destination : "LFMN");
-                      return (
-                        <label key={legKey} className="inline-flex items-center gap-2 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(groundLegsEnabled[legKey])}
-                            onChange={(e) =>
-                              setGroundLegsEnabled((prev) => ({ ...prev, [legKey]: e.target.checked }))
-                            }
-                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                          />
-                          <span className="font-semibold text-gray-800">
-                            Leg {lIdx + 1} · {origCode} → {destCode}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Ground Transfer Leg Cards */}
-                {displayLegs.map((leg, lIdx) => {
-                  const legKey = `leg-${lIdx + 1}`;
-                  if (!groundLegsEnabled[legKey]) return null;
-
-                  const origCode = leg.origin?.icao || (typeof leg.origin === "string" ? leg.origin : "LSGG");
-                  const origCity = leg.origin?.city || leg.origin?.name || "";
-                  const destCode = leg.destination?.icao || (typeof leg.destination === "string" ? leg.destination : "LFMN");
-                  const destCity = leg.destination?.city || leg.destination?.name || "";
-
-                  const curTransfer = groundTransfers[legKey] || {
-                    arrivalRequired: true,
-                    arrivalDropoff: lIdx === 0 ? "" : "",
-                    arrivalVehicle: "Sedan",
-                    arrivalPrice: 0,
-                    departureRequired: true,
-                    departurePickup: lIdx === 0 ? "" : "",
-                    departureVehicle: "Sedan",
-                    departurePrice: 0,
-                    passengers: paxCount || 5,
-                    specialRequests: ""
-                  };
-
-                  const isCollapsed = Boolean(groundCollapsed[legKey]);
-                  const toggleCollapse = () =>
-                    setGroundCollapsed((prev) => ({ ...prev, [legKey]: !prev[legKey] }));
-
-                  const updateGroundField = (f: string, v: any) => {
-                    setGroundTransfers((prev) => ({
-                      ...prev,
-                      [legKey]: { ...curTransfer, [f]: v }
-                    }));
-                  };
-
-                  return (
-                    <div key={legKey} className="border border-gray-200 rounded-xl p-4 bg-white space-y-4 shadow-2xs">
-                      <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                        <span className="font-bold text-xs text-gray-900 font-display">
-                          Leg {lIdx + 1} · {origCode} {origCity} → {destCode} {destCity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={toggleCollapse}
-                          className="text-xs font-semibold text-blue-600 hover:underline"
-                        >
-                          {isCollapsed ? "Expand" : "Collapse"}
-                        </button>
-                      </div>
-
-                      {!isCollapsed && (
-                        <div className="space-y-4">
-                          {/* 1 · On arrival */}
-                          <div className="space-y-2 border-b border-gray-100 pb-3">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[12px] font-bold text-gray-800">
-                                1 · On arrival at {destCode}
-                              </span>
-                              <label className="inline-flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer select-none">
-                                <input
-                                  type="checkbox"
-                                  checked={curTransfer.arrivalRequired}
-                                  onChange={(e) => updateGroundField("arrivalRequired", e.target.checked)}
-                                  className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 accent-blue-600"
-                                />
-                                <span>Required</span>
-                              </label>
-                            </div>
-                            {curTransfer.arrivalRequired && (
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                    DROP-OFF LOCATION
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={curTransfer.arrivalDropoff}
-                                    onChange={(e) => updateGroundField("arrivalDropoff", e.target.value)}
-                                    className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                    VEHICLE
-                                  </label>
-                                  <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
-                                    {(["Sedan", "SUV", "Van", "Luxury"] as const).map((v) => (
-                                      <button
-                                        key={v}
-                                        type="button"
-                                        onClick={() => updateGroundField("arrivalVehicle", v)}
-                                        className={`px-2.5 py-1 text-xs font-semibold rounded ${curTransfer.arrivalVehicle === v ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                                      >
-                                        {v}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                                <div>
-                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                    CLIENT PRICE
-                                  </label>
-                                  <div className="relative">
-                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      value={curTransfer.arrivalPrice}
-                                      onChange={(e) => updateGroundField("arrivalPrice", parseFloat(e.target.value) || 0)}
-                                      className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                    />
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* 2 · On departure */}
-                          <div className="space-y-2 border-b border-gray-100 pb-3">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[12px] font-bold text-gray-800">
-                                2 · On departure from {origCode}
-                              </span>
-                              <label className="inline-flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer select-none">
-                                <input
-                                  type="checkbox"
-                                  checked={curTransfer.departureRequired}
-                                  onChange={(e) => updateGroundField("departureRequired", e.target.checked)}
-                                  className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 accent-blue-600"
-                                />
-                                <span>Required</span>
-                              </label>
-                            </div>
-                            {curTransfer.departureRequired && (
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                    PICK-UP LOCATION
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={curTransfer.departurePickup}
-                                    onChange={(e) => updateGroundField("departurePickup", e.target.value)}
-                                    className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                    VEHICLE
-                                  </label>
-                                  <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50">
-                                    {(["Sedan", "SUV", "Van", "Luxury"] as const).map((v) => (
-                                      <button
-                                        key={v}
-                                        type="button"
-                                        onClick={() => updateGroundField("departureVehicle", v)}
-                                        className={`px-2.5 py-1 text-xs font-semibold rounded ${curTransfer.departureVehicle === v ? "bg-gray-900 text-white" : "text-gray-700 hover:text-gray-900"}`}
-                                      >
-                                        {v}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                                <div>
-                                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                    CLIENT PRICE
-                                  </label>
-                                  <div className="relative">
-                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">€</span>
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      value={curTransfer.departurePrice}
-                                      onChange={(e) => updateGroundField("departurePrice", parseFloat(e.target.value) || 0)}
-                                      className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                    />
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* 3 · Additional requirements */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                PASSENGERS
-                              </label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={curTransfer.passengers}
-                                onChange={(e) => updateGroundField("passengers", parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                SPECIAL REQUESTS / INSTRUCTIONS
-                              </label>
-                              <input
-                                type="text"
-                                value={curTransfer.specialRequests}
-                                onChange={(e) => updateGroundField("specialRequests", e.target.value)}
-                                className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {/* Write-up on the quote preview card (Image 7) */}
-                <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-1">
-                  <span className="text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider block">
-                    WRITE-UP ON THE QUOTE (GENERATED FROM THE FORM)
-                  </span>
-                  <div className="text-xs font-mono text-gray-800 space-y-0.5">
-                    {displayLegs.map((leg, lIdx) => {
-                      const legKey = `leg-${lIdx + 1}`;
-                      if (!groundLegsEnabled[legKey]) return null;
-                      const origCode = leg.origin?.icao || "LSGG";
-                      const destCode = leg.destination?.icao || "LFMN";
-                      const g = groundTransfers[legKey] || {
-                        arrivalRequired: true,
-                        arrivalDropoff: "",
-                        arrivalVehicle: "Luxury",
-                        arrivalPrice: 0,
-                        departureRequired: false,
-                        departurePickup: "",
-                        departureVehicle: "Sedan",
-                        departurePrice: 0,
-                        passengers: paxCount
-                      };
-                      return (
-                        <React.Fragment key={legKey}>
-                          {g.arrivalRequired && (
-                            <div>
-                              Leg {lIdx + 1} · on arrival · {destCode} → {g.arrivalDropoff} · {g.arrivalVehicle} · {g.passengers} pax · € {g.arrivalPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </div>
-                          )}
-                          {g.departureRequired && (
-                            <div>
-                              Leg {lIdx + 1} · on departure · {g.departurePickup} → {origCode} · {g.departureVehicle} · {g.passengers} pax · € {g.departurePrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </div>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* ADDITIONAL SERVICES & EXTRAS */}
-          <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-3.5">
-            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
-              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                +
-              </span>
-              <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                Additional Services · Catering, De-icing & Extras
-              </h3>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-1">
-              {/* VIP Catering */}
-              <div className={`flex items-center gap-2 p-1.5 px-2 rounded-lg border transition-all ${serviceOptions.catering ? "bg-blue-50/60 border-blue-200 shadow-2xs" : "bg-transparent border-transparent"}`}>
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-800 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={serviceOptions.catering}
-                    onChange={(e) =>
-                      setServiceOptions({ ...serviceOptions, catering: e.target.checked })
-                    }
-                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                  />
-                  <span className={serviceOptions.catering ? "font-bold text-blue-950" : ""}>VIP catering</span>
-                </label>
-                {serviceOptions.catering && (
-                  <div className="flex items-center gap-1 bg-white border border-blue-200 rounded px-1.5 py-0.5 ml-1 shadow-2xs">
-                    <span className="text-[12px] font-mono font-bold text-gray-500">€</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={cateringPrice}
-                      onChange={(e) => setCateringPrice(Math.max(0, parseFloat(e.target.value) || 0))}
-                      className="w-16 text-xs font-mono font-bold text-gray-900 bg-transparent focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* De-icing */}
-              <div className={`flex items-center gap-2 p-1.5 px-2 rounded-lg border transition-all ${serviceOptions.deicing ? "bg-blue-50/60 border-blue-200 shadow-2xs" : "bg-transparent border-transparent"}`}>
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-800 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={serviceOptions.deicing}
-                    onChange={(e) =>
-                      setServiceOptions({ ...serviceOptions, deicing: e.target.checked })
-                    }
-                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                  />
-                  <span className={serviceOptions.deicing ? "font-bold text-blue-950" : ""}>De-icing protection</span>
-                </label>
-                {serviceOptions.deicing && (
-                  <div className="flex items-center gap-1 bg-white border border-blue-200 rounded px-1.5 py-0.5 ml-1 shadow-2xs">
-                    <span className="text-[12px] font-mono font-bold text-gray-500">€</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={deicingPrice}
-                      onChange={(e) => setDeicingPrice(Math.max(0, parseFloat(e.target.value) || 0))}
-                      className="w-16 text-xs font-mono font-bold text-gray-900 bg-transparent focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Carbon Offset */}
-              <div className={`flex items-center gap-2 p-1.5 px-2 rounded-lg border transition-all ${serviceOptions.carbonOffset ? "bg-blue-50/60 border-blue-200 shadow-2xs" : "bg-transparent border-transparent"}`}>
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-800 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={serviceOptions.carbonOffset}
-                    onChange={(e) =>
-                      setServiceOptions({ ...serviceOptions, carbonOffset: e.target.checked })
-                    }
-                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                  />
-                  <span className={serviceOptions.carbonOffset ? "font-bold text-blue-950" : ""}>Carbon offset</span>
-                </label>
-                {serviceOptions.carbonOffset && (
-                  <div className="flex items-center gap-1 bg-white border border-blue-200 rounded px-1.5 py-0.5 ml-1 shadow-2xs">
-                    <span className="text-[12px] font-mono font-bold text-gray-500">€</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={carbonOffsetPrice}
-                      onChange={(e) => setCarbonOffsetPrice(Math.max(0, parseFloat(e.target.value) || 0))}
-                      className="w-16 text-xs font-mono font-bold text-gray-900 bg-transparent focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          </div>
-
-                  {renderServicesPricing()}
-        </div>
-
-        {/* ===== STAGE 5 · PASSENGER FEES (prototype step 5): at cost on documents, margins into the leg's charter ===== */}
-        <div id="qb-step-05f" data-qb-step="05f" className={`space-y-4 scroll-mt-6 ${stageCls(5)}`}>
-          <div className="card">
-            <h2 style={{ margin: 0 }}>5 · Passenger fees and taxes</h2>
-            <p className="s" style={{ margin: "6px 0 0" }}>
-              Each fee belongs to one leg and one side of it. Fees print at cost; their company margin and Curator mark-up are added into that leg&rsquo;s charter price, and each line can be overridden in % or € on the price step.
-            </p>
-          </div>
-            {/* 2. Passenger fees section */}
-            <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-3.5">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                <div className="flex items-center gap-3">
-                  <span className="font-bold text-sm text-gray-900 font-display">
-                    Passenger fees
-                  </span>
-                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={passengerFeesItemised}
-                      onChange={(e) => setPassengerFeesItemised(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-8 h-4 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-gray-900 relative"></div>
-                    <span className="text-xs text-gray-500 font-sans font-medium">itemise</span>
-                  </label>
-                </div>
-              </div>
-
-              {passengerFeesItemised && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                    {/* APPLIES TO · follows the number of legs on the trip */}
-                    <div className={displayLegs.length > 3 ? "sm:col-span-12" : "sm:col-span-4"}>
-                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                        APPLIES TO
-                      </label>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {displayLegs.map((leg, legIdx) => {
-                          const isOn = !passengerFeeAppliesToAll && passengerFeeLegsSorted.includes(legIdx);
-                          const routeTitle = `${leg.origin?.icao || ""} → ${leg.destination?.icao || ""}`;
-                          return (
-                            <button
-                              key={leg.id || `fee-leg-${legIdx}`}
-                              type="button"
-                              title={routeTitle}
-                              onClick={() => handleTogglePassengerFeeLeg(legIdx)}
-                              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all ${
-                                isOn
-                                  ? "bg-gray-900 text-white border-gray-900 shadow-2xs"
-                                  : "bg-white text-gray-700 border-gray-300 hover:border-gray-500"
-                              }`}
-                            >
-                              Leg {legIdx + 1}
-                            </button>
-                          );
-                        })}
-                        {displayLegs.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleTogglePassengerFeeLeg("all")}
-                            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all ${
-                              passengerFeeAppliesToAll
-                                ? "bg-gray-900 text-white border-gray-900 shadow-2xs"
-                                : "bg-white text-gray-700 border-gray-300 hover:border-gray-500"
-                            }`}
-                          >
-                            {displayLegs.length === 2 ? "Both" : "All legs"}
-                          </button>
-                        )}
-                      </div>
-                      {displayLegs.length > 2 && (
-                        <p className="text-[12px] text-gray-500 font-sans mt-1 mb-0">
-                          Pick one or more legs. The fee is charged once on each leg picked.
-                        </p>
-                      )}
-                    </div>
-
-                    {/* DESCRIPTION */}
-                    <div className={displayLegs.length > 3 ? "sm:col-span-12" : "sm:col-span-8"}>
-                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                        DESCRIPTION
-                      </label>
-                      <input
-                        type="text"
-                        value={passengerFeesDesc}
-                        onChange={(e) => setPassengerFeesDesc(e.target.value)}
-                        placeholder="Abuja (DNAA) departure passenger charge"
-                        className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-                    {/* AMOUNT */}
-                    <div>
-                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                        AMOUNT
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">
-                          {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={1}
-                          value={passengerFeesAmount}
-                          onChange={(e) => setPassengerFeesAmount(parseFloat(e.target.value) || 0)}
-                          className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                      </div>
-                    </div>
-
-                    {/* CHARGED */}
-                    <div>
-                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                        CHARGED
-                      </label>
-                      <div className="inline-flex rounded-md shadow-2xs border border-gray-300 p-0.5 bg-gray-50 w-full">
-                        <button
-                          type="button"
-                          onClick={() => setPassengerFeesCharged("pax")}
-                          className={`flex-1 py-1 text-xs font-semibold rounded text-center transition-all ${passengerFeesCharged === "pax" ? "bg-gray-900 text-white shadow-2xs" : "text-gray-700 hover:text-gray-900"}`}
-                        >
-                          Per pax
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPassengerFeesCharged("flat")}
-                          className={`flex-1 py-1 text-xs font-semibold rounded text-center transition-all ${passengerFeesCharged === "flat" ? "bg-gray-900 text-white shadow-2xs" : "text-gray-700 hover:text-gray-900"}`}
-                        >
-                          Flat
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* PAX */}
-                    <div>
-                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                        PAX
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={passengerFeesPax}
-                        onChange={(e) => setPassengerFeesPax(parseInt(e.target.value, 10) || 1)}
-                        className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 text-center"
-                      />
-                    </div>
-
-                    {/* LINE AT COST */}
-                    <div>
-                      <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                        LINE AT COST
-                      </label>
-                      <div className="bg-gray-50 border border-gray-200 rounded-md px-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs text-right">
-                        {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="text-[12px] text-gray-500 font-sans m-0 leading-relaxed pt-1">
-                    Added on top of the buying price; margins apply to them internally; documents show each fee at cost, and its margin sits in that leg&apos;s charter price.
-                  </p>
-                </div>
-              )}
-            </div>
-
-        </div>
-
-        {/* ===== STEP 06 · PRICE ===== */}
-        <div id="qb-step-06" data-qb-step="06" className={`space-y-4 scroll-mt-6 ${stageCls(6)}`}>
-          {renderPriceStage()}
-          <details className="card" open={quoteWarnings.some((w) => w.stage === 6) || undefined}>
-            <summary className="s" style={{ cursor: "pointer" }}>
-              Currency, tax lines{canSeeMargins ? " and margins in detail" : ""}
-            </summary>
-            <div style={{ marginTop: 14 }} className="space-y-4">
-          <div className="grid grid-cols-1 gap-6">
-            <div className="space-y-6 min-w-0">
-          {/* SECTION 6: BUYING PRICES, PASSENGER FEES & MARGINS (Image 1 Screen Design) */}
-          <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-6">
-            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
-              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[var(--wf)] text-[var(--ink)]">
-                6
-              </span>
-              <h3 className="text-base font-bold font-display text-[var(--ink)] m-0">
-                Buying prices and margins in detail
-              </h3>
-            </div>
-
-            {/* 1. Buying prices table per leg */}
-            <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-2.5 font-mono text-xs">
-              {displayLegs.map((leg, lIdx) => {
-                const op = allOperators.find((o) => o.id === leg.operatorId);
-                const opName = op?.tradingName || op?.legalName || "Operator not chosen";
-                const acName = leg.aircraft?.name || "Aircraft not chosen";
-                const price = leg.buyingPrice || Math.round(effectiveOperatorFlightCost / (displayLegs.length || 1));
-                return (
-                  <div key={leg.id || lIdx} className="flex items-center justify-between py-1 border-b border-gray-100 last:border-b-0">
-                    <span className="font-bold text-gray-900 w-16">Leg {lIdx + 1}</span>
-                    <span className="text-gray-600 font-sans font-medium text-xs flex-1 text-center sm:text-left px-2">
-                      {opName} · {acName}
-                    </span>
-                    <span className="font-bold text-gray-900 font-mono text-right">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                );
-              })}
-              <div className="flex items-center justify-between pt-2 border-t border-gray-200 font-bold">
-                <span className="text-gray-900 w-16">Trip</span>
-                <span className="text-gray-500 font-sans font-normal text-xs flex-1 text-center sm:text-left px-2">
-                  Sum of legs · sets the margin tier
-                </span>
-                <span className="text-gray-900 font-mono text-right">
-                  {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {effectiveOperatorFlightCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-            </div>
-
-            {/* 3. Margins on the whole trip */}
-            {canSeeMargins && (
-<div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-3.5">
-              <span className="font-bold text-sm text-gray-900 font-display block border-b border-gray-100 pb-2">
-                Margins on the whole trip
-              </span>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* COMPANY MARGIN */}
-                <div className="space-y-2">
-                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
-                    COMPANY MARGIN
-                  </label>
-                  <div className="text-xs font-semibold text-gray-800">
-                    {marginTier.pct} %{marginTier.label ? ` · ${marginTier.label}` : ""} (tier from Settings) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(Math.round(effectiveOperatorFlightCost * marginTier.pct) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-
-                  {/* Override toggle & currency amount input */}
-                  <div className="pt-1.5 space-y-2">
-                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={companyMarginOverride}
-                        onChange={(e) => setCompanyMarginOverride(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-8 h-4 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-gray-900 relative"></div>
-                      <span className="text-xs text-gray-700 font-sans font-semibold">Override</span>
-                    </label>
-
-                    {companyMarginOverride && (
-                      <div className="relative animate-in fade-in duration-150">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">
-                          {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={50}
-                          value={companyMarginOverrideAmount}
-                          onChange={(e) => setCompanyMarginOverrideAmount(Math.max(0, parseFloat(e.target.value) || 0))}
-                          placeholder="Amount, e.g. € 3,500.00"
-                          className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                      </div>
-                    )}
-                    <p className="text-[12px] text-gray-500 font-sans m-0">
-                      Type an amount instead of the tier. No reason needed.
-                    </p>
-                  </div>
-                </div>
-
-                {/* CURATOR MARK-UP */}
-                <div className="space-y-2">
-                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider">
-                    CURATOR MARK-UP
-                  </label>
-                  <div className="text-xs font-semibold text-gray-800">
-                    {agentMarginTierPct} %{curatorName ? ` · ${curatorName}` : " · no Curator"} (up to {CURATOR_RATE_CAP} %) = {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(Math.round((effectiveOperatorFlightCost + companyMarginAmount) * agentMarginTierPct) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                  {curatorAboveCap && (
-                    <div className="rounded-md border border-red-200 bg-red-50 p-2 space-y-1.5">
-                      <div className="text-[12px] text-red-800 font-semibold">
-                        {Math.round(curatorRatePct * 10) / 10} % is above the {CURATOR_RATE_CAP} % cap.
-                      </div>
-                      {isSuperAdminUser ? (
-                        <>
-                          <input
-                            value={curatorCapReason}
-                            onChange={(e) => setCuratorCapReason(e.target.value)}
-                            placeholder="Reason for the override (agreed with the Curator)"
-                            className="w-full bg-white border border-red-200 rounded-md px-2 py-1.5 text-xs"
-                          />
-                          <div className="text-[12px] text-red-700">Logged with your name and the time, and shown on the trip's Money tab.</div>
-                        </>
-                      ) : (
-                        <div className="text-[12px] text-red-700">Lower the mark-up, or ask a super admin to override it with a reason.</div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Override toggle & currency amount input */}
-                  <div className="pt-1.5 space-y-2">
-                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={agentMarginOverride}
-                        onChange={(e) => setAgentMarginOverride(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-8 h-4 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-gray-900 relative"></div>
-                      <span className="text-xs text-gray-700 font-sans font-semibold">Override</span>
-                    </label>
-
-                    {agentMarginOverride && (
-                      <div className="relative animate-in fade-in duration-150">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-gray-400">
-                          {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={50}
-                          value={agentMarginOverrideAmount}
-                          onChange={(e) => setAgentMarginOverrideAmount(Math.max(0, parseFloat(e.target.value) || 0))}
-                          placeholder="Amount, e.g. € 5,000.00"
-                          className="w-full bg-white border border-gray-300 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono font-bold text-gray-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                      </div>
-                    )}
-                    <p className="text-[12px] text-gray-500 font-sans m-0 leading-relaxed">
-                      Both margins are spread over the legs at the same percentage, so each leg carries its share in proportion to its buying price.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Currency & Valid Until controls */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-gray-100">
-                <div>
-                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                    CURRENCY
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={currency}
-                      onChange={(e) => setCurrency(e.target.value as any)}
-                      className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-2xs appearance-none pr-8 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                    >
-                      <option value="EUR">EUR (€)</option>
-                      <option value="USD">USD ($)</option>
-                      <option value="GBP">GBP (£)</option>
-                      <option value="CHF">CHF</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[12px] font-mono font-bold text-gray-500 uppercase tracking-wider mb-1">
-                    VALID UNTIL
-                  </label>
-                  <input
-                    type="text"
-                    value={validUntil}
-                    onChange={(e) => setValidUntil(e.target.value)}
-                    placeholder="16 Nov 18:00 LT"
-                    className="w-full bg-white border border-gray-300 rounded-md px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-            </div>
-            )}
-
-            {/* 4. Services on the quote (client prices) */}
-            <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-2xs space-y-2.5">
-              <span className="font-bold text-sm text-gray-900 font-display block border-b border-gray-100 pb-2">
-                Services on the quote (client prices)
-              </span>
-
-              <div className="space-y-2 text-xs font-sans">
-                {/* Ground Transport / Limousine */}
-                {(hasGroundTransport || serviceOptions.limousine) && (
-                  <div className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
-                    <span className="text-gray-800">
-                      VIP limousine · leg 1 on arrival {destAirport?.icao || "DNAA"} · SUV · {paxCount || 5} pax
-                    </span>
-                    <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasGroundTransport ? groundServicesTotal : limousinePrice).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-
-                {/* Catering */}
-                {serviceOptions.catering && (
-                  <div className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
-                    <span className="text-gray-800">
-                      Catering · VIP menu 1 · both legs
-                    </span>
-                    <span className="font-sans font-semibold text-gray-600">
-                      {cateringPrice > 0
-                        ? `${currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} ${cateringPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                        : "Included"}
-                    </span>
-                  </div>
-                )}
-
-                {/* Helicopter Transfer */}
-                {(hasHeliTransfer || serviceOptions.helicopter) && (
-                  <div className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
-                    <span className="text-gray-800">
-                      Helicopter transfer · {hasHeliTransfer ? "configured per flight legs" : "VIP connector"}
-                    </span>
-                    <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasHeliTransfer ? heliServicesTotal : helicopterPrice).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-
-                {/* De-icing */}
-                {serviceOptions.deicing && (
-                  <div className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
-                    <span className="text-gray-800">De-icing insurance (at reservation)</span>
-                    <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {deicingPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-
-                {/* Carbon Offset */}
-                {serviceOptions.carbonOffset && (
-                  <div className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
-                    <span className="text-gray-800">Carbon offset (neutral)</span>
-                    <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {carbonOffsetPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-
-                {/* Custom Services */}
-                {customServices.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between py-1 border-b border-gray-50 last:border-b-0">
-                    <span className="text-gray-800">{c.name} · {c.details}</span>
-                    <span className="font-mono font-bold text-gray-900">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {c.price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                ))}
-
-                {!hasGroundTransport && !serviceOptions.limousine && !serviceOptions.catering && !hasHeliTransfer && !serviceOptions.helicopter && !serviceOptions.deicing && !serviceOptions.carbonOffset && customServices.length === 0 && (
-                  <div className="text-gray-400 italic py-1">No optional services selected</div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Col: Internal Build & What the Documents Show (the staged layout shows these in the right panel) */}
-        <div className="hidden">
-          <div className="space-y-4 lg:sticky lg:top-6">
-            {/* Card 1: Internal build (admin only) */}
-            <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-3.5 shadow-sm">
-              <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
-                <h4 className="text-sm font-bold font-display text-[var(--ink)] m-0">
-                  Internal build
-                </h4>
-                <span className="font-mono text-[12px] text-gray-500 font-semibold px-1.5 py-0.5 rounded bg-gray-100">
-                  admin only
-                </span>
-              </div>
-
-              <div className="space-y-2 text-xs font-mono">
-                {displayLegs.map((leg, lIdx) => {
-                  const price = leg.buyingPrice || Math.round(effectiveOperatorFlightCost / (displayLegs.length || 1));
-                  return (
-                    <div key={`int-leg-${lIdx}`} className="flex justify-between">
-                      <span className="text-[var(--muted)]">Leg {lIdx + 1} buying price</span>
-                      <span className="font-medium text-[var(--ink)]">
-                        {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {price.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  );
-                })}
-
-                <div className="flex justify-between">
-                  <span className="text-[var(--muted)]">Passenger fees at cost</span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className="text-[var(--muted)]">
-                    {companyMarginOverride ? "Company margin (Override)" : `Company margin ${companyMarginTierPct} %`}
-                  </span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {companyMarginAmount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className="text-[var(--muted)]">
-                    {agentMarginOverride ? "Curator mark-up (Override)" : `Curator mark-up ${agentMarginTierPct} %`}
-                  </span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {agentMarginAmount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className="text-[var(--muted)]">Services</span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {servicesTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-
-                <div className="pt-2 border-t border-[var(--line)] flex justify-between font-bold text-sm text-[var(--ink)]">
-                  <span>Client total</span>
-                  <span>
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {clientTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Card 2: What the documents show */}
-            <div className="bg-[var(--card)] border border-[var(--line)] rounded-xl p-5 space-y-3.5 shadow-sm">
-              <div className="border-b border-[var(--line)] pb-2.5">
-                <h4 className="text-sm font-bold font-display text-[var(--ink)] m-0">
-                  What the documents show
-                </h4>
-              </div>
-
-              <div className="space-y-2 text-xs font-mono">
-                {legPricingBreakdown.map((lb) => (
-                  <div key={`doc-leg-${lb.legNumber}`} className="flex justify-between">
-                    <span className="text-[var(--muted)]">Charter price · leg {lb.legNumber}</span>
-                    <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {lb.charterPrice.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                ))}
-
-                {passengerFeesItemised && passengerFeesLineAtCost > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--muted)]">
-                      Passenger fees · {passengerFeeLegsLabel} · {passengerFeesCharged === "pax" ? `${passengerFeesPax} × ${currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF"} ${passengerFeesAmount.toFixed(2)}` : "flat"}{passengerFeeLegsSorted.length > 1 ? ` × ${passengerFeeLegsSorted.length} legs` : ""}
-                    </span>
-                    <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {passengerFeesLineAtCost.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-
-                {(hasGroundTransport || serviceOptions.limousine) && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--muted)]">VIP limousine · leg 1</span>
-                    <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {(hasGroundTransport ? groundServicesTotal : limousinePrice).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-
-                {hasHeliTransfer && heliServicesTotal > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-[var(--muted)]">Helicopter transfer</span>
-                    <span className="font-medium text-[var(--ink)]">
-                      {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {heliServicesTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between">
-                  <span className="text-[var(--muted)]">VAT (per tax advice)</span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} 0.00
-                  </span>
-                </div>
-
-                <div className="pt-2 border-t border-[var(--line)] flex justify-between font-bold text-sm text-[var(--ink)]">
-                  <span>Total</span>
-                  <span>
-                    {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {clientTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-
-                {/* Lines Add Up Banner */}
-                <div className="pt-2">
-                  <div className={`p-2.5 rounded-lg border text-[12px] font-sans ${documentsAddUp ? "bg-emerald-50/70 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"}`}>
-                    <div className="font-semibold flex items-center gap-1.5">
-                      <span>✓ Lines add up to the total. Card +3.5 %: {currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "CHF "} {cardAmount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    </div>
-                    <div className="text-[12px] text-gray-500 mt-1 leading-normal">
-                      Same lines on the quote and the agreement. If they do not add up, &quot;Complete&quot; is blocked.
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-2 pt-2 border-t border-[var(--line)]">
-                <button
-                  type="button"
-                  onClick={() => handleCompleteQuotation("send")}
-                  disabled={!documentsAddUp}
-                  className="w-full btn-primary text-xs justify-center py-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>
-                    {isBookingRevision
-                      ? `Complete Booking Revision (${versionLabel})`
-                      : sourceRequest
-                      ? `Complete and send to Curator (${versionLabel})`
-                      : `Complete Quotation (${versionLabel})`}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    router.push(
-                      isBookingRevision
-                        ? `/trips/${rootId}/revisions`
-                        : "/quotes"
-                    )
-                  }
-                  className="w-full btn-secondary text-xs justify-center"
-                >
-                  <span>Save draft (No Version)</span>
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
-          </div>
-              {renderTaxesCard()}
-            </div>
-          </details>
-        </div>
-      </div>
-
           <div className="qbp-nav">
             <button type="button" className="btn" onClick={() => goToStage(stage - 1)} disabled={stage === 1}>
               Back

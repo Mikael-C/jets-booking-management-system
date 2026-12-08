@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAviation, normalizeBooking } from "@/lib/aviationContext";
 import { Booking, FlightLeg, PricingBreakdown, PassengerManifestItem, SourcingOption } from "@/types/aviation";
-import { formatTripVersion, formatDocumentId, maskPassportNumber, formatTripId, renderFormattedId, extractFeToken } from "@/lib/idGenerator";
+import { formatTripVersion, formatDocumentId, maskPassportNumber, formatTripId, renderFormattedId, extractFeToken, quotePath } from "@/lib/idGenerator";
 import { formatCurrency } from "@/lib/pricingCalculator";
 import { getAirportFbos } from "@/data/airports";
 import StageStepper, { TripStage } from "@/components/ui/StageStepper";
@@ -28,7 +28,14 @@ import { HeaderId } from "@/components/ui/DocId";
 import { Ref, MoreMenu } from "@/components/ui/proto";
 import { useCurators } from "@/lib/useCurators";
 import { useChannelId } from "@/components/layout/ChannelBar";
-import { countMissingPassports, deriveTripServices, tripRouteLabel } from "./tripTabUtils";
+import {
+  countMissingPassports,
+  deriveTripServices,
+  formatClock,
+  formatStamp,
+  groupActivityEntries,
+  tripRouteLabel
+} from "./tripTabUtils";
 import {
   Plane,
   Clock,
@@ -117,7 +124,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
     users,
     sendMessage,
     saveBookingChanges,
-    updateBooking
+    updateBooking,
+    updateAccount
   } = useAviation();
 
   const [activeTab, setActiveTab] = useState<TripTabKey>(initialTab);
@@ -168,33 +176,10 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   const [compareVersionA, setCompareVersionA] = useState<number>(1);
   const [compareVersionB, setCompareVersionB] = useState<number>(2);
   const [newInternalNote, setNewInternalNote] = useState<string>("");
-  const [internalNotesList, setInternalNotesList] = useState<{ meta: string; text: string }[]>([
-    {
-      meta: "14 Nov · Obi",
-      text: "Client asked for a chauffeur at Geneva. Supplier confirmed Mercedes S-Class."
-    },
-    {
-      meta: "13 Nov · Obi",
-      text: "Route changed to Geneva. Dakar permit request withdrawn."
-    }
-  ]);
-  const [clientPreferences, setClientPreferences] = useState<string[]>([
-    "Prefers morning departures",
-    "Always travels with dog (Toby, 3 kg)",
-    "Still water only, no alcohol on board"
-  ]);
-
-  const handleAddInternalNote = () => {
-    if (!newInternalNote.trim()) return;
-    setInternalNotesList((prev) => [
-      {
-        meta: "Just now · Obi",
-        text: newInternalNote.trim()
-      },
-      ...prev
-    ]);
-    setNewInternalNote("");
-  };
+  const [addedNotesByTrip, setAddedNotesByTrip] = useState<Record<string, { meta: string; text: string }[]>>({});
+  const [newPreferenceText, setNewPreferenceText] = useState<string>("");
+  const [showPreferenceInput, setShowPreferenceInput] = useState<boolean>(false);
+  const [openActivityGroups, setOpenActivityGroups] = useState<Record<string, boolean>>({});
 
   // Automated Payment Reminder (PAY-02) State (Screen 4)
   const [autoPaymentReminders, setAutoPaymentReminders] = useState<boolean>(true);
@@ -594,6 +579,72 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
     const capped = updates.itineraryActivity ? { ...updates, itineraryActivity: updates.itineraryActivity.slice(0, 300) } : updates;
     saveBookingChanges(currentTrip.id, capped);
   };
+
+  // Account & real notes/preferences scoped strictly to this trip and its linked account
+  const tripAccount = useMemo(() => {
+    const acctNo = (currentTrip.accountNumber || "").toLowerCase();
+    const acctId = String((currentTrip as any).accountId || (currentTrip as any).clientId || "").toLowerCase();
+    const company = (currentTrip.client?.companyName || "").toLowerCase();
+    const full = (currentTrip.client?.fullName || "").toLowerCase();
+    const email = (currentTrip.client?.email || "").toLowerCase();
+    return accounts.find(
+      (a) =>
+        (acctId && (a.id.toLowerCase() === acctId || String((a as any)._id || "").toLowerCase() === acctId)) ||
+        (acctNo && (a.accountNumber || "").toLowerCase() === acctNo) ||
+        (email && (a.email || "").toLowerCase() === email) ||
+        (company && (a.name || "").toLowerCase() === company) ||
+        (full && (a.name || "").toLowerCase() === full)
+    );
+  }, [accounts, currentTrip]);
+
+  const internalNotesList = useMemo(() => {
+    const savedList = Array.isArray((currentTrip as any).internalNotesList)
+      ? ((currentTrip as any).internalNotesList as { meta: string; text: string }[]).filter((n) => n && n.text)
+      : [];
+    const rawInternal = String((currentTrip as any).internalNotes || "");
+    const fallback: { meta: string; text: string }[] =
+      savedList.length > 0
+        ? savedList
+        : rawInternal.trim()
+          ? rawInternal
+              .split("\n")
+              .map((line: string) => line.trim())
+              .filter(Boolean)
+              .map((text: string) => ({ meta: "Desk note", text }))
+          : [];
+    const added = addedNotesByTrip[currentTrip.id] || [];
+    const seen = new Set(fallback.map((n) => `${n.meta}::${n.text}`));
+    return [...added.filter((n) => !seen.has(`${n.meta}::${n.text}`)), ...fallback];
+  }, [currentTrip, addedNotesByTrip]);
+
+  const clientPreferences = useMemo(() => {
+    const list = Array.isArray(tripAccount?.preferencesList) ? tripAccount.preferencesList.filter(Boolean) : [];
+    if (list.length > 0) return list;
+    if (tripAccount?.notes && tripAccount.notes.trim()) return [tripAccount.notes.trim()];
+    return [];
+  }, [tripAccount]);
+
+  const handleAddInternalNote = () => {
+    const text = newInternalNote.trim();
+    if (!text) return;
+    const stamp = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    const entry = { meta: `${stamp} · ${actorName}`, text };
+    const next = [entry, ...internalNotesList];
+    setAddedNotesByTrip((prev) => ({ ...prev, [currentTrip.id]: [entry, ...(prev[currentTrip.id] || [])] }));
+    setNewInternalNote("");
+    saveTrip({ internalNotes: next.map((n) => n.text).join("\n"), internalNotesList: next } as any);
+  };
+
+  const handleAddPreference = () => {
+    const text = newPreferenceText.trim();
+    if (!text || !tripAccount) return;
+    const next = [...(tripAccount.preferencesList || []), text];
+    updateAccount(tripAccount.id, { preferencesList: next });
+    setNewPreferenceText("");
+    setShowPreferenceInput(false);
+  };
+
+  const activityView = useMemo(() => groupActivityEntries(currentTrip.itineraryActivity || []), [currentTrip.itineraryActivity]);
   const sendBriefToCurator = (legNumbers: number[]) => {
     if (!currentTrip.agentEmail && !currentTrip.agentName) return;
     sendMessage({
@@ -725,7 +776,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
       return (
         <div className="flex items-center gap-2">
           <Link
-            href={`/quotes/${currentTrip.id}/revise`}
+            href={`${quotePath(currentTrip)}/revise`}
             className="btn-secondary text-xs"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -740,7 +791,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             <span>Quote PDF</span>
           </button>
 
-          <Link href={`/quotes/${encodeURIComponent(currentTrip.id)}`} className="btn-primary text-xs">
+          <Link href={quotePath(currentTrip)} className="btn-primary text-xs">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
             <span>Open quote · agreement</span>
           </Link>
@@ -842,7 +893,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 },
                 { label: "Quote PDF", onClick: () => openDocument(currentTrip, "quotation") },
                 { label: "Cancel trip…", onClick: () => setCancelOpen(true), hidden: !isBooked || isCancelled || !["super_admin", "admin", "operations", "finance"].includes(String(currentUser?.role)) },
-                { label: "Open quote", onClick: () => router.push(`/quotes/${encodeURIComponent(currentTrip.id)}`), hidden: isBooked }
+                { label: "Open quote", onClick: () => router.push(quotePath(currentTrip)), hidden: isBooked }
               ]}
             />
             {isCancelled ? null : isBooked ? (
@@ -850,7 +901,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 Revise booking
               </button>
             ) : (
-              <Link className="btn p" href={`/quotes/${currentTrip.id}/revise`}>
+              <Link className="btn p" href={`${quotePath(currentTrip)}/revise`}>
                 Revise quote
               </Link>
             )}
@@ -929,6 +980,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
               onSave={saveTrip}
               onOpenBrief={(briefBooking) => openDocument(briefBooking, "flight_brief")}
               onSendBriefToCurator={sendBriefToCurator}
+              onReviewChanges={() => handleTabChange("revisions")}
               userName={actorName}
               companyName={settings?.company?.name?.split(" ")[0] || "Orbelo"}
               briefNumber={briefNumber}
@@ -1447,24 +1499,52 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
             />
           )}
 
-          {/* TAB 9: NOTES (R-024) */}
-          {/* History: same-day changes and other logged edits (no new version), then notes */}
-          {activeTab === "revisions" && (currentTrip.itineraryActivity || []).length > 0 && (
+          {/* History: full grouped activity log (moved from Itinerary), then notes */}
+          {activeTab === "revisions" && (
             <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-3">
               <h3 className="text-sm font-bold text-slate-900 m-0">
-                Logged changes <span className="text-slate-400 font-normal text-xs">· same-day times, crew, FBO, manifest, services (no new version)</span>
+                Activity <span className="text-slate-400 font-normal text-xs">· same-day times, crew, FBO, manifest, services (no new version)</span>
               </h3>
-              <div className="divide-y divide-slate-100">
-                {(currentTrip.itineraryActivity || []).slice(0, 60).map((a: any, i: number) => (
-                  <div key={a.id || i} className="py-2 flex items-start justify-between gap-4 text-xs">
-                    <span className="text-slate-800">{a.text}</span>
-                    <span className="text-slate-400 whitespace-nowrap">
-                      {a.by ? `${a.by} · ` : ""}
-                      {a.at ? new Date(a.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
-                    </span>
-                  </div>
-                ))}
+              {activityView.length === 0 && <p className="text-xs text-slate-500 m-0">No changes logged yet.</p>}
+              <div className="space-y-2.5">
+                {activityView.map((item, i) => {
+                  if (item.kind === "group") {
+                    const open = openActivityGroups[item.key] ?? i === 0;
+                    return (
+                      <div key={item.key} className="border border-slate-200 rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => setOpenActivityGroups((prev) => ({ ...prev, [item.key]: !open }))}
+                          className="w-full text-left px-3.5 py-2 text-xs text-slate-900"
+                        >
+                          <span className="inline-block w-4">{open ? "▾" : "▸"}</span>
+                          <strong>
+                            Time and FBO changes · {item.day} · {item.entries.length} {item.entries.length === 1 ? "change" : "changes"}
+                          </strong>{" "}
+                          <span className="text-slate-500">· saved, no new version</span>
+                        </button>
+                        {open && (
+                          <div className="px-3.5 pb-2.5 space-y-1">
+                            {item.entries.map((e) => (
+                              <div key={e.id} className="text-xs text-slate-500">
+                                {formatClock(e.at)} · {e.by} · {e.text}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={item.entry.id} className="text-xs text-slate-800 py-1 border-b border-slate-100 last:border-b-0">
+                      {formatStamp(item.entry.at)} · {item.entry.text}
+                    </div>
+                  );
+                })}
               </div>
+              <p className="text-[12px] text-slate-500 pt-1 mb-0">
+                Changing the date of a leg creates a new version. Same-day time changes are saved and grouped here; documents always print the current time only.
+              </p>
             </div>
           )}
 
@@ -1496,6 +1576,9 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                   </div>
 
                   <div className="space-y-3 pt-1">
+                    {internalNotesList.length === 0 && (
+                      <p className="text-xs text-slate-400 m-0">No internal notes for this trip yet.</p>
+                    )}
                     {internalNotesList.map((note, idx) => (
                       <div key={idx} className="bg-slate-50/80 border border-slate-100 rounded-lg p-3">
                         <div className="text-xs text-slate-500 font-medium">{note.meta}</div>
@@ -1508,10 +1591,18 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 {/* Right Card: Client preferences · saved on the account */}
                 <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-sm space-y-4">
                   <h3 className="text-sm font-bold text-slate-900 m-0">
-                    Client preferences <span className="text-slate-400 font-normal text-xs">· saved on the account</span>
+                    Client preferences{" "}
+                    <span className="text-slate-400 font-normal text-xs">
+                      · {tripAccount ? `saved on ${tripAccount.name}` : "no linked account"}
+                    </span>
                   </h3>
 
                   <div className="space-y-2.5">
+                    {clientPreferences.length === 0 && (
+                      <p className="text-xs text-slate-400 m-0">
+                        {tripAccount ? "No preferences saved on this account yet." : "Link an account to view and save client preferences."}
+                      </p>
+                    )}
                     {clientPreferences.map((pref, idx) => (
                       <div
                         key={idx}
@@ -1521,16 +1612,51 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                       </div>
                     ))}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const newPref = prompt("Enter client preference:");
-                        if (newPref) setClientPreferences((p) => [...p, newPref]);
-                      }}
-                      className="text-blue-600 hover:text-blue-800 text-xs font-medium pt-1 block cursor-pointer hover:underline"
-                    >
-                      + Add preference
-                    </button>
+                    {tripAccount && showPreferenceInput && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={newPreferenceText}
+                          onChange={(e) => setNewPreferenceText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleAddPreference();
+                            }
+                          }}
+                          placeholder="Add account preference…"
+                          className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddPreference}
+                          className="bg-[#0B1320] hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowPreferenceInput(false);
+                            setNewPreferenceText("");
+                          }}
+                          className="text-xs text-slate-500 hover:text-slate-800 px-2 py-1"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+
+                    {tripAccount && !showPreferenceInput && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPreferenceInput(true)}
+                        className="text-blue-600 hover:text-blue-800 text-xs font-medium pt-1 block cursor-pointer hover:underline"
+                      >
+                        + Add preference
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

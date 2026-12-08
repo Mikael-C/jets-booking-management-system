@@ -114,8 +114,9 @@ async function tellDesk(req, requestLean, text) {
 }
 
 const matchesId = (b, id) => {
-  const s = String(id || '');
-  return [b.id, String(b._id), b.quoteId, b.tripNumber, b.bookingRevisionId].filter(Boolean).map(String).includes(s);
+  const s = String(id || '').toLowerCase();
+  const slug = P.quoteSlug(b).toLowerCase();
+  return slug === s || [b.id, String(b._id), b.quoteId, b.tripNumber, b.bookingRevisionId].filter(Boolean).map((x) => String(x).toLowerCase()).includes(s);
 };
 
 function findGroup(groups, id) {
@@ -1161,7 +1162,7 @@ router.post('/quotes/:id/decline', async (req, res) => {
     title: `Declined · ${ref}`,
     message: `${by}: the client declined ${ref} · ${reason}${note ? ` · ${note}` : ''}.`,
     entityId: ref,
-    link: `/quotes/${encodeURIComponent(doc.id || doc._id)}`,
+    link: `/quotes/${P.quoteSlug(doc)}`,
     priority: 'medium'
   });
   audit(req, 'curator_quote_declined', 'Quote', ref, { reason, note });
@@ -1212,7 +1213,7 @@ router.post('/quotes/:id/confirm', async (req, res) => {
       title: `Recheck availability · ${ref} · option ${letter}`,
       message: `${req.user.name || req.user.email} chose option ${letter} (${opt.aircraftName || ''}). Recheck the aircraft, then send the agreement.`,
       entityId: ref,
-      link: `/quotes/${encodeURIComponent(nb.id || nb._id)}`,
+      link: `/quotes/${P.quoteSlug(nb)}`,
       email: true
     });
     audit(req, 'curator_option_chosen', 'Quote', ref, { option: letter });
@@ -1232,7 +1233,7 @@ router.post('/quotes/:id/confirm', async (req, res) => {
     title: `Recheck availability · ${ref}`,
     message: `${req.user.name || req.user.email} confirmed ${ref}. Recheck the aircraft, then send the charter agreement.`,
     entityId: ref,
-    link: `/quotes/${encodeURIComponent(q.id || q._id)}`,
+    link: `/quotes/${P.quoteSlug(q)}`,
     email: true
   });
   audit(req, 'curator_client_confirmed', 'Quote', ref, { ref });
@@ -1274,7 +1275,7 @@ async function uploadSigned(req, res, g) {
     title: `Signed copy to confirm · ${ref}`,
     message: `${req.user.name || req.user.email} uploaded the signed ${ref}. Confirm it to book the trip.`,
     entityId: ref,
-    link: `/quotes/${encodeURIComponent(q.id || q._id)}`
+    link: `/quotes/${P.quoteSlug(q)}`
   });
   audit(req, 'curator_signed_agreement_uploaded', 'Quote', ref, { ref, signerName });
   res.status(201).json({ success: true, data: { ref, uploadedAt: doc.wetSignature.uploadedAt } });
@@ -1364,7 +1365,7 @@ router.post('/quotes/:id/change', async (req, res) => {
     title: `Change requested · ${ref}`,
     message: entry.text.slice(0, 200),
     entityId: ref,
-    link: `/quotes/${encodeURIComponent(q.id || q._id)}`
+    link: `/quotes/${P.quoteSlug(q)}`
   }).catch(() => {});
 
   const user = await User.findById(req.userId);
@@ -1971,8 +1972,9 @@ router.get('/clients', async (req, res) => {
     const booked = mine.filter((g) => g.booked);
     const lastDep = booked.map((g) => P.firstDeparture(g.booked)).filter(Boolean).sort((a, b) => b - a)[0];
     const upcoming = booked.filter((g) => {
-      const d = P.firstDeparture(g.booked);
-      return d && d.getTime() > now - P.DAY && !g.booked.isCancelled;
+      const b = g.booked;
+      const d = P.firstDeparture(b);
+      return d && d.getTime() > now - P.DAY && !b.isCancelled && !b.tripCancellation && String(b.status || '').toLowerCase() !== 'cancelled';
     });
     const missing = upcoming.reduce((s, g) => s + P.passengersOf(g.booked, contacts).filter((p) => !p.complete).length, 0);
     return {

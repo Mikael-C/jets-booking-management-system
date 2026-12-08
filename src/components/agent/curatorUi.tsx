@@ -129,23 +129,29 @@ export const money = (n: number | null | undefined, currency = "EUR", decimals =
     ? "—"
     : `${SYMBOL[currency] || currency} ${Number(n).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 
-/** Loads data from the backend with loading / error state and a reload function. */
+/** Loads data from the backend with loading / error state and auto-refreshes after Curator actions. */
 export function useLoad<T>(fetcher: () => Promise<{ data: T } | any>, deps: React.DependencyList = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const alive = useRef(true);
-  const reload = useCallback(async () => {
-    setLoading(true);
+  const hasLoaded = useRef(false);
+  const inFlight = useRef(false);
+  const reload = useCallback(async (silent = false) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    if (!silent || !hasLoaded.current) setLoading(true);
     try {
       const res = await fetcher();
       if (alive.current) {
+        hasLoaded.current = true;
         setData((res && res.data) as T);
         setError(null);
       }
     } catch (err: any) {
-      if (alive.current) setError(err?.message || "Could not load. Check your connection and try again.");
+      if (alive.current && !hasLoaded.current) setError(err?.message || "Could not load. Check your connection and try again.");
     } finally {
+      inFlight.current = false;
       if (alive.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,8 +159,22 @@ export function useLoad<T>(fetcher: () => Promise<{ data: T } | any>, deps: Reac
   useEffect(() => {
     alive.current = true;
     reload();
+    const onRefresh = () => reload(true);
+    const onVis = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") reload(true);
+    };
+    window.addEventListener("curator-data-changed", onRefresh);
+    window.addEventListener("curator-messages-changed", onRefresh);
+    window.addEventListener("curator-tokens-changed", onRefresh);
+    window.addEventListener("focus", onRefresh);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       alive.current = false;
+      window.removeEventListener("curator-data-changed", onRefresh);
+      window.removeEventListener("curator-messages-changed", onRefresh);
+      window.removeEventListener("curator-tokens-changed", onRefresh);
+      window.removeEventListener("focus", onRefresh);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [reload]);
   return { data, error, loading, reload, setData };

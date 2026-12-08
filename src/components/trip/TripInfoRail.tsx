@@ -62,13 +62,16 @@ export default function TripInfoRail({ trip, accounts, operators, users, missing
       tone: "amber"
     });
   }
-  if (missingPassports > 0) {
-    deadlines.push({ text: `▲ ${missingPassports} passport${missingPassports === 1 ? "" : "s"} before brief`, tone: "amber" });
+  const isCancelled = Boolean(trip.isCancelled || trip.status === "cancelled" || (trip as any).tripCancellation);
+  if (!isCancelled) {
+    if (missingPassports > 0) {
+      deadlines.push({ text: `▲ ${missingPassports} passport${missingPassports === 1 ? "" : "s"} before brief`, tone: "amber" });
+    }
+    const pendingWeapons = (trip.legs || []).some((l) => l.weapons?.onBoard && l.weapons.clearances.some((c) => c.status !== "cleared"));
+    if (pendingWeapons) deadlines.push({ text: "▲ Weapon clearance pending", tone: "amber" });
+    const missingFlightNo = (trip.legs || []).findIndex((l) => !l.flightNumber || !l.aircraftRegistration);
+    if (missingFlightNo >= 0) deadlines.push({ text: `Leg ${missingFlightNo + 1}: registration or flight no. missing`, tone: "plain" });
   }
-  const pendingWeapons = (trip.legs || []).some((l) => l.weapons?.onBoard && l.weapons.clearances.some((c) => c.status !== "cleared"));
-  if (pendingWeapons) deadlines.push({ text: "▲ Weapon clearance pending", tone: "amber" });
-  const missingFlightNo = (trip.legs || []).findIndex((l) => !l.flightNumber || !l.aircraftRegistration);
-  if (missingFlightNo >= 0) deadlines.push({ text: `Leg ${missingFlightNo + 1}: registration or flight no. missing`, tone: "plain" });
 
   const activity = (trip.itineraryActivity || []).slice(0, 3);
 

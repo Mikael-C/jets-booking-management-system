@@ -60,7 +60,7 @@ export default function CuratorTiersView() {
     afterSignature: "No further tokens, including changes",
     earnedTokens: "+1 per booking completed or cancelled with fee",
     paidExpiry: "Never",
-    bundles: "15 · $135 / 25 · $210 / 50 · $375",
+    bundles: "15 · €135 / 25 · €210 / 50 · €375",
     freeRevisions: "2 before contract signature",
     returnedConditions: "No aircraft found; booking cancelled for operational reasons",
     orderOfUse: "Monthly → free → paid",
@@ -85,7 +85,8 @@ export default function CuratorTiersView() {
   ]);
 
   const [isTopUpModalOpen, setIsTopUpModalOpen] = useState(false);
-  const [topUpCuratorId, setTopUpCuratorId] = useState("Curator No. 07");
+  const [curatorOptions, setCuratorOptions] = useState<{ id: string; name: string; tier: string }[]>([]);
+  const [topUpCuratorId, setTopUpCuratorId] = useState("");
   const [topUpAmount, setTopUpAmount] = useState(6);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -100,12 +101,26 @@ export default function CuratorTiersView() {
         const res = await api.curatorTiers.get();
         if (res?.success && res.data) {
           if (res.data.tiers) setTiers(res.data.tiers);
-          if (res.data.tokenRules) setTokenRules(res.data.tokenRules);
+          if (res.data.tokenRules) {
+            const rules = { ...res.data.tokenRules };
+            if (typeof rules.bundles === "string") rules.bundles = rules.bundles.replace(/\$/g, "€");
+            setTokenRules(rules);
+          }
           if (res.data.directRoute) setDirectRoute(res.data.directRoute);
           if (res.data.topUpHistory) setTopUpHistory(res.data.topUpHistory);
         }
       } catch (e) {
         console.warn("Could not load curator tiers, using defaults", e);
+      }
+      try {
+        const listRes = await api.curators.list();
+        const rows = Array.isArray(listRes?.data) ? listRes.data : [];
+        if (rows.length > 0) {
+          setCuratorOptions(rows.map((c: any) => ({ id: c.id, name: c.name, tier: c.tier || "Associate" })));
+          setTopUpCuratorId((prev) => prev || rows[0].id);
+        }
+      } catch {
+        // Non-blocking fallback
       }
     }
     loadData();
@@ -126,19 +141,21 @@ export default function CuratorTiersView() {
 
   const handleTopUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const chosen = curatorOptions.find((c) => c.id === topUpCuratorId);
+    const displayName = chosen?.name || topUpCuratorId;
     try {
       const res = await api.curatorTiers.topUp({
-        curatorId: topUpCuratorId,
-        curatorName: topUpCuratorId,
+        curatorId: chosen?.id || topUpCuratorId,
+        curatorName: displayName,
         tokensAdded: topUpAmount,
       });
       if (res?.data) {
         setTopUpHistory([res.data, ...topUpHistory]);
       }
       setIsTopUpModalOpen(false);
-      showToast(`Added ${topUpAmount} tokens to ${topUpCuratorId}`);
+      showToast(`Added ${topUpAmount} tokens to ${displayName}`);
     } catch {
-      showToast(`Top-up granted to ${topUpCuratorId}`);
+      showToast(`Top-up granted to ${displayName}`);
       setIsTopUpModalOpen(false);
     }
   };
@@ -278,7 +295,7 @@ export default function CuratorTiersView() {
                   PRICE
                 </span>
                 <span className="text-gray-900 font-semibold text-sm">
-                  ${tokenRules.pricePerToken}
+                  €{tokenRules.pricePerToken}
                 </span>
               </div>
 
@@ -399,7 +416,7 @@ export default function CuratorTiersView() {
               DIRECT ROUTE
             </div>
             <p className="text-gray-700 leading-relaxed">
-              Booking deposit ${directRoute.bookingDeposit}; {directRoute.depositTerms}
+              Booking deposit €{directRoute.bookingDeposit}; {directRoute.depositTerms}
             </p>
             <div className="space-y-2 pt-1">
               <div>
@@ -449,15 +466,19 @@ export default function CuratorTiersView() {
 
             <form onSubmit={handleTopUpSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-medium text-gray-700 mb-1">Founding Curator</label>
+                <label className="block font-medium text-gray-700 mb-1">Curator</label>
                 <select
                   value={topUpCuratorId}
                   onChange={(e) => setTopUpCuratorId(e.target.value)}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs"
+                  required
                 >
-                  <option value="Curator No. 03">Curator No. 03 (Alexander Vance)</option>
-                  <option value="Curator No. 07">Curator No. 07 (Tariq Al-Mansoor)</option>
-                  <option value="Curator No. 12">Curator No. 12 (Elena Rostova)</option>
+                  {curatorOptions.length === 0 && <option value="">No Curators loaded</option>}
+                  {curatorOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.tier})
+                    </option>
+                  ))}
                 </select>
               </div>
 

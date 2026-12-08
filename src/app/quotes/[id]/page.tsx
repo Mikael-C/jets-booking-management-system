@@ -7,7 +7,7 @@ import AppShell from "@/components/layout/AppShell";
 import { useAviation } from "@/lib/aviationContext";
 import { Booking } from "@/types/aviation";
 import { formatCurrency } from "@/lib/pricingCalculator";
-import { renderFormattedId, formatDocumentId, extractFeToken } from "@/lib/idGenerator";
+import { renderFormattedId, formatDocumentId, extractFeToken, quotePath, quotePathFromRef } from "@/lib/idGenerator";
 import StatusPill from "@/components/ui/StatusPill";
 import { HeaderId } from "@/components/ui/DocId";
 import { Ref, MoreMenu } from "@/components/ui/proto";
@@ -252,7 +252,7 @@ export default function QuoteDetailPage() {
       setConfirmOpt(null);
       setConfirmNote("");
       await refreshBookings().catch(() => undefined);
-      if (res.data?.id) router.push(`/quotes/${encodeURIComponent(res.data.id)}`);
+      if (res.data?.ref || res.data?.id) router.push(quotePathFromRef(String(res.data?.ref || res.data?.id)));
     } catch (err: any) {
       toast(err?.message || "The option could not be confirmed.", "error");
     } finally {
@@ -593,7 +593,12 @@ export default function QuoteDetailPage() {
               <h2>Aircraft and price</h2>
               <div>{quote.aircraft?.name || "Aircraft to be confirmed"}</div>
               <div className="mu">
-                {[quote.aircraft?.categoryLabel || (quote.aircraft as any)?.category, quote.aircraft?.passengers ? `${quote.aircraft.passengers} seats` : "", (quote as any).operatorName].filter(Boolean).join(" · ")}
+                {[
+                  quote.aircraft?.categoryLabel || (quote.aircraft as any)?.category,
+                  quote.aircraft?.passengers ? `${quote.aircraft.passengers} seats` : "",
+                  (quote.aircraft as any)?.toilette === true ? "lavatory: yes, enclosed" : (quote.aircraft as any)?.toilette === false ? "no lavatory" : "",
+                  (quote as any).operatorName
+                ].filter(Boolean).join(" · ")}
               </div>
               <div className="row" style={{ marginTop: 8 }}>
                 <span className="s">Client total</span>
@@ -635,7 +640,7 @@ export default function QuoteDetailPage() {
             <h2>Versions</h2>
             {quoteRevisions.map((v) => (
               <div className="row" key={v.id}>
-                <Link className="m" href={v.isBooked ? `/trips/${encodeURIComponent(extractFeToken(v.tripId || v.tripNumber || v.id) || v.id)}/documents` : `/quotes/${encodeURIComponent(v.id)}`} style={{ color: "inherit", textDecoration: "none" }}>
+                <Link className="m" href={v.isBooked ? `/trips/${encodeURIComponent(extractFeToken(v.tripId || v.tripNumber || v.id) || v.id)}/documents` : quotePath(v)} style={{ color: "inherit", textDecoration: "none" }}>
                   -{String(v.quoteVersion || 1).padStart(3, "0")}
                 </Link>
                 <span style={{ flex: 1, marginLeft: 12 }}>

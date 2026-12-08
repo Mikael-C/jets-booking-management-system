@@ -352,7 +352,7 @@ const seedDatabase = async (force = false) => {
       ],
       tokenRules: {
         pricePerToken: 10, perRequest: '1 token per leg', afterSignature: 'No further tokens, including changes', earnedTokens: '+1 per booking completed or cancelled with fee',
-        paidExpiry: 'Never', bundles: '15 · $135 / 25 · $210 / 50 · $375', freeRevisions: '2 before contract signature', returnedConditions: 'No aircraft found; booking cancelled for operational reasons',
+        paidExpiry: 'Never', bundles: '15 · €135 / 25 · €210 / 50 · €375', freeRevisions: '2 before contract signature', returnedConditions: 'No aircraft found; booking cancelled for operational reasons',
         orderOfUse: 'Monthly → free → paid', assignedLeads: 'No tokens'
       },
       directRoute: {

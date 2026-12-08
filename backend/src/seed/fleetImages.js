@@ -102,10 +102,10 @@ const CATEGORY_IMAGE_MAP = {
   },
   "entry-level": {
     "exteriors": [
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/VH-PNM_Embraer_500_Phenom_100_%286485946457%29.jpg/1280px-VH-PNM_Embraer_500_Phenom_100_%286485946457%29.jpg",
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Deurne_Cessna_Citation_Mustang.JPG/1280px-Deurne_Cessna_Citation_Mustang.JPG",
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/N600HT_Embraer_EMB-500_Phenom_100_s-n_50000036_%2834669037592%29.jpg/1280px-N600HT_Embraer_EMB-500_Phenom_100_s-n_50000036_%2834669037592%29.jpg",
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/45_%28R%29_Squadron%2C_Embraer_Phenom_100_MOD_45164817.jpg/1280px-45_%28R%29_Squadron%2C_Embraer_Phenom_100_MOD_45164817.jpg",
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Embraer_Phenom_100%2C_EBACE_2019%2C_Le_Grand-Saconnex_%28EB190457%29.jpg/1280px-Embraer_Phenom_100%2C_EBACE_2019%2C_Le_Grand-Saconnex_%28EB190457%29.jpg"
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Cessna_Citation_Mustang_N1693L.jpg/1280px-Cessna_Citation_Mustang_N1693L.jpg"
     ],
     "cabins": [
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Citation_Mustang_Int.jpg/1280px-Citation_Mustang_Int.jpg",
@@ -220,9 +220,9 @@ const CATEGORY_IMAGE_MAP = {
   },
   "midsize": {
     "exteriors": [
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/EBACE_2023%2C_Le_Grand-Saconnex_%28EB237617%29.jpg/1280px-EBACE_2023%2C_Le_Grand-Saconnex_%28EB237617%29.jpg",
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0664%29.jpg/1280px-Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0664%29.jpg",
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0663%29.jpg/1280px-Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0663%29.jpg"
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Antwerp_NetJets_Europe_Cessna_Citation_Latitude_CS-LAS.jpg/1280px-Antwerp_NetJets_Europe_Cessna_Citation_Latitude_CS-LAS.jpg",
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Cessna_Citation_Sovereign_N990H_FDK_MD1.jpg/1280px-Cessna_Citation_Sovereign_N990H_FDK_MD1.jpg",
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Raytheon_Hawker-800XP.jpg/1280px-Raytheon_Hawker-800XP.jpg"
     ],
     "cabins": [
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Cessna_Citation_Sovereign_interior.jpg/1280px-Cessna_Citation_Sovereign_interior.jpg",
@@ -260,9 +260,8 @@ const CATEGORY_IMAGE_MAP = {
   },
   "super-midsize": {
     "exteriors": [
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0664%29.jpg/1280px-Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0664%29.jpg",
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0663%29.jpg/1280px-Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0663%29.jpg",
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0660%29.jpg/1280px-Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0660%29.jpg",
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Bombardier_Challenger_350_N1980Z.jpg/1280px-Bombardier_Challenger_350_N1980Z.jpg",
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Netjets_Bombardier_Challenger_350_N757QS_BWI_MD1.jpg/1280px-Netjets_Bombardier_Challenger_350_N757QS_BWI_MD1.jpg",
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0637%29.jpg/1280px-Gulfstream_G280%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0637%29.jpg"
     ],
     "cabins": [
@@ -301,7 +300,7 @@ const CATEGORY_IMAGE_MAP = {
   "heavy": {
     "exteriors": [
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/N483CM_Gulfstream_G_IV-X_G450_GLF4_%2814259085846%29.jpg/1280px-N483CM_Gulfstream_G_IV-X_G450_GLF4_%2814259085846%29.jpg",
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Global_7500%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0584%29.jpg/1280px-Global_7500%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0584%29.jpg"
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/VistaJet_-_Bombardier_BD-700-1A10_Global_6000_-_9H-VJW_-_Zurich_International_Airport-5278.jpg/1280px-VistaJet_-_Bombardier_BD-700-1A10_Global_6000_-_9H-VJW_-_Zurich_International_Airport-5278.jpg"
     ],
     "cabins": [
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Gulfstream_G550_cabin_interior.JPG/1280px-Gulfstream_G550_cabin_interior.JPG",
@@ -342,7 +341,7 @@ const CATEGORY_IMAGE_MAP = {
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Dassault_Falcon_8X_F-WWQA_Bourget_2017_n2.jpg/1280px-Dassault_Falcon_8X_F-WWQA_Bourget_2017_n2.jpg",
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Dassault_Falcon_8X_F-WWQA_Bourget_2017_n3.jpg/1280px-Dassault_Falcon_8X_F-WWQA_Bourget_2017_n3.jpg",
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Dassault_Falcon_8X%2C_Paris_Air_Show_2019%2C_Le_Bourget_%28SIAE8623%29.jpg/1280px-Dassault_Falcon_8X%2C_Paris_Air_Show_2019%2C_Le_Bourget_%28SIAE8623%29.jpg",
-      "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Global_7500%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0584%29.jpg/1280px-Global_7500%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0584%29.jpg"
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/VistaJet_-_Bombardier_BD-700-1A10_Global_6000_-_9H-VJW_-_Zurich_International_Airport-5278.jpg/1280px-VistaJet_-_Bombardier_BD-700-1A10_Global_6000_-_9H-VJW_-_Zurich_International_Airport-5278.jpg"
     ],
     "cabins": [
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Gulfstream_G650ER%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0752%29.jpg/1280px-Gulfstream_G650ER%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0752%29.jpg",

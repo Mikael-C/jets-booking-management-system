@@ -65,7 +65,9 @@ export default function SelectSearch() {
       const t = e.target as HTMLElement | null;
       if (!t || t.tagName !== "SELECT") return;
       const s = t as HTMLSelectElement;
-      if (s.multiple || s.disabled || s.size > 1 || s.hasAttribute("data-plain") || s.options.length < MIN_OPTIONS) return;
+      if (s.multiple || s.disabled || s.size > 1 || s.hasAttribute("data-plain")) return;
+      if (!s.hasAttribute("data-search") && s.options.length < MIN_OPTIONS) return;
+      if (s.options.length === 0) return;
       if (e.button !== 0) return;
       e.preventDefault();
       s.focus({ preventScroll: true });
@@ -78,7 +80,9 @@ export default function SelectSearch() {
       const t = e.target as HTMLElement | null;
       if (!t || t.tagName !== "SELECT") return;
       const s = t as HTMLSelectElement;
-      if (s.multiple || s.disabled || s.hasAttribute("data-plain") || s.options.length < MIN_OPTIONS) return;
+      if (s.multiple || s.disabled || s.hasAttribute("data-plain")) return;
+      if (!s.hasAttribute("data-search") && s.options.length < MIN_OPTIONS) return;
+      if (s.options.length === 0) return;
       if ((e.altKey && e.key === "ArrowDown") || e.key === "F4") {
         e.preventDefault();
         setQ("");

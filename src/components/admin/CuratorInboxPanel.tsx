@@ -5,7 +5,7 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
 import { useAviation } from "@/lib/aviationContext";
-import { extractFeToken } from "@/lib/idGenerator";
+import { extractFeToken, quotePath } from "@/lib/idGenerator";
 
 interface InboxMessage {
   id: string;
@@ -114,7 +114,7 @@ export default function CuratorInboxPanel({
     const booked = family.some((b) => b.isBooked || ["confirmed", "dispatched", "in_flight", "completed", "flown", "cancelled"].includes(String(b.status)));
     if (booked) return `/trips/${encodeURIComponent(token)}/itinerary`;
     const latest = [...family].filter((b) => !(b as any).isDraft).sort((a, b) => (b.quoteVersion || 1) - (a.quoteVersion || 1))[0];
-    return latest ? `/quotes/${encodeURIComponent(latest.id)}` : base;
+    return latest ? quotePath(latest) : base;
   };
   const [accounts, setAccounts] = useState<{ name: string; email: string; active: boolean }[]>([]);
   const [error, setError] = useState<string | null>(null);

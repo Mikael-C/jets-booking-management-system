@@ -175,6 +175,9 @@ function passengerHasDocument(pax, contactsById, contactsByName) {
 function actionsForTrip(b, stage, ctx) {
   const { now, userEmail, contactsById, contactsByName } = ctx;
   const items = [];
+  if (stage === 'cancelled' || b.isCancelled || b.tripCancellation || String(b.status || '').toLowerCase() === 'cancelled') {
+    return items;
+  }
   const token = tripToken(b);
   const ver = pad3(b.quoteVersion);
   const isQuote = stage === 'quoted' || stage === 'sourcing';
@@ -242,7 +245,7 @@ function actionsForTrip(b, stage, ctx) {
       new Date(new Date(last.at).getTime() - 60 * MIN),
       `Change requested · ${code} · “${text}${String(last.text).length > 80 ? '…' : ''}”`,
       isQuote ? 'Revise quote →' : 'Revise booking →',
-      isQuote ? `/quotes/${encodeURIComponent(b.id || b._id)}` : `/trips/${token}/revisions`,
+      isQuote ? `/quotes/quo-${token.toLowerCase()}-${ver}` : `/trips/${token}/revisions`,
       isQuote ? 'quote' : 'booking',
       'change requested'
     );
@@ -252,10 +255,10 @@ function actionsForTrip(b, stage, ctx) {
     // The Curator confirmed the quote: the desk sends the charter agreement (after rechecking availability)
     const recheckFailed = Boolean(b.recheck && b.recheck.status === 'not_available');
     if (recheckFailed && !b.isBooked) {
-      pushTo('replace', new Date(b.recheck.at || b.clientConfirmedAt || now), `Not available · send a replacement version · ${code}`, 'Revise →', `/quotes/${encodeURIComponent(b.id || b._id)}`, 'quote', 'replacement needed');
+      pushTo('replace', new Date(b.recheck.at || b.clientConfirmedAt || now), `Not available · send a replacement version · ${code}`, 'Revise →', `/quotes/quo-${token.toLowerCase()}-${ver}`, 'quote', 'replacement needed');
     }
     if (b.clientConfirmedAt && !b.agreementSentAt && !b.isBooked && !recheckFailed) {
-      pushTo('confirmed', new Date(b.clientConfirmedAt), `${b.chosenOption ? `Option ${b.chosenOption} chosen` : 'Curator confirmed'} · recheck availability and send the agreement · ${code}`, 'Quote →', `/quotes/${encodeURIComponent(b.id || b._id)}`, 'quote', 'confirmed · send agreement');
+      pushTo('confirmed', new Date(b.clientConfirmedAt), `${b.chosenOption ? `Option ${b.chosenOption} chosen` : 'Curator confirmed'} · recheck availability and send the agreement · ${code}`, 'Quote →', `/quotes/quo-${token.toLowerCase()}-${ver}`, 'quote', 'confirmed · send agreement');
     }
     // A wet-signed agreement waits for the MD to confirm it
     const wet = b.wetSignature || {};

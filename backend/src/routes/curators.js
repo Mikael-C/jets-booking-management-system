@@ -101,7 +101,7 @@ async function curatorData(curator, preloaded = null) {
               })()
             : Number(q.pricing && q.pricing.totalFlightPrice) || 0,
         createdAt: q.createdAt,
-        href: `/quotes/${encodeURIComponent(q.id || q._id)}`
+        href: `/quotes/${P.quoteSlug(q)}`
       };
     });
 
@@ -157,13 +157,13 @@ async function curatorData(curator, preloaded = null) {
     .forEach((g) => {
       const q = g.latest;
       if (q.clientConfirmedAt && !q.agreementSentAt)
-        waiting.push({ kind: 'Recheck availability', tone: 'bad', detail: `QUO-${g.token}-${P.versionOf(q)} confirmed by the Curator`, href: `/quotes/${encodeURIComponent(q.id || q._id)}`, action: 'Recheck', at: q.clientConfirmedAt });
+        waiting.push({ kind: 'Recheck availability', tone: 'bad', detail: `QUO-${g.token}-${P.versionOf(q)} confirmed by the Curator`, href: `/quotes/${P.quoteSlug(q)}`, action: 'Recheck', at: q.clientConfirmedAt });
       if (q.wetSignature && q.wetSignature.uploadedAt && !q.wetSignature.confirmedAt)
-        waiting.push({ kind: 'Signed copy to confirm', tone: 'warn', detail: `CA-${g.token}-${P.versionOf(q)} uploaded`, href: `/quotes/${encodeURIComponent(q.id || q._id)}`, action: 'Review', at: q.wetSignature.uploadedAt });
+        waiting.push({ kind: 'Signed copy to confirm', tone: 'warn', detail: `CA-${g.token}-${P.versionOf(q)} uploaded`, href: `/quotes/${P.quoteSlug(q)}`, action: 'Review', at: q.wetSignature.uploadedAt });
       const r = P.requestForGroup(g, requests);
       const latestAt = new Date(q.createdAt || 0).getTime();
       const change = [...((r && r.changeRequests) || []), ...(q.changeRequests || [])].filter((c) => c && c.at && new Date(c.at).getTime() > latestAt).pop();
-      if (change) waiting.push({ kind: 'Change requested', tone: 'warn', detail: String(change.text || '').slice(0, 120), href: `/quotes/${encodeURIComponent(q.id || q._id)}`, action: 'Revise', at: change.at });
+      if (change) waiting.push({ kind: 'Change requested', tone: 'warn', detail: String(change.text || '').slice(0, 120), href: `/quotes/${P.quoteSlug(q)}`, action: 'Revise', at: change.at });
     });
   tripRows
     .filter((t) => !t.flown && t.status === 'Booked · awaiting payment' && t.departure && new Date(t.departure).getTime() - now < 3 * 24 * 3600 * 1000)
@@ -181,7 +181,7 @@ async function curatorData(curator, preloaded = null) {
   groups.forEach((g) => {
     g.versions.forEach((v) => {
       const ver = P.versionOf(v);
-      if (!P.isBooked(v)) documents.push({ ...whoOf(v), ref: `QUO-${g.token}-${ver}`, type: 'Quote', date: v.createdAt, href: `/quotes/${encodeURIComponent(v.id || v._id)}` });
+      if (!P.isBooked(v)) documents.push({ ...whoOf(v), ref: `QUO-${g.token}-${ver}`, type: 'Quote', date: v.createdAt, href: `/quotes/${P.quoteSlug(v)}` });
       else {
         documents.push({ ...whoOf(v), ref: `CA-${g.token}-${ver}`, type: 'Charter agreement', date: v.createdAt, href: `/trips/${g.token}/documents` });
         (Array.isArray(v.invoices) ? v.invoices : []).forEach((i) => i && i.number && documents.push({ ...whoOf(v), ref: i.number, type: 'Invoice', date: i.issuedAt || v.createdAt, href: `/trips/${g.token}/accounting` }));
@@ -643,6 +643,62 @@ router.put('/:id', async (req, res) => {
   clearScopeCache();
   createAuditEntry({ user: req.user, action: 'CURATOR_UPDATED', entityType: 'Curator', entityId: String(c._id), details: `${c.name}: ${changes.join('; ')}`, req }).catch(() => {});
   res.json({ success: true, data: { changed: true, changes } });
+});
+
+router.post('/:id/tokens', async (req, res) => {
+  if (!['super_admin', 'admin'].includes(req.user.role)) return res.status(403).json({ success: false, message: 'Not allowed' });
+  const c = await User.findOne({ _id: req.params.id, role: 'agent' });
+  if (!c) return res.status(404).json({ success: false, message: 'Curator not found' });
+  if (!(await mayManage(req, c))) return res.status(403).json({ success: false, message: 'This Curator is not assigned to you.' });
+  const added = Math.round(Number(req.body && req.body.tokens));
+  if (!Number.isFinite(added) || added <= 0 || added > 1000) {
+    return res.status(400).json({ success: false, message: 'Enter between 1 and 1000 tokens.' });
+  }
+  const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200);
+  c.tokens = Math.max(0, Number(c.tokens) || 0) + added;
+  if (c.tokenState && typeof c.tokenState === 'object') {
+    c.tokenState.free = Math.max(0, Number(c.tokenState.free) || 0) + added;
+    c.markModified('tokenState');
+  }
+  c.tokenTransactions = c.tokenTransactions || [];
+  c.tokenTransactions.push({
+    id: `tx-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+    type: 'credit',
+    amount: added,
+    balanceAfter: c.tokens,
+    action: 'DESK_TOPUP',
+    description: reason ? `Desk top-up · ${reason}` : `Desk top-up by ${req.user.name || req.user.email}`,
+    currency: 'EUR',
+    pricePaid: 0,
+    bucket: 'free',
+    movement: reason ? `Added by desk · ${reason}` : `Added by ${String(req.user.name || 'desk').split(' ')[0]}`,
+    createdAt: new Date()
+  });
+  await c.save();
+  try {
+    const CuratorTierConfig = require('../models/CuratorTierConfig');
+    const config = await CuratorTierConfig.findOne({ singletonKey: 'default_config' });
+    if (config) {
+      config.topUpHistory.unshift({
+        curatorId: String(c._id),
+        curatorName: c.name,
+        tokensAdded: added,
+        grantedBy: req.user.name || req.user.email,
+        date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        createdAt: new Date()
+      });
+      await config.save();
+    }
+  } catch { /* non-blocking */ }
+  createAuditEntry({
+    user: req.user,
+    action: 'CURATOR_TOKENS_ADDED',
+    entityType: 'Curator',
+    entityId: String(c._id),
+    details: `${c.name}: +${added} tokens (balance ${c.tokens})${reason ? ` — ${reason}` : ''}`,
+    req
+  }).catch(() => {});
+  res.json({ success: true, data: { id: String(c._id), tokens: c.tokens, added } });
 });
 
 router.post('/invite', async (req, res) => {

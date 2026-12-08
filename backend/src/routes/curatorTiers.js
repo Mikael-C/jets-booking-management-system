@@ -44,7 +44,7 @@ const initialConfig = {
     afterSignature: 'No further tokens, including changes',
     earnedTokens: '+1 per booking completed or cancelled with fee',
     paidExpiry: 'Never',
-    bundles: '15 · $135 / 25 · $210 / 50 · $375',
+    bundles: '15 · €135 / 25 · €210 / 50 · €375',
     freeRevisions: '2 before contract signature',
     returnedConditions: 'No aircraft found; booking cancelled for operational reasons',
     orderOfUse: 'Monthly → free → paid',
@@ -114,10 +114,33 @@ router.post('/top-up', async (req, res) => {
 
   // Also add tokens to user if exists
   if (curatorId) {
-    await User.updateOne(
-      { $or: [{ id: curatorId }, { email: curatorId }] },
-      { $inc: { tokens: Number(tokensAdded) } }
-    ).catch(() => {});
+    const query = /^[a-f0-9]{24}$/i.test(String(curatorId))
+      ? { _id: curatorId }
+      : { $or: [{ id: curatorId }, { email: curatorId }] };
+    const u = await User.findOne(query);
+    if (u) {
+      const added = Number(tokensAdded) || 0;
+      u.tokens = Math.max(0, Number(u.tokens) || 0) + added;
+      if (u.tokenState && typeof u.tokenState === 'object') {
+        u.tokenState.free = Math.max(0, Number(u.tokenState.free) || 0) + added;
+        u.markModified('tokenState');
+      }
+      u.tokenTransactions = u.tokenTransactions || [];
+      u.tokenTransactions.push({
+        id: `tx-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+        type: 'credit',
+        amount: added,
+        balanceAfter: u.tokens,
+        action: 'DESK_TOPUP',
+        description: `Desk top-up by ${grantedBy}`,
+        currency: 'EUR',
+        pricePaid: 0,
+        bucket: 'free',
+        movement: `Added by ${grantedBy}`,
+        createdAt: new Date()
+      });
+      await u.save();
+    }
   }
 
   res.json({ success: true, data: entry, message: `Added ${tokensAdded} tokens to ${entry.curatorName}` });

@@ -31,7 +31,7 @@ const startServer = async () => {
       // Synchronize chronological REQ-FE###, QUO-FE###, TRI-FE### IDs
       const { migrateLegacyIdentifiers } = require('./services/migrateIdentifiers');
       await migrateLegacyIdentifiers();
-      // Token price is $10 (R-069): replace the old $15 default and its bundles where they were never changed
+      // Token price is €10 (R-069): replace old defaults and $ bundles where they were never changed
       try {
         const CuratorTierConfig = require('./models/CuratorTierConfig');
         await CuratorTierConfig.updateMany(
@@ -39,11 +39,18 @@ const startServer = async () => {
           { $set: { 'tokenRules.pricePerToken': 10 } }
         );
         await CuratorTierConfig.updateMany(
-          { 'tokenRules.bundles': '15 · $200 / 25 · $310 / 50 · $560' },
-          { $set: { 'tokenRules.bundles': '15 · $135 / 25 · $210 / 50 · $375' } }
+          { 'tokenRules.bundles': { $in: ['15 · $200 / 25 · $310 / 50 · $560', '15 · $135 / 25 · $210 / 50 · $375'] } },
+          { $set: { 'tokenRules.bundles': '15 · €135 / 25 · €210 / 50 · €375' } }
         );
       } catch (e) {
         logger.warn(`Token price update skipped: ${e.message}`);
+      }
+      try {
+        const Aircraft = require('./models/Aircraft');
+        const { syncFleetFixes } = require('./seed/fleetData');
+        await syncFleetFixes(Aircraft);
+      } catch (e) {
+        logger.warn(`Fleet sync skipped: ${e.message}`);
       }
     } catch (seedErr) {
       logger.warn('Auto-seed check notice: ' + seedErr.message);

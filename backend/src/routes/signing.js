@@ -549,7 +549,7 @@ deskRouter.post('/:id/wet-signed', authorize('super_admin', 'admin', 'operations
         ref,
         title: `Signed agreement to confirm · ${ref}`,
         text: `${req.user.name || req.user.email} uploaded the signed ${ref}${receivedVia ? ` (received via ${receivedVia})` : ''}. Confirm it to book the trip.`,
-        link: `/quotes/${encodeURIComponent(doc.id || doc._id)}`,
+        link: `/quotes/${require('../services/curatorPortalService').quoteSlug(doc)}`,
         priority: 'high',
       });
     } catch {

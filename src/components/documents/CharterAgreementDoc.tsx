@@ -57,8 +57,10 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
   const cur = pricing.currency;
   const party = clientParty(booking);
   const number = agreementNo(booking);
-  const signed = Boolean(booking.isContractSigned || booking.isBooked);
-  const signedDate = fmtDate(booking.contractSignedDate || (signed ? booking.contractDate : ""));
+  const clientSig: any = (booking as any).contractSignature || null;
+  const wetSig: any = (booking as any).wetSignature || null;
+  const signed = Boolean(booking.isContractSigned || clientSig?.signedAt || wetSig?.confirmedAt);
+  const signedDate = fmtDate(booking.contractSignedDate || clientSig?.signedAt || wetSig?.confirmedAt || "");
   const issued = fmtDate((booking as any).quoteSentAt || booking.contractDate || booking.createdAt);
   const opts = docOptions(booking);
   const rows = serviceRows(booking);
@@ -105,8 +107,6 @@ export default function CharterAgreementDoc({ booking }: CharterAgreementDocProp
       </span>
     );
   };
-  const clientSig: any = (booking as any).contractSignature || null;
-  const wetSig: any = (booking as any).wetSignature || null;
   // Signed by hand (wet copy uploaded and confirmed by the desk): never recorded as an online signature (P1-8)
   const wetSigned = Boolean(clientSig?.method === "wet" || (wetSig?.confirmedAt && !clientSig?.signatureImage && clientSig?.method !== "online"));
   const stamp = signed ? (

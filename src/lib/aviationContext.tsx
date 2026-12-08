@@ -1168,7 +1168,53 @@ export function AviationProvider({ children }: { children: React.ReactNode }) {
       api.clients.list({ limit: 100 })
         .then((res) => {
           if (res?.clients && res.clients.length > 0) {
-            setClients(res.clients.map((c: any) => ({ ...c, id: c.id || c._id })));
+            const list = res.clients.map((c: any) => ({ ...c, id: c.id || c._id }));
+            setClients(list);
+            // Also ensure Curator/backend Client records exist in accounts so Request detail and Builder resolve linked accounts
+            setAccounts((prev) => {
+              const lower = (v: any) => String(v || "").toLowerCase().trim();
+              const next = [...prev];
+              list.forEach((c: any) => {
+                const cId = String(c.id || c._id || "");
+                const cNo = String(c.accountNumber || "");
+                const cMail = lower(c.email);
+                const cName = lower(c.companyName || c.fullName);
+                const exists = next.some(
+                  (a: any) =>
+                    (cId && (String(a.id) === cId || String(a._id || "") === cId)) ||
+                    (cNo && String(a.accountNumber || "") === cNo) ||
+                    (cMail && lower(a.email) === cMail) ||
+                    (cName && lower(a.name) === cName)
+                );
+                if (!exists) {
+                  next.push({
+                    id: cId || cNo || `client-${cMail}`,
+                    accountNumber: cNo || (cId ? `ACC-${cId.slice(-6).toUpperCase()}` : ""),
+                    name: c.companyName || c.fullName || c.email || "Client",
+                    accountType: c.clientType === "person" ? "individual" : "entity",
+                    country: c.cityPostalCountry || "",
+                    email: c.email || "",
+                    phone: c.whatsapp || c.phone || "",
+                    billingAddress: c.streetAddress || "",
+                    authorizedPersons: Array.isArray(c.authorisedPersons) && c.authorisedPersons.length
+                      ? c.authorisedPersons.map((p: any, i: number) => ({
+                          id: p.id || `auth-${i}`,
+                          fullName: p.name || p.fullName || "",
+                          email: p.email || "",
+                          phone: p.phone || "",
+                          role: p.role || "owner"
+                        }))
+                      : c.authorisedPersonName || c.fullName
+                        ? [{ id: "auth-0", fullName: c.authorisedPersonName || c.fullName, email: c.email || "", phone: c.phone || "", role: "owner" }]
+                        : [],
+                    isAgent: false,
+                    totalBookings: c.totalBookings || 0,
+                    createdAt: c.createdAt || new Date().toISOString()
+                  } as any);
+                }
+              });
+              return next;
+            });
           }
         })
         .catch(() => {});

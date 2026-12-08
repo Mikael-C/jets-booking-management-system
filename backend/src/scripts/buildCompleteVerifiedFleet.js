@@ -53,9 +53,10 @@ const RAW_AIRCRAFT_FILES = {
     exteriors: [
       'HondaJet Ryabtsev.jpg',
       'HondaJetFormation.jpg',
-      'VH-PNM Embraer 500 Phenom 100 (6485946457).jpg',
+      'Deurne Cessna Citation Mustang.JPG',
       'N600HT Embraer EMB-500 Phenom 100 s-n 50000036 (34669037592).jpg',
       '45 (R) Squadron, Embraer Phenom 100 MOD 45164817.jpg',
+      'Cessna Citation Mustang N1693L.jpg',
     ],
     cabins: [
       'Citation Mustang Int.jpg',
@@ -113,8 +114,9 @@ const RAW_AIRCRAFT_FILES = {
 
   midsize: {
     exteriors: [
-      'Untitled Learjet 60 ES-III.jpg',
-      'EBACE 2023, Le Grand-Saconnex (EB237617).jpg',
+      'Antwerp NetJets Europe Cessna Citation Latitude CS-LAS.jpg',
+      'Cessna Citation Sovereign N990H FDK MD1.jpg',
+      'Raytheon Hawker-800XP.jpg',
     ],
     cabins: [
       'Cessna Citation Sovereign interior.jpg',
@@ -132,9 +134,8 @@ const RAW_AIRCRAFT_FILES = {
 
   'super-midsize': {
     exteriors: [
-      'Gulfstream G280, EBACE 2018, Le Grand-Saconnex (BL7C0664).jpg',
-      'Gulfstream G280, EBACE 2018, Le Grand-Saconnex (BL7C0663).jpg',
-      'Gulfstream G280, EBACE 2018, Le Grand-Saconnex (BL7C0660).jpg',
+      'Bombardier Challenger 350 N1980Z.jpg',
+      'Netjets Bombardier Challenger 350 N757QS BWI MD1.jpg',
       'Gulfstream G280, EBACE 2018, Le Grand-Saconnex (BL7C0637).jpg',
     ],
     cabins: [
@@ -175,7 +176,7 @@ const RAW_AIRCRAFT_FILES = {
       'Dassault Falcon 8X F-WWQA Bourget 2017 n2.jpg',
       'Dassault Falcon 8X F-WWQA Bourget 2017 n3.jpg',
       'Dassault Falcon 8X, Paris Air Show 2019, Le Bourget (SIAE8623).jpg',
-      'Global 7500, EBACE 2018, Le Grand-Saconnex (BL7C0584).jpg',
+      'VistaJet - Bombardier BD-700-1A10 Global 6000 - 9H-VJW - Zurich International Airport-5278.jpg',
     ],
     cabins: [
       'Gulfstream G650ER, EBACE 2018, Le Grand-Saconnex (BL7C0752).jpg',

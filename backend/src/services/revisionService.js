@@ -68,8 +68,11 @@ function servicesOf(b) {
   (b.tripServices || [])
     .filter((s) => s && s.status !== 'cancelled')
     .forEach((s) => {
+      const veh = s.vehicle ? (String(s.vehicle).toLowerCase() === 'luxury' ? 'limousine' : String(s.vehicle).toLowerCase()) : '';
       const base =
-        { limousine: 'VIP limousine', helicopter: 'Helicopter transfer', catering: 'Catering' }[s.type] || s.title || s.name || 'Service';
+        s.type === 'limousine'
+          ? `Ground transfer${veh ? ` · ${veh}` : ''}`
+          : { helicopter: 'Helicopter transfer', catering: 'Catering' }[s.type] || s.title || s.name || 'Service';
       const timing = s.timing ? (s.timing === 'both' ? ' on arrival and departure' : ` on ${s.timing}`) : '';
       const name = `${base}${timing}${s.airport ? ` ${s.airport}` : ''}`.trim();
       names.set(name, Number(s.included ? 0 : s.clientPrice) || 0);

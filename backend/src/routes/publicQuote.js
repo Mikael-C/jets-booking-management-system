@@ -84,7 +84,7 @@ router.post('/:token/choose', async (req, res) => {
     ref,
     title: `Recheck availability · ${ref} · option ${letter} (direct client)`,
     text: `${by} chose option ${letter} (${opt.aircraftName || ''}). Recheck the aircraft, then send the agreement.`,
-    link: `/quotes/${encodeURIComponent(nb.id || nb._id)}`,
+    link: `/quotes/quo-${tokenOf(nb).toLowerCase()}-${pad3(nb.quoteVersion)}`,
     email: true,
     priority: 'high'
   }).catch(() => {});

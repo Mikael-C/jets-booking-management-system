@@ -334,7 +334,13 @@ export function documentPricing(b: Booking, cardFeePercent = 3.5): DocPricing {
     services = (b.tripServices || [])
       .filter((s: any) => s && s.status !== "cancelled")
       .map((s: any) => {
-        const base = s.title || { limousine: "VIP limousine", helicopter: "Helicopter transfer", catering: "Catering" }[s.type as string] || "Service";
+        const veh = s.vehicle ? (String(s.vehicle).toLowerCase() === "luxury" ? "limousine" : String(s.vehicle).toLowerCase()) : "";
+        const base =
+          s.title ||
+          (s.type === "limousine"
+            ? `Ground transfer${veh ? ` · ${veh}` : ""}`
+            : { helicopter: "Helicopter transfer", catering: "Catering" }[s.type as string]) ||
+          "Service";
         const leg = s.legNumber ? ` · leg ${s.legNumber}` : "";
         const when = s.timing ? ` ${s.timing}` : "";
         const amount = s.included ? 0 : round2(s.clientPrice);

@@ -82,6 +82,7 @@ const statusPill = (status: WeaponClearanceLine["status"]) =>
 
 export default function TripPassengersTab({ trip, contacts, onSave, userName }: TripPassengersTabProps) {
   const legs = trip.legs || [];
+  const isCancelled = Boolean(trip.isCancelled || trip.status === "cancelled" || (trip as any).tripCancellation);
   const sameManifest = trip.sameManifestAllLegs ?? true;
   const [manifestLeg, setManifestLeg] = useState(0);
   const [weaponLeg, setWeaponLeg] = useState(0);
@@ -502,7 +503,8 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
         <LegPassengersPanel
           legs={legView.legs}
           people={legView.people}
-          canEdit={!trip.isCancelled}
+          canEdit={!isCancelled}
+          isCancelled={isCancelled}
           onCreateContact={createPassengerContact}
           onSave={(people, what) => {
             const synced = syncPeopleToContacts(people);
@@ -659,6 +661,8 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
                           {info.documentType || "Passport"}
                           <div className="font-mono text-[13px]">{maskDocument(info.documentNumber)}</div>
                         </div>
+                      ) : isCancelled ? (
+                        <span className="text-slate-400">—</span>
                       ) : (
                         <span className="text-amber-700">▲ No document</span>
                       )}
@@ -667,7 +671,9 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
                     <td className="px-3 py-3 text-slate-800 whitespace-nowrap">{info.documentNumber ? info.expires || "—" : "—"}</td>
                     <td className="px-3 py-3">
                       <div className="flex items-center justify-between gap-2">
-                        {info.complete ? (
+                        {isCancelled ? (
+                          <span className="text-[12px] font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">Cancelled</span>
+                        ) : info.complete ? (
                           <span className="text-[12px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">Complete</span>
                         ) : info.documentNumber ? (
                           <span className="text-[12px] font-semibold text-amber-800 bg-[#FCEFD2] px-2.5 py-1 rounded-full whitespace-nowrap">
@@ -722,6 +728,8 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
                         {pet.docLabel}
                         <div className="font-mono text-[13px]">{maskDocument(pet.doc)}</div>
                       </div>
+                    ) : isCancelled ? (
+                      <span className="text-slate-400">—</span>
                     ) : (
                       <span className="text-amber-700">
                         ▲ No document
@@ -732,7 +740,9 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
                   <td className="px-3 py-3 text-slate-800">—</td>
                   <td className="px-3 py-3 text-slate-800">—</td>
                   <td className="px-3 py-3">
-                    {pet.complete ? (
+                    {isCancelled ? (
+                      <span className="text-[12px] font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">Cancelled</span>
+                    ) : pet.complete ? (
                       <span className="text-[12px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">Complete</span>
                     ) : (
                       <span className="text-[12px] font-semibold text-amber-800 bg-[#FCEFD2] px-2.5 py-1 rounded-full whitespace-nowrap">

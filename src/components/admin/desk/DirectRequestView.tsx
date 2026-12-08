@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { api, type DirectRequest, type StaffRow } from "@/lib/api";
 import { useCrumb } from "@/components/layout/AppShell";
 import { Ref, KV, MoreMenu, Thread } from "@/components/ui/proto";
+import { extractFeToken, quotePathFromRef } from "@/lib/idGenerator";
 import { DeskModal } from "./deskUi";
 import { toast } from "@/components/ui/Toaster";
 
@@ -60,7 +61,7 @@ export default function DirectRequestView({ id }: { id: string }) {
   const sym = (c: string) => (c === "EUR" ? "€" : c === "GBP" ? "£" : c === "CHF" ? "CHF" : "$");
   const dates = d.returnDate ? `${day(d.flightDate)} – ${day(d.returnDate)}` : day(d.flightDate);
   const quoted = d.status === "completed" || Boolean(d.quoteGroupId);
-  const quoteHref = d.quoteGroupId || d.tripId ? `/quotes/${encodeURIComponent(String(d.quoteGroupId || d.tripId).replace(/^TRI-/, "QUO-"))}` : "";
+  const quoteHref = d.quoteGroupId || d.tripId ? quotePathFromRef(String(d.quoteGroupId || d.tripId)) : "";
 
   const decline = async () => {
     if (!window.confirm(`Decline ${d.ref}? ${d.deposit.amount ? "Refund the deposit to the client separately." : ""}`)) return;

@@ -258,14 +258,19 @@ router.get('/contracts', async (req, res) => {
     const s = String(b.status || '').toLowerCase();
     const qs = String(b.quoteStatus || '').toLowerCase();
     const booked = isBooked(b);
-    const sent = booked || ['sent', 'accepted', 'viewed'].includes(qs) || ['quote_sent', 'contract_sent', 'client_review'].includes(s);
+    const signed = Boolean(
+      b.isContractSigned ||
+      (b.contractSignature && b.contractSignature.signedAt) ||
+      (b.wetSignature && b.wetSignature.confirmedAt)
+    );
+    const sent = signed || booked || ['sent', 'accepted', 'viewed'].includes(qs) || ['quote_sent', 'contract_sent', 'client_review'].includes(s);
     if (!sent) return;
     if (b.isCancelled && !booked) return;
     const t = tripToken(b);
     const v = versionOf(b);
     const exp = b.quoteExpirationDate ? new Date(b.quoteExpirationDate) : null;
-    const expired = !booked && exp && !isNaN(exp.getTime()) && exp.getTime() < now;
-    const sentAt = b.quoteSentAt || b.contractSentAt || b.createdAt;
+    const expired = !signed && !booked && exp && !isNaN(exp.getTime()) && exp.getTime() < now;
+    const sentAt = b.quoteSentAt || b.contractSentAt || b.agreementSentAt || b.createdAt;
     rows.push({
       id: b.id || String(b._id),
       bookingId: b.id || String(b._id),
@@ -277,10 +282,15 @@ router.get('/contracts', async (req, res) => {
       currency: (b.pricing && b.pricing.currency) || 'EUR',
       sentAt: sentAt ? new Date(sentAt).toISOString() : null,
       sentVia: b.agentName ? 'Curator' : 'Client',
-      signedAt: booked ? toIsoFromGerman(b.contractSignedDate || b.contractDate) || (b.updatedAt ? new Date(b.updatedAt).toISOString() : null) : null,
-      signedVia: booked ? (b.contractSignedBy ? `${b.contractSignedBy}` : 'e-sign') : '',
+      signedAt: signed
+        ? (b.contractSignature && b.contractSignature.signedAt) ||
+          (b.wetSignature && b.wetSignature.confirmedAt) ||
+          toIsoFromGerman(b.contractSignedDate || b.contractDate) ||
+          (b.updatedAt ? new Date(b.updatedAt).toISOString() : null)
+        : null,
+      signedVia: signed ? (b.contractSignedBy ? `${b.contractSignedBy}` : 'e-sign') : '',
       termsVersion: b.termsVersion || 'T&C v1.0',
-      status: booked ? 'signed' : expired ? 'expired' : 'awaiting'
+      status: signed ? 'signed' : expired ? 'expired' : 'awaiting'
     });
   });
   res.json({ success: true, data: rows });
@@ -317,9 +327,10 @@ router.get('/flight-briefs', async (req, res) => {
     const legs = (b.legs || []).filter((l) => !l.isCancelled);
     const leg = legs[0] || {};
     const dep = firstDeparture(b);
-    const missingPassports = (leg.passengers || []).filter((p) => !hasDoc(p)).length;
-    const missingReg = legs.some((l) => !l.aircraftRegistration || !l.flightNumber);
-    const weaponPending = legs.some((l) => l.weapons && l.weapons.onBoard && (l.weapons.clearances || []).some((c) => c.status !== 'cleared'));
+    const isCancelled = Boolean(b.isCancelled || b.status === 'cancelled' || b.tripCancellation);
+    const missingPassports = isCancelled ? 0 : (leg.passengers || []).filter((p) => !hasDoc(p)).length;
+    const missingReg = isCancelled ? false : legs.some((l) => !l.aircraftRegistration || !l.flightNumber);
+    const weaponPending = isCancelled ? false : legs.some((l) => l.weapons && l.weapons.onBoard && (l.weapons.clearances || []).some((c) => c.status !== 'cleared'));
     const readiness = [];
     if (missingPassports) readiness.push(`${missingPassports} passport${missingPassports === 1 ? '' : 's'}`);
     if (missingReg) readiness.push('Reg / flight no.');

@@ -253,6 +253,8 @@ export function announceCountsChanged() {
     countsTimer = null;
     window.dispatchEvent(new Event("orbelo-badges-changed"));
     window.dispatchEvent(new Event("curator-messages-changed"));
+    window.dispatchEvent(new Event("curator-data-changed"));
+    window.dispatchEvent(new Event("curator-tokens-changed"));
     window.dispatchEvent(new Event("orbelo-notifications-changed"));
   }, 700);
 }
@@ -718,6 +720,8 @@ export const api = {
     get: (id: string) => request<{ success: boolean; data: CuratorChannel }>(`/curators/${encodeURIComponent(id)}`),
     update: (id: string, patch: { tier?: string; city?: string; ownerStaffId?: string | null; standinStaffId?: string | null }) =>
       request<{ success: boolean; data: { changed: boolean; changes?: string[] } }>(`/curators/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }),
+    topUp: (id: string, body: { tokens: number; reason?: string }) =>
+      request<{ success: boolean; data: { id: string; tokens: number; added: number } }>(`/curators/${encodeURIComponent(id)}/tokens`, { method: "POST", body: JSON.stringify(body) }),
     absences: (staffId: string, absences: { from: string; to: string; note?: string }[]) =>
       request<{ success: boolean; data: { absences: StaffAbsence[] } }>(`/curators/staff/${encodeURIComponent(staffId)}/absences`, { method: "PUT", body: JSON.stringify({ absences }) }),
     dutyRota: () => request<{ success: boolean; data: { staffIds: string[] } }>("/curators/duty-rota"),

@@ -12,8 +12,6 @@ import {
   computeFlightMinutes,
   fboLabel,
   fbosFor,
-  formatClock,
-  formatDay,
   formatDuration,
   formatLegDate,
   formatMoney,
@@ -36,6 +34,8 @@ interface TripItineraryTabProps {
   onOpenBrief: (bookingForBrief: Booking) => void;
   /** Notifies the Curator that a brief was generated. */
   onSendBriefToCurator: (legNumbers: number[]) => void;
+  /** Navigates to History where the full activity log lives. */
+  onReviewChanges?: () => void;
   userName: string;
   companyName: string;
   briefNumber: string;
@@ -87,6 +87,7 @@ export default function TripItineraryTab({
   onSave,
   onOpenBrief,
   onSendBriefToCurator,
+  onReviewChanges,
   userName,
   companyName,
   briefNumber
@@ -98,9 +99,7 @@ export default function TripItineraryTab({
     (trip.legs || []).map((l, i) => (l.aircraftRegistration && l.flightNumber ? i : -1)).filter((i) => i >= 0)
   );
   const [briefWarning, setBriefWarning] = useState<{ mode: "open" | "send"; issues: string[] } | null>(null);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<string | null>(null);
-  const activityRef = useRef<HTMLDivElement>(null);
   const fileInputs = useRef<Record<number, HTMLInputElement | null>>({});
 
   // Keep in step with the saved trip (another tab, a revision, or the backend)
@@ -499,27 +498,8 @@ export default function TripItineraryTab({
     generateBrief("send", false, lastLegs.length > 0 ? lastLegs : legs.map((_, i) => i));
   };
 
-  // ---------- activity groups ----------
-  const activityView = useMemo(() => {
-    type Item = { kind: "group"; key: string; day: string; entries: ItineraryActivityEntry[] } | { kind: "single"; entry: ItineraryActivityEntry };
-    const items: Item[] = [];
-    activity.forEach((a) => {
-      if (a.group === "time_fbo") {
-        const day = formatDay(a.at);
-        const last = items[items.length - 1];
-        if (last && last.kind === "group" && last.day === day) last.entries.push(a);
-        else items.push({ kind: "group", key: `${day}-${a.id}`, day, entries: [a] });
-      } else {
-        items.push({ kind: "single", entry: a });
-      }
-    });
-    return items;
-  }, [activity]);
-
   const reviewChanges = () => {
-    const first = activityView.find((i) => i.kind === "group");
-    if (first && first.kind === "group") setOpenGroups((prev) => ({ ...prev, [first.key]: true }));
-    activityRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (onReviewChanges) onReviewChanges();
   };
 
   if (legs.length === 0) {
@@ -968,52 +948,6 @@ export default function TripItineraryTab({
             warning before generating.
           </span>
         </div>
-      </div>
-
-      {/* Activity */}
-      <div ref={activityRef} className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-2xs scroll-mt-6">
-        <h3 className="text-[17px] font-bold text-slate-900 m-0 mb-3">Activity</h3>
-        {activityView.length === 0 && <p className="text-[14px] text-slate-500 m-0">No changes yet.</p>}
-        <div className="space-y-3">
-          {activityView.map((item, i) => {
-            if (item.kind === "group") {
-              const open = openGroups[item.key] ?? i === 0;
-              return (
-                <div key={item.key} className="border border-slate-200 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setOpenGroups((prev) => ({ ...prev, [item.key]: !open }))}
-                    className="w-full text-left px-3.5 py-2.5 text-[15px] text-slate-900"
-                  >
-                    <span className="inline-block w-4">{open ? "▾" : "▸"}</span>
-                    <strong>
-                      Time and FBO changes · {item.day} · {item.entries.length} {item.entries.length === 1 ? "change" : "changes"}
-                    </strong>{" "}
-                    <span className="text-[13px] text-slate-500">· saved, no new version</span>
-                  </button>
-                  {open && (
-                    <div className="px-3.5 pb-3 space-y-1">
-                      {item.entries.map((e) => (
-                        <div key={e.id} className="text-[13px] text-slate-500">
-                          {formatClock(e.at)} · {e.by} · {e.text}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            }
-            return (
-              <div key={item.entry.id} className="text-[15px] text-slate-800">
-                {formatStamp(item.entry.at)} · {item.entry.text}
-              </div>
-            );
-          })}
-        </div>
-        <p className="text-[12px] text-slate-500 mt-4 mb-0">
-          Changing the date of a leg creates a new version. Same-day time changes are saved and grouped here; documents always print
-          the current time only.
-        </p>
       </div>
     </div>
   );

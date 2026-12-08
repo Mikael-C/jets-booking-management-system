@@ -81,10 +81,23 @@ const findBooking = async (id) => {
       if (doc) return doc;
     } catch {}
   }
-  return await Booking.findOne({
+  const direct = await Booking.findOne({
     $or: [{ id: id }, { tripId: id }, { quoteId: id }, { bookingRevisionId: id }, { tripNumber: id }, { quoteReference: id }, { invoiceNumber: id }],
     isDeleted: false,
   });
+  if (direct) return direct;
+  // Support canonical document URLs like "quo-fe6460-003"
+  const m = String(id).trim().match(/^(?:QUO|TRI|CA|FB)-([A-Z]{2}\d{3,6})(?:-(\d{1,3}))?$/i);
+  if (m) {
+    const token = m[1].toUpperCase();
+    const q = { tripId: new RegExp(`^TRI-${token}$`, 'i'), isDeleted: false };
+    if (m[2]) {
+      const byVer = await Booking.findOne({ ...q, quoteVersion: Number(m[2]) });
+      if (byVer) return byVer;
+    }
+    return await Booking.findOne(q).sort({ quoteVersion: -1, createdAt: -1 });
+  }
+  return null;
 };
 
 const getQuoteFamilyStem = (booking) => {

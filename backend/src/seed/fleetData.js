@@ -754,29 +754,11 @@ const RAW_FLEET_DEFINITIONS = [
     ],
   },
 
-  // ─── 5. SUPER-LIGHT JETS (20 aircraft) ─────────────────────
+  // ─── 5. SUPER-LIGHT JETS ───────────────────────────────────
   {
     category: 'super-light',
     categoryLabel: 'Super Light',
     aircraft: [
-      {
-        name: 'Cessna Citation XLS+', manufacturer: 'Cessna',
-        tagline: 'Stand-up comfort with light jet runway versatility.',
-        description: 'The world bestselling business jet cabin with fully articulating leather captain seats and private vanity lavatory.',
-        passengers: 9, range: 2100, cruiseSpeedKtas: 441, maxAltitudeFt: 45000,
-        cabinHeightM: '1.73 m', cabinWidthM: '1.68 m', cabinLengthM: '5.64 m', baggageVolumeCuFt: 90,
-        pricePerHour: 4200, toilette: true, fullStandupCabin: true, fullGalley: false, sleepingBeds: 0,
-        yearManufactured: 2021, yearRefurbished: 2025,
-      },
-      {
-        name: 'Cessna Citation XLS Gen2', manufacturer: 'Cessna',
-        tagline: 'Next generation of the legendary XLS with wireless cabin management.',
-        description: 'Dynamic LED accent lighting, wireless charging pedestals, and upgraded ergonomic seating.',
-        passengers: 9, range: 2100, cruiseSpeedKtas: 441, maxAltitudeFt: 45000,
-        cabinHeightM: '1.73 m', cabinWidthM: '1.68 m', cabinLengthM: '5.64 m', baggageVolumeCuFt: 90,
-        pricePerHour: 4500, toilette: true, fullStandupCabin: true, fullGalley: false, sleepingBeds: 0,
-        yearManufactured: 2023, yearRefurbished: 2025,
-      },
       {
         name: 'Pilatus PC-24 Super Versatile Jet', manufacturer: 'Pilatus Aircraft',
         tagline: 'The crystal of Swiss engineering with cargo pallet door and unpaved runway capability.',
@@ -812,15 +794,6 @@ const RAW_FLEET_DEFINITIONS = [
         cabinHeightM: '1.70 m', cabinWidthM: '1.45 m', cabinLengthM: '5.20 m', baggageVolumeCuFt: 42,
         pricePerHour: 3800, toilette: true, fullStandupCabin: false, fullGalley: false, sleepingBeds: 0,
         yearManufactured: 2016, yearRefurbished: 2023,
-      },
-      {
-        name: 'Cessna Citation Excel', manufacturer: 'Cessna',
-        tagline: 'The aircraft that defined the super light business jet category.',
-        description: 'Spacious stand-up cabin with six individual captain chairs and a two-place divan.',
-        passengers: 8, range: 1840, cruiseSpeedKtas: 433, maxAltitudeFt: 45000,
-        cabinHeightM: '1.73 m', cabinWidthM: '1.68 m', cabinLengthM: '5.64 m', baggageVolumeCuFt: 80,
-        pricePerHour: 3700, toilette: true, fullStandupCabin: true, fullGalley: false, sleepingBeds: 0,
-        yearManufactured: 2015, yearRefurbished: 2022,
       },
       {
         name: 'Hawker 750', manufacturer: 'Hawker Beechcraft',
@@ -930,6 +903,41 @@ const RAW_FLEET_DEFINITIONS = [
         pricePerHour: 3350, toilette: true, fullStandupCabin: false, fullGalley: false, sleepingBeds: 0,
         yearManufactured: 2018, yearRefurbished: 2023,
       },
+    ],
+  },
+
+  // ─── 6. MID-SIZE JETS ──────────────────────────────────────
+  {
+    category: 'midsize',
+    categoryLabel: 'Mid-Size',
+    aircraft: [
+      {
+        name: 'Cessna Citation XLS+', manufacturer: 'Cessna',
+        tagline: 'Stand-up comfort with midsize cabin refinement.',
+        description: 'The world bestselling business jet cabin with fully articulating leather captain seats and private vanity lavatory.',
+        passengers: 9, range: 2100, cruiseSpeedKtas: 441, maxAltitudeFt: 45000,
+        cabinHeightM: '1.73 m', cabinWidthM: '1.68 m', cabinLengthM: '5.64 m', baggageVolumeCuFt: 90,
+        pricePerHour: 4200, toilette: true, fullStandupCabin: true, fullGalley: false, sleepingBeds: 0,
+        yearManufactured: 2021, yearRefurbished: 2025,
+      },
+      {
+        name: 'Cessna Citation XLS Gen2', manufacturer: 'Cessna',
+        tagline: 'Next generation of the legendary XLS with wireless cabin management.',
+        description: 'Dynamic LED accent lighting, wireless charging pedestals, and upgraded ergonomic seating.',
+        passengers: 9, range: 2100, cruiseSpeedKtas: 441, maxAltitudeFt: 45000,
+        cabinHeightM: '1.73 m', cabinWidthM: '1.68 m', cabinLengthM: '5.64 m', baggageVolumeCuFt: 90,
+        pricePerHour: 4500, toilette: true, fullStandupCabin: true, fullGalley: false, sleepingBeds: 0,
+        yearManufactured: 2023, yearRefurbished: 2025,
+      },
+      {
+        name: 'Cessna Citation Excel', manufacturer: 'Cessna',
+        tagline: 'The aircraft that defined the Citation midsize business jet lineage.',
+        description: 'Spacious stand-up cabin with six individual captain chairs and a two-place divan.',
+        passengers: 8, range: 1840, cruiseSpeedKtas: 433, maxAltitudeFt: 45000,
+        cabinHeightM: '1.73 m', cabinWidthM: '1.68 m', cabinLengthM: '5.64 m', baggageVolumeCuFt: 80,
+        pricePerHour: 3700, toilette: true, fullStandupCabin: true, fullGalley: false, sleepingBeds: 0,
+        yearManufactured: 2015, yearRefurbished: 2022,
+      },
       {
         name: 'Cessna Citation XLS', manufacturer: 'Cessna',
         tagline: 'Stand-up headroom and excellent transcontinental short-runway capability.',
@@ -939,14 +947,6 @@ const RAW_FLEET_DEFINITIONS = [
         pricePerHour: 3900, toilette: true, fullStandupCabin: true, fullGalley: false, sleepingBeds: 0,
         yearManufactured: 2016, yearRefurbished: 2023,
       },
-    ],
-  },
-
-  // ─── 6. MID-SIZE JETS (20 aircraft) ─────────────────────────
-  {
-    category: 'midsize',
-    categoryLabel: 'Mid-Size',
-    aircraft: [
       {
         name: 'Cessna Citation Latitude', manufacturer: 'Cessna',
         tagline: 'The widest, most comfortable flat-floor midsize cabin in its class.',
@@ -1954,7 +1954,58 @@ function getFullFleet() {
   return fullFleet;
 }
 
+const BAD_EXTERIOR_PATTERNS = [
+  'VH-PNM_Embraer_500_Phenom_100',
+  'EB190457',
+  'EB237617',
+  'BL7C0664',
+  'BL7C0663',
+  'BL7C0660',
+  'BL7C0584',
+];
+
+const CITATION_MIDSIZE_NAMES = [
+  'Cessna Citation XLS+',
+  'Cessna Citation XLS Gen2',
+  'Cessna Citation Excel',
+  'Cessna Citation XLS',
+];
+
+/**
+ * Idempotently sync Citation XLS/Excel categories and replace non-exterior photos in DB.
+ */
+async function syncFleetFixes(AircraftModel) {
+  const byName = new Map(getFullFleet().map((r) => [r.name, r]));
+  await AircraftModel.updateMany(
+    { name: { $in: CITATION_MIDSIZE_NAMES }, category: { $ne: 'midsize' } },
+    { $set: { category: 'midsize', categoryLabel: 'Mid-Size' } }
+  );
+  const badRegex = new RegExp(BAD_EXTERIOR_PATTERNS.join('|'));
+  const toFix = await AircraftModel.find({
+    $or: [{ imageExterior: badRegex }, { name: { $in: CITATION_MIDSIZE_NAMES } }],
+  }).select('_id name imageExterior images');
+  const ops = [];
+  for (const doc of toFix) {
+    const clean = byName.get(doc.name);
+    if (!clean) continue;
+    const set = {};
+    if (badRegex.test(doc.imageExterior || '')) {
+      set.imageExterior = clean.imageExterior;
+      set.images = clean.images;
+    }
+    if (CITATION_MIDSIZE_NAMES.includes(doc.name)) {
+      set.category = 'midsize';
+      set.categoryLabel = 'Mid-Size';
+    }
+    if (Object.keys(set).length) {
+      ops.push({ updateOne: { filter: { _id: doc._id }, update: { $set: set } } });
+    }
+  }
+  if (ops.length) await AircraftModel.bulkWrite(ops);
+}
+
 module.exports = {
   RAW_FLEET_DEFINITIONS,
   getFullFleet,
+  syncFleetFixes,
 };

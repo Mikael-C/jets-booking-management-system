@@ -116,6 +116,26 @@ export function formatDay(iso?: string): string {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+export type ActivityGroupViewItem =
+  | { kind: "group"; key: string; day: string; entries: ItineraryActivityEntry[] }
+  | { kind: "single"; entry: ItineraryActivityEntry };
+
+/** Groups consecutive same-day time/FBO activity entries into collapsible day buckets. */
+export function groupActivityEntries(activity: ItineraryActivityEntry[]): ActivityGroupViewItem[] {
+  const items: ActivityGroupViewItem[] = [];
+  activity.forEach((a) => {
+    if (a.group === "time_fbo") {
+      const day = formatDay(a.at);
+      const last = items[items.length - 1];
+      if (last && last.kind === "group" && last.day === day) last.entries.push(a);
+      else items.push({ kind: "group", key: `${day}-${a.id}`, day, entries: [a] });
+    } else {
+      items.push({ kind: "single", entry: a });
+    }
+  });
+  return items;
+}
+
 export function currencySymbol(currency?: string): string {
   return currency === "USD" ? "$" : currency === "GBP" ? "£" : currency === "CHF" ? "CHF" : "€";
 }

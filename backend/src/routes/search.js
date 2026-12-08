@@ -83,7 +83,7 @@ router.get('/', async (req, res) => {
       g.items.push({ type: 'trip', version: v, ref: `TRI-${c}-${v}`, label: who, href: `/trips/${c}/itinerary` });
       g.items.push({ type: 'agreement', version: v, ref: `CA-${c}-${v}`, label: 'Charter agreement', href: `/trips/${c}/documents` });
     } else {
-      g.items.push({ type: 'quote', version: v, ref: `QUO-${c}-${v}`, label: who, href: `/quotes/${encodeURIComponent(b.id || b._id)}` });
+      g.items.push({ type: 'quote', version: v, ref: `QUO-${c}-${v}`, label: who, href: `/quotes/quo-${c.toLowerCase()}-${v}` });
     }
     (Array.isArray(b.invoices) ? b.invoices : []).forEach((i) => {
       if (i && i.number) g.items.push({ type: 'invoice', ref: i.number, label: 'Invoice', href: `/trips/${c}/accounting` });

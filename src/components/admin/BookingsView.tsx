@@ -96,7 +96,8 @@ export default function BookingsView() {
       const isPaid = latest.paymentStatus === "fully_paid";
       const isPartiallyPaid = (latest.paymentStatus as string) === "deposit_paid" || (latest.paymentStatus as string) === "partially_paid";
       const totalPax = leg?.paxCount || leg?.passengers?.length || 4;
-      const missingPax = leg?.passengers?.filter((p) => !p.passportNumber || p.passportNumber.length < 5).length || 0;
+      const isCancelled = Boolean(latest.isCancelled || latest.status === "cancelled" || (latest as any).tripCancellation);
+      const missingPax = isCancelled ? 0 : (leg?.passengers?.filter((p) => !p.passportNumber || p.passportNumber.length < 5).length || 0);
 
       const feToken = extractFeToken(latest.tripId || latest.tripNumber || latest.id) || rootId.replace(/^TRI-/, "");
       const vNum = latest.quoteVersion || versions.length || 1;

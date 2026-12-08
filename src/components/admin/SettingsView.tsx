@@ -1068,10 +1068,10 @@ export default function SettingsView() {
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold font-display text-[var(--ink)] m-0">
-                  Broker Tokenomics & Bundles
+                  Orbelo Token Rules &amp; Bundles
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Tokens deducted on agent request submissions (1 token/request) and bundle top-up purchase prices.
+                  Tokens deducted on Curator request submissions (1 token per leg) and € bundle top-up prices.
                 </p>
               </div>
 
