@@ -39,6 +39,10 @@ function summary(doc, token, settings) {
   if (!inv) return null;
   const bank = companyBank(settings, l.currency) || { accountHolder: '', bankName: '', iban: '', bic: '' };
   const company = (settings && settings.company) || {};
+  const ts = l.transferSettlement || {};
+  const cardSurchargeMode = Boolean(
+    inv.paymentLink.cardSurchargeMode !== undefined ? inv.paymentLink.cardSurchargeMode : ts.cardSurchargeMode
+  );
   return {
     payee: String(company.legalEntity || company.name || '').trim(),
     invoiceNumber: inv.number,
@@ -54,8 +58,12 @@ function summary(doc, token, settings) {
     card: Boolean(inv.paymentLink.checkoutUrl),
     checkoutUrl: inv.paymentLink.checkoutUrl || '',
     method: inv.paymentLink.method || (inv.paymentLink.checkoutUrl ? 'card' : 'bank'),
-    cardFeePct: Number(inv.paymentLink.cardFeePct) || 0,
-    cardAmount: Number(inv.paymentLink.cardAmount) || 0,
+    cardSurchargeMode,
+    cardFeePct: cardSurchargeMode ? Number(inv.paymentLink.cardFeePct) || 0 : 0,
+    cardAmount: Number(inv.paymentLink.cardAmount) || (!cardSurchargeMode && inv.kind === 'charter' && !ts.hasDifferenceInvoice ? ts.charterPriceTotal || inv.open : 0),
+    charterPriceTotal: ts.charterPriceTotal || inv.open,
+    transferDeadlineAt: ts.deadlineAt || null,
+    transferWindowExpired: Boolean(ts.windowExpired),
     bank: {
       accountHolder: bank.accountHolder,
       bankName: bank.bankName,
@@ -120,21 +128,47 @@ router.post('/:token/check', async (req, res) => {
         timeout: 15000
       });
       if (r.data && r.data.payment_status === 'paid') {
+        const paidTotal = round2((r.data.amount_total || 0) / 100);
+        const surcharge = Boolean(inv.paymentLink.cardSurchargeMode && Number(inv.paymentLink.cardFeePct) > 0);
+        const charterDiff = !surcharge ? round2(Number(inv.paymentLink.charterDiff) || 0) : 0;
+        const nowIso = new Date().toISOString();
+        if (!surcharge && charterDiff > 0.005) {
+          const preLedger = computeLedger(doc.toObject());
+          if (!preLedger.transferSettlement?.hasDifferenceInvoice) {
+            doc.invoices = [
+              ...(doc.invoices || []),
+              {
+                number: preLedger.nextInvoiceNumber,
+                kind: 'card_difference',
+                purpose: 'Charter price settlement',
+                line: 'Charter price · card settlement (company only)',
+                amount: charterDiff,
+                currency: preLedger.currency,
+                versionLabel: preLedger.versionLabel,
+                issuedAt: nowIso,
+                dueDate: nowIso,
+                status: 'open',
+                reminders: []
+              }
+            ];
+            doc.markModified('invoices');
+          }
+        }
         doc.payments = [
           ...(doc.payments || []),
           {
             id: `pay-${crypto.randomUUID()}`,
             invoiceNumber: inv.number,
-            // The invoice is paid by its own amount; the card fee is recorded beside it
-            amount: round2(Number(inv.paymentLink.amount) > 0 && Number(inv.paymentLink.cardFeePct) > 0 ? Number(inv.paymentLink.amount) : (r.data.amount_total || 0) / 100),
-            cardFee: Number(inv.paymentLink.cardFeePct) > 0 ? round2((r.data.amount_total || 0) / 100 - Number(inv.paymentLink.amount || 0)) : 0,
+            // In no-surcharge mode, the full Charter price settles both the base invoice and the difference invoice (company only).
+            amount: surcharge && Number(inv.paymentLink.amount) > 0 ? round2(Number(inv.paymentLink.amount)) : paidTotal,
+            cardFee: surcharge ? round2(paidTotal - Number(inv.paymentLink.amount || 0)) : 0,
             method: 'card',
             provider: 'Stripe',
             reference: inv.paymentLink.checkoutId,
             proofName: 'auto',
             status: 'received', // card payments turn green automatically
-            receivedAt: new Date().toISOString(),
-            createdAt: new Date().toISOString()
+            receivedAt: nowIso,
+            createdAt: nowIso
           }
         ];
         const l = computeLedger(doc.toObject());

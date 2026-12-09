@@ -1182,6 +1182,8 @@ export interface AppSettings {
   };
   pricing?: {
     cardFeePercent: number;
+    /** Off by default (6 Dec 2026): one Charter price (+3% rounded up to next 100) and a lower bank transfer price within 48h; card surcharge mode stays switched off until legal review. */
+    cardSurchargeMode?: boolean;
     defaultCurrency?: "EUR" | "USD" | "GBP" | "CHF";
   };
   marginTiers: MarginTier[];

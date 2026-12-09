@@ -22,8 +22,9 @@ import {
   cityOf,
   FLOATING_FLEET_TEXT
 } from "@/lib/documentData";
-import { DocPage, DocPhotos, GoldBox, Ph, RecBadge, Section, TitleBlock, tdCls, thCls, totCls, useDocSettings } from "./docKit";
-import { CancellationTable, FeeTable, LegsTable, PriceBlock, ServiceTable } from "./docBlocks";
+import { DocPage, DocPhotos, GoldBox, Ph, RecBadge, Section, TitleBlock, useDocSettings } from "./docKit";
+import { CancellationTable, LegsTable, PriceBlock, ServiceTable } from "./docBlocks";
+import { charterPriceFromTransfer } from "@/lib/priceEngine";
 import type { QuoteOption } from "@/lib/quoteOptions";
 
 interface QuotationDocProps {
@@ -59,10 +60,9 @@ export default function QuotationDoc({ booking }: QuotationDocProps) {
   return <QuotationPages booking={booking} />;
 }
 
-/** An option's photos: its exterior, cabin and extras; per leg when each leg has its own aircraft */
+/** An option's photos: its exterior, cabin and extras; per leg when each leg has its own aircraft. */
 function optionPhotos(o: QuoteOption, routes: string[] = []): { src: string; label: string; group?: string }[] {
   if (o.sameAircraft === false) {
-    // Each leg's aircraft under its own heading
     const legs = o.legs || [];
     const perLeg = legs.length <= 2 ? 4 : 2;
     const out: { src: string; label: string; group: string }[] = [];
@@ -76,31 +76,47 @@ function optionPhotos(o: QuoteOption, routes: string[] = []): { src: string; lab
     });
     return out;
   }
-  const list: { src: string; label: string }[] =
-    [
-          { src: String(o.image || ""), label: "Exterior" },
-          { src: String(o.cabinImage || ""), label: "Cabin" },
-          ...(o.extraPhotos || []).map((src, k) => ({ src: String(src), label: `Photo ${k + 1}` }))
-        ];
+  const list: { src: string; label: string }[] = [
+    { src: String(o.image || ""), label: "Exterior" },
+    { src: String(o.cabinImage || ""), label: "Cabin" },
+    ...(o.extraPhotos || []).map((src, k) => ({ src: String(src), label: `Photo ${k + 1}` }))
+  ];
   const seen = new Set<string>();
   return list.filter((p) => p.src && !p.src.startsWith("__") && (seen.has(p.src) ? false : (seen.add(p.src), true))).slice(0, 6);
 }
 
-type Spec = { letter: string; name: string; category: string; built: string; refurbished: string; seats: string; lavatory: string; smoking: string; photos: { src: string; label: string; group?: string }[]; floating: boolean; charter: number; total: number; taxes?: number; perLeg: PerLegRow[] };
-/** One leg's aircraft when each leg has its own (quotation per-leg table) */
+type Spec = {
+  letter: string;
+  name: string;
+  category: string;
+  built: string;
+  refurbished: string;
+  seats: string;
+  lavatory: string;
+  smoking: string;
+  photos: { src: string; label: string; group?: string }[];
+  floating: boolean;
+  charter: number;
+  total: number;
+  bankTotal: number;
+  taxes?: number;
+  perLeg: PerLegRow[];
+};
+
+/** One leg's aircraft when each leg has its own (quotation per-leg table). */
 type PerLegRow = { leg: number; route: string; name: string; category: string; built: string; seats: string; lavatory: string; price?: number };
 
 /**
- * Charter quotation (prototype documents.html · 1): page 1 with the flights and, for an options quote, the comparison;
- * one page per option (photos, aircraft, price); the details page in smaller type (services, passenger fees per leg,
- * cancellation, terms). A single quote prints its aircraft and price on page 1.
+ * Charter quotation (FE5556): page 1 with the flights and, for an options quote, the comparison;
+ * one page per option (photos, aircraft, price); the details page in smaller type (services,
+ * price and payment, cancellation, terms). A single quote prints its aircraft and price on page 1.
  */
 function QuotationPages({ booking }: QuotationDocProps) {
   const b: any = booking;
   const settings = settingsFor(booking, useDocSettings());
   const { users } = useAviation() as any;
   const company = settings.company;
-  const pricing = documentPricing(booking, settings.pricing?.cardFeePercent ?? 3.5);
+  const pricing = documentPricing(booking, settings.pricing?.cardFeePercent ?? 3.5, settings.pricing?.cardSurchargeMode);
   const cur = pricing.currency;
   const party = clientParty(booking);
   const rep = representative(booking, users || [], company);
@@ -115,14 +131,12 @@ function QuotationPages({ booking }: QuotationDocProps) {
   const trip = legs.length ? [cityOf(legs[0].origin) || legs[0].origin?.icao, ...legs.map((l) => cityOf(l.destination) || l.destination?.icao)].join(" → ") : "";
   const curator = String(b.agentName || "").trim();
 
-  // Option A is the quote's own aircraft; B–D from the saved options
   const l0 = legs[0];
   const acA = l0 ? legAircraft(booking, l0, 0) : null;
   const same = sameAircraftAllLegs(booking);
   const routes = legs.map((l) => `${l?.origin?.icao || ""} → ${l?.destination?.icao || ""}`);
   const specA: Spec = {
     letter: "A",
-    // Different aircraft per leg: every aircraft, in leg order
     name: same ? acA?.name || "" : Array.from(new Set(legs.map((l, i) => legAircraft(booking, l, i).name).filter(Boolean))).join(" / "),
     category: acA?.category || "",
     built: acA?.built || "",
@@ -132,11 +146,12 @@ function QuotationPages({ booking }: QuotationDocProps) {
     smoking: acA?.smoking || "",
     photos: aircraftPhotos(booking),
     floating: Boolean(b.floatingFleet),
-    charter: pricing.charterTotal,
-    total: pricing.total,
+    charter: pricing.docCharterTotal,
+    total: pricing.docTotal,
+    bankTotal: pricing.bankTransferTotal,
     perLeg: same
       ? []
-      : pricing.legs.map((x) => {
+      : pricing.docLegs.map((x) => {
           const ac = legAircraft(booking, x.leg, x.index);
           const lg: any = x.leg || {};
           return {
@@ -153,40 +168,57 @@ function QuotationPages({ booking }: QuotationDocProps) {
   };
   const saved: QuoteOption[] = Array.isArray(b.options) ? (b.options as QuoteOption[]).filter((o) => o && !o.closed) : [];
   const isOptions = b.quoteKind === "options" && saved.length > 1;
+  const feesTotalSum = pricing.passengerFees.reduce((a, f) => a + f.amount, 0);
+  const svcTotalSum = pricing.services.reduce((a, s) => a + s.amount, 0);
   const specs: Spec[] = isOptions
-    ? saved.map((o) =>
-        o.letter === "A"
-          ? { ...specA, charter: Number(o.charterPrice) || specA.charter, total: Number(o.clientTotal) || specA.total }
-          : {
-              letter: o.letter,
-              name: o.sameAircraft === false ? (o.legs || []).map((l) => l.aircraftName).filter(Boolean).join(" / ") : o.aircraftName,
-              category: o.category || "",
-              built: o.year ? String(o.year) : "",
-              refurbished: (o as any).refurbished ? String((o as any).refurbished) : "",
-              seats: o.seats ? String(o.seats) : "",
-              lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes, enclosed" : "",
-              smoking: "",
-              photos: optionPhotos(o, routes),
-              floating: Boolean(o.floatingFleet),
-              charter: Number(o.charterPrice) || 0,
-              total: Number(o.clientTotal) || 0,
-              taxes: Number(o.taxes) || 0,
-              perLeg:
-                o.sameAircraft === false
-                  ? (o.legs || []).map((l: any, i) => ({
-                      leg: i + 1,
-                      route: routes[i] || "",
-                      name: l.aircraftName,
-                      category: l.category || "",
-                      built: [l.year ? String(l.year) : "", l.refurbished ? `refurb. ${l.refurbished}` : ""].filter(Boolean).join(" · "),
-                      seats: l.seats ? String(l.seats) : "",
-                      lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes, enclosed" : "",
-                      price: Array.isArray(o.legCharter) && opts.showPricePerLeg ? Number(o.legCharter[i]) || 0 : undefined
-                    }))
-                  : []
-            }
-      )
+    ? saved.map((o) => {
+        if (o.letter === "A") {
+          const optBank = Number(o.clientTotal) || specA.bankTotal;
+          const optDoc = pricing.cardSurchargeMode ? optBank : Number((o as any).charterPriceTotal) || charterPriceFromTransfer(optBank);
+          const optDiff = Math.max(0, Math.round((optDoc - optBank) * 100) / 100);
+          return {
+            ...specA,
+            charter: o.charterPrice ? Math.round((Number(o.charterPrice) + feesTotalSum + (opts.servicesOneLine ? svcTotalSum : 0) + optDiff) * 100) / 100 : specA.charter,
+            total: optDoc || specA.total,
+            bankTotal: optBank
+          };
+        }
+        const optBank = Number(o.clientTotal) || 0;
+        const optDoc = pricing.cardSurchargeMode ? optBank : Number((o as any).charterPriceTotal) || charterPriceFromTransfer(optBank);
+        const optDiff = Math.max(0, Math.round((optDoc - optBank) * 100) / 100);
+        const optCharter = Math.round(((Number(o.charterPrice) || 0) + feesTotalSum + (opts.servicesOneLine ? svcTotalSum : 0) + optDiff) * 100) / 100;
+        return {
+          letter: o.letter,
+          name: o.sameAircraft === false ? (o.legs || []).map((l) => l.aircraftName).filter(Boolean).join(" / ") : o.aircraftName,
+          category: o.category || "",
+          built: o.year ? String(o.year) : "",
+          refurbished: (o as any).refurbished ? String((o as any).refurbished) : "",
+          seats: o.seats ? String(o.seats) : "",
+          lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes, enclosed" : "",
+          smoking: "",
+          photos: optionPhotos(o, routes),
+          floating: Boolean(o.floatingFleet),
+          charter: optCharter,
+          total: optDoc,
+          bankTotal: optBank,
+          taxes: Number(o.taxes) || 0,
+          perLeg:
+            o.sameAircraft === false
+              ? (o.legs || []).map((l: any, i) => ({
+                  leg: i + 1,
+                  route: routes[i] || "",
+                  name: l.aircraftName,
+                  category: l.category || "",
+                  built: [l.year ? String(l.year) : "", l.refurbished ? `refurb. ${l.refurbished}` : ""].filter(Boolean).join(" · "),
+                  seats: l.seats ? String(l.seats) : "",
+                  lavatory: o.lavatory === false ? "No" : o.lavatory ? "Yes, enclosed" : "",
+                  price: Array.isArray(o.legCharter) && opts.showPricePerLeg ? Number(o.legCharter[i]) || 0 : undefined
+                }))
+              : []
+        };
+      })
     : [specA];
+
   const recommended = isOptions ? String(b.recommendedOption || "") : "";
   const optionPages = isOptions ? specs.length : 0;
   const pages = 1 + optionPages + 1;
@@ -194,13 +226,27 @@ function QuotationPages({ booking }: QuotationDocProps) {
   const footer = `${number} · ${party.name}`;
 
   const meta = [
-    { label: "Prepared for", value: <>{party.name || <Ph label="client" />}{party.attn && party.attn !== party.name ? <><br />{party.attn}</> : null}</> },
+    {
+      label: "Prepared for",
+      value: (
+        <>
+          {party.name || <Ph label="client" />}
+          {party.attn && party.attn !== party.name ? (
+            <>
+              <br />
+              {party.attn}
+            </>
+          ) : null}
+        </>
+      )
+    },
     { label: curator ? "Your Curator" : "Your contact", value: curator || rep.name || <Ph label="representative" /> },
     { label: "Issued", value: fmtStamp(issuedAt).replace(", ", " · ") || <Ph label="date" /> },
     { label: "Valid until", value: <b>{validUntil(booking.quoteExpirationDate) || "—"}</b> },
     { label: "Trip", value: trip || "—" },
-    { label: "Account", value: party.account || "—" }
+    { label: "Account", value: party.account || "—", mono: Boolean(party.account) }
   ];
+
   const specRows: [string, (s: Spec) => React.ReactNode][] = [
     ["Aircraft", (s) => s.name || "—"],
     ["Category", (s) => s.category || "—"],
@@ -209,45 +255,48 @@ function QuotationPages({ booking }: QuotationDocProps) {
     ["Lavatory", (s) => s.lavatory || "—"],
     ["Smoking", (s) => s.smoking || "—"]
   ];
-  const specTable = (s: Spec) => s.perLeg.length ? null : (
-    <table className="w-full border-collapse mt-3 mb-2">
-      <tbody>
-        {specRows.slice(1).map(([label, fn]) => (
-          <tr key={label}>
-            <td className={`${tdCls} text-[#7a838d] w-[38%]`}>{label}</td>
-            <td className={tdCls}>{fn(s)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+
+  const specTable = (s: Spec) =>
+    s.perLeg.length ? null : (
+      <table className="doc-d mt-3">
+        <tbody>
+          {specRows.slice(1).map(([label, fn]) => (
+            <tr key={label}>
+              <td className="doc-lbl w-[38%]">{label}</td>
+              <td>{fn(s)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+
   const perLegTable = (s: Spec) =>
     s.perLeg.length ? (
-      <table className="w-full border-collapse mt-2 mb-2">
+      <table className="doc-d mt-2">
         <thead>
           <tr>
-            <th className={thCls}>Leg</th>
-            <th className={thCls}>Aircraft</th>
-            <th className={thCls}>Category</th>
-            <th className={thCls}>Built</th>
-            <th className={thCls}>Seats</th>
-            <th className={thCls}>Lavatory</th>
-            {s.perLeg.some((x) => x.price !== undefined) && <th className={`${thCls} text-right`}>Charter</th>}
+            <th>Leg</th>
+            <th>Aircraft</th>
+            <th>Category</th>
+            <th>Built</th>
+            <th>Seats</th>
+            <th>Lavatory</th>
+            {s.perLeg.some((x) => x.price !== undefined) && <th className="n">Charter</th>}
           </tr>
         </thead>
         <tbody>
           {s.perLeg.map((x) => (
             <tr key={x.leg}>
-              <td className={`${tdCls} whitespace-nowrap`}>
+              <td className="whitespace-nowrap">
                 {x.leg}
-                {x.route ? <div className="text-[10px] text-[#7a838d]">{x.route}</div> : null}
+                {x.route ? <div className="text-[10.5px] text-[#4A5566]">{x.route}</div> : null}
               </td>
-              <td className={tdCls}>{x.name || "—"}</td>
-              <td className={tdCls}>{x.category || "—"}</td>
-              <td className={tdCls}>{x.built || "—"}</td>
-              <td className={tdCls}>{x.seats || "—"}</td>
-              <td className={tdCls}>{x.lavatory || "—"}</td>
-              {x.price !== undefined && <td className={`${tdCls} text-right whitespace-nowrap`}>{docMoney(x.price, cur)}</td>}
+              <td>{x.name || "—"}</td>
+              <td>{x.category || "—"}</td>
+              <td>{x.built || "—"}</td>
+              <td>{x.seats || "—"}</td>
+              <td>{x.lavatory || "—"}</td>
+              {x.price !== undefined && <td className="n">{docMoney(x.price, cur)}</td>}
             </tr>
           ))}
         </tbody>
@@ -264,24 +313,34 @@ function QuotationPages({ booking }: QuotationDocProps) {
     </GoldBox>
   );
 
+  const anyBankDiscount = !pricing.cardSurchargeMode && specs.some((s) => s.bankTotal > 0 && s.total > s.bankTotal + 0.005);
+  const linkCls = "text-[#1E2D44] underline decoration-[#B6924F] font-medium";
+
   return (
     <div className="quotation-document bg-transparent select-none print:max-w-none">
       {/* ── Page 1 ── */}
       <DocPage footerLeft={footer} page={1} pages={pages}>
-        <TitleBlock title="Charter quotation" id={number} extra={isOptions ? <div className="text-[11px] text-[#7a838d]">{specs.length} options</div> : undefined} meta={meta} />
+        <TitleBlock
+          title="Charter quotation"
+          id={number}
+          extra={isOptions ? <div className="text-[11px] font-medium text-[#4A5566]">{specs.length} options</div> : undefined}
+          meta={meta}
+        />
         <Section className="mt-0">Your flights</Section>
         <LegsTable booking={booking} />
-        <div className="text-[10.5px] text-[#7a838d]">{anyPets ? "Pets travel in the cabin. " : ""}Times are local. Arrival times are estimates from the flight time.</div>
+        <div className="text-[11.5px] text-[#4A5566]">
+          {anyPets ? "Pets travel in the cabin. " : ""}Times are local. Arrival times are estimates from the flight time.
+        </div>
 
         {isOptions ? (
           <>
             <Section>Compare the options</Section>
-            <table className="w-full border-collapse mt-1 mb-2">
+            <table className="doc-d">
               <thead>
                 <tr>
-                  <th className={thCls} />
+                  <th />
                   {specs.map((s) => (
-                    <th key={s.letter} className={thCls}>
+                    <th key={s.letter}>
                       Option {s.letter}
                       {recommended === s.letter ? <RecBadge /> : null}
                     </th>
@@ -291,44 +350,54 @@ function QuotationPages({ booking }: QuotationDocProps) {
               <tbody>
                 {specRows.map(([label, fn]) => (
                   <tr key={label}>
-                    <td className={`${tdCls} text-[#7a838d]`}>{label}</td>
+                    <td className="doc-lbl">{label}</td>
                     {specs.map((s) => (
-                      <td key={s.letter} className={tdCls}>
-                        {fn(s)}
-                      </td>
+                      <td key={s.letter}>{fn(s)}</td>
                     ))}
                   </tr>
                 ))}
                 {largest > 0 && (
                   <tr>
-                    <td className={`${tdCls} text-[#7a838d]`}>Seats for the largest leg ({largest})</td>
+                    <td className="doc-lbl">Seats for the largest leg ({largest})</td>
                     {specs.map((s) => (
-                      <td key={s.letter} className={tdCls}>
-                        {Number(s.seats) ? (Number(s.seats) >= largest ? "✓ fits" : "✗") : "—"}
-                      </td>
+                      <td key={s.letter}>{Number(s.seats) ? (Number(s.seats) >= largest ? "✓ fits" : "✗") : "—"}</td>
                     ))}
                   </tr>
                 )}
-                <tr>
-                  <td className={totCls}>Total price</td>
+                <tr className="tot">
+                  <td>Total price</td>
                   {specs.map((s) => (
-                    <td key={s.letter} className={totCls}>
+                    <td key={s.letter} style={{ fontSize: "15px" }}>
                       {docMoney(s.total, cur)}
                     </td>
                   ))}
                 </tr>
+                {anyBankDiscount && (
+                  <tr>
+                    <td className="text-[#4A5566]">
+                      Bank transfer price <span className="text-[11px]">(full funds within 48 h of signature)</span>
+                    </td>
+                    {specs.map((s) => (
+                      <td key={s.letter} className="font-bold">
+                        {docMoney(s.bankTotal, cur)}
+                      </td>
+                    ))}
+                  </tr>
+                )}
               </tbody>
             </table>
             {howToBook}
-            <div className="text-[10.5px] text-[#7a838d]">
-              Prices include all passenger fees, the additional services on page {detailsPage} and the taxes shown. Each option has its own page.
+            <div className="text-[11.5px] text-[#4A5566]">
+              Prices include passenger fees, the additional services on page {detailsPage} and the taxes shown.
+              {anyBankDiscount ? " No card surcharge; the lower bank transfer price applies if full funds arrive within 48 hours of signature." : ""}{" "}
+              Each option has its own page.
             </div>
           </>
         ) : (
           <>
             <Section>Aircraft · {specA.name || <Ph label="aircraft" />}</Section>
             <DocPhotos photos={specA.photos} height={110} />
-            {specA.floating && <div className="text-[10.5px] text-[#7a838d] mt-[6px]">{FLOATING_FLEET_TEXT}</div>}
+            {specA.floating && <div className="text-[11.5px] text-[#4A5566] mt-[6px]">{FLOATING_FLEET_TEXT}</div>}
             {specTable(specA)}
             {perLegTable(specA)}
             <Section>Price</Section>
@@ -342,18 +411,26 @@ function QuotationPages({ booking }: QuotationDocProps) {
       {isOptions &&
         specs.map((s, i) => (
           <DocPage key={s.letter} footerLeft={footer} page={2 + i} pages={pages}>
-            <TitleBlock title="Charter quotation" id={number} extra={<div className="text-[11px] text-[#7a838d]">Option {s.letter}</div>} meta={[]} />
+            <TitleBlock title="Charter quotation" id={number} extra={<div className="text-[11px] font-medium text-[#4A5566]">Option {s.letter}</div>} meta={[]} />
             <Section className="mt-0">
               Option {s.letter} · {s.name || "aircraft"}
               {recommended === s.letter ? <RecBadge /> : null}
             </Section>
-            <DocPhotos photos={s.photos} height={120} />
-            {s.floating && <div className="text-[10.5px] text-[#7a838d] mt-[6px]">{FLOATING_FLEET_TEXT}</div>}
+            <DocPhotos photos={s.photos} height={116} />
+            {s.floating && <div className="text-[11.5px] text-[#4A5566] mt-[6px]">{FLOATING_FLEET_TEXT}</div>}
             {specTable(s)}
             {perLegTable(s)}
             <Section>Price · option {s.letter}</Section>
-            <PriceBlock booking={booking} charter={s.charter} total={s.total} taxes={s.taxes} detailsRef={`page ${detailsPage}`} fallbackWording={vatText} />
-            <div className="text-[10.5px] text-[#7a838d]">
+            <PriceBlock
+              booking={booking}
+              charter={s.charter}
+              total={s.total}
+              bankTotal={s.bankTotal}
+              taxes={s.taxes}
+              detailsRef={`page ${detailsPage}`}
+              fallbackWording={vatText}
+            />
+            <div className="text-[11.5px] text-[#4A5566] mt-2">
               {s.perLeg.length ? "Each leg has its own aircraft and operator." : "Same aircraft and operator on every leg, so the charter is one price for the trip."}
             </div>
           </DocPage>
@@ -361,26 +438,31 @@ function QuotationPages({ booking }: QuotationDocProps) {
 
       {/* ── Details (smaller type) ── */}
       <DocPage footerLeft={footer} page={detailsPage} pages={pages}>
-        <TitleBlock title="Charter quotation" id={number} extra={<div className="text-[11px] text-[#7a838d]">Details</div>} meta={[]} />
-        <div className="text-[10.5px] leading-[1.45]">
+        <TitleBlock title="Charter quotation" id={number} extra={<div className="text-[11px] font-medium text-[#4A5566]">Details</div>} meta={[]} />
+        <div className="doc-small">
           <Section className="mt-0">Additional services{isOptions ? " · same for every option" : ""}</Section>
-          <ServiceTable booking={booking} showPrices={opts.showServicePrices} />
-          <Section>Passenger fees{isOptions ? " · same for every option" : ""}</Section>
-          <FeeTable booking={booking} />
+          <ServiceTable booking={booking} showPrices={!opts.servicesOneLine && opts.showServicePrices} />
+          <Section>Price and payment</Section>
+          <p className="m-0">
+            The total includes passenger fees, additional services listed above and applicable taxes.{" "}
+            {!pricing.cardSurchargeMode
+              ? "No surcharge applies for any payment method; the lower bank transfer price applies if full cleared funds arrive within 48 hours of signature."
+              : `Card payments carry the configured ${settings.pricing?.cardFeePercent ?? 3.5} % processing fee.`}
+          </p>
           <Section>Cancellation by the client</Section>
           <CancellationTable policy={settings.cancellationPolicy || []} />
           <Section>Terms</Section>
           <p className="m-0">
             This quotation is subject to availability until the agreement is signed. It is governed by the{" "}
-            <a href={links.terms.href} className="text-[#1f4f80] underline">
+            <a href={links.terms.href} target="_blank" rel="noopener noreferrer" className={linkCls}>
               Brokerage Terms (C1)
             </a>
             , the{" "}
-            <a href={links.cancellation.href} className="text-[#1f4f80] underline">
+            <a href={links.cancellation.href} target="_blank" rel="noopener noreferrer" className={linkCls}>
               Cancellation Policy (C3)
             </a>{" "}
             and the{" "}
-            <a href={links.privacy.href} className="text-[#1f4f80] underline">
+            <a href={links.privacy.href} target="_blank" rel="noopener noreferrer" className={linkCls}>
               Privacy Notice (C5)
             </a>
             . {company.legalEntity || company.name} contracts with the client as principal and arranges each flight with an approved air operator.

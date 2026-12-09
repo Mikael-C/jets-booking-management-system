@@ -830,6 +830,45 @@ const frontendBase = (req) => {
   return fromBody || fromEnv || 'http://localhost:3000';
 };
 
+router.post('/trips/:id/late-transfer-invoice', async (req, res) => {
+  const doc = await loadTrip(req, res);
+  if (!doc) return;
+  if (req.user && req.user.role === 'agent') return res.status(403).json({ success: false, message: 'Only the desk can issue invoices' });
+  const l = await ledgerResponse(doc);
+  const ts = l.transferSettlement || {};
+  if (ts.cardSurchargeMode) {
+    return res.status(400).json({ success: false, message: 'Card surcharge mode is active; no late-transfer difference invoice applies.' });
+  }
+  if (ts.hasDifferenceInvoice) {
+    return res.status(409).json({ success: false, message: 'The supplementary invoice for the Charter price difference is already issued.' });
+  }
+  const diff = round2(ts.difference || 0);
+  if (!(diff > 0.005)) {
+    return res.status(400).json({ success: false, message: 'There is no Charter vs bank transfer price difference on this trip.' });
+  }
+  const now = new Date().toISOString();
+  const inv = {
+    number: l.nextInvoiceNumber,
+    kind: 'late_transfer',
+    purpose: 'Charter price adjustment (after 48 h)',
+    line: 'Charter price difference · funds not received within 48 hours of signature (company only)',
+    amount: diff,
+    currency: l.currency,
+    versionLabel: l.versionLabel,
+    issuedAt: now,
+    dueDate: now,
+    status: 'open',
+    reminders: []
+  };
+  doc.invoices = [...(doc.invoices || []), inv];
+  await audit(req, 'LATE_TRANSFER_INVOICE_CREATED', doc.id || doc._id, `Supplementary invoice ${inv.number} · ${diff} ${l.currency}`);
+  await saveAndRespond(doc, res);
+  tellCurator(doc, req, {
+    title: `Supplementary invoice ${inv.number}`,
+    text: `Supplementary invoice ${inv.number} (${moneyText(diff, inv.currency)}) issued for ${String(doc.tripId || 'the trip').toUpperCase()} because full transfer funds did not arrive within 48 hours of signature.`
+  });
+});
+
 router.post('/trips/:id/invoices/:number/payment-link', async (req, res) => {
   const doc = await loadTrip(req, res);
   if (!doc) return;
@@ -837,11 +876,14 @@ router.post('/trips/:id/invoices/:number/payment-link', async (req, res) => {
   const inv = l.invoices.find((i) => i.number === req.params.number);
   if (!inv) return res.status(404).json({ success: false, message: 'Invoice not found' });
   if (!(inv.open > 0)) return res.status(400).json({ success: false, message: 'This invoice has nothing left to pay' });
-  // Bank transfer or card (P2-8): a card link adds the card fee from Settings (3.5 %) and turns the invoice
-  // green when Stripe confirms; a bank link shows the company's bank details (never the operator's)
+  // Bank transfer or card (6 Dec 2026): by default (cardSurchargeMode off) there is no card surcharge;
+  // card pays the Charter price (bank transfer price + 3 % rounded up to next 100), bank transfer within 48h pays the lower transfer price.
   const st = await require('../services/settingsService').getSettings();
   const method = req.body && req.body.method === 'card' ? 'card' : 'bank';
-  const cardFeePct = Number(st.pricing && st.pricing.cardFeePercent != null ? st.pricing.cardFeePercent : 3.5) || 0;
+  const cardSurchargeMode = Boolean(st.pricing && st.pricing.cardSurchargeMode);
+  const cardFeePct = cardSurchargeMode ? (Number(st.pricing && st.pricing.cardFeePercent != null ? st.pricing.cardFeePercent : 3.5) || 0) : 0;
+  const ts = l.transferSettlement || {};
+  const charterDiff = !cardSurchargeMode && inv.kind === 'charter' && !ts.hasDifferenceInvoice ? round2(ts.difference || 0) : 0;
   const banks = Array.isArray(st.bankAccounts) ? st.bankAccounts : [];
   const bankOk = banks.some((a) => a && String(a.iban || a.accountNumber || '').trim() && (!a.currency || a.currency === l.currency || a.isDefault));
   if (method === 'bank' && !bankOk) {
@@ -859,16 +901,24 @@ router.post('/trips/:id/invoices/:number/payment-link', async (req, res) => {
   const payPage = `${base}/pay/${token}`;
   let provider = 'Bank transfer';
   let checkout = null;
-  const cardAmount = round2(inv.open * (1 + cardFeePct / 100));
+  const cardAmount = cardSurchargeMode ? round2(inv.open * (1 + cardFeePct / 100)) : round2(inv.open + charterDiff);
   if (method === 'card') {
     try {
       checkout = await createStripeCheckout({
         amount: cardAmount,
         currency: l.currency,
-        description: `${inv.number} · ${inv.purpose || 'Charter'} · TRI-${l.tripToken}${cardFeePct ? ` · incl. card fee ${cardFeePct} %` : ''}`,
+        description: `${inv.number} · ${inv.purpose || 'Charter'} · TRI-${l.tripToken}${cardSurchargeMode && cardFeePct ? ` · incl. card fee ${cardFeePct} %` : ''}`,
         successUrl: `${payPage}?paid=1`,
         cancelUrl: payPage,
-        metadata: { bookingId: l.bookingId, invoiceNumber: inv.number, token, baseAmount: String(inv.open), cardFeePct: String(cardFeePct) }
+        metadata: {
+          bookingId: l.bookingId,
+          invoiceNumber: inv.number,
+          token,
+          baseAmount: String(inv.open),
+          cardFeePct: String(cardFeePct),
+          charterDiff: String(charterDiff),
+          cardSurchargeMode: cardSurchargeMode ? '1' : '0'
+        }
       });
       if (checkout) provider = 'Stripe';
     } catch (err) {
@@ -883,6 +933,8 @@ router.post('/trips/:id/invoices/:number/payment-link', async (req, res) => {
     checkoutUrl: checkout ? checkout.url : '',
     checkoutId: checkout ? checkout.id : '',
     amount: inv.open,
+    cardSurchargeMode,
+    charterDiff: method === 'card' ? charterDiff : 0,
     cardFeePct: method === 'card' ? cardFeePct : 0,
     cardAmount: method === 'card' ? cardAmount : 0,
     bankReady: bankOk,
@@ -891,10 +943,25 @@ router.post('/trips/:id/invoices/:number/payment-link', async (req, res) => {
     createdBy: req.user?.email || ''
   };
   doc.invoices = (doc.invoices || []).map((i) => (i.number === inv.number ? { ...i, paymentLink: link } : i));
-  await audit(req, 'PAYMENT_LINK_CREATED', doc.id || doc._id, `Payment link for ${inv.number} · ${inv.open}`);
+  await audit(req, 'PAYMENT_LINK_CREATED', doc.id || doc._id, `Payment link for ${inv.number} · ${method === 'card' ? cardAmount : inv.open}`);
   doc.markModified('invoices');
   await doc.save();
-  res.json({ success: true, data: { url: payPage, provider, method, checkoutUrl: link.checkoutUrl, amount: inv.open, cardAmount: link.cardAmount, cardFeePct: link.cardFeePct, currency: l.currency, invoiceNumber: inv.number } });
+  res.json({
+    success: true,
+    data: {
+      url: payPage,
+      provider,
+      method,
+      checkoutUrl: link.checkoutUrl,
+      amount: inv.open,
+      cardAmount: link.cardAmount,
+      cardFeePct: link.cardFeePct,
+      cardSurchargeMode,
+      charterDiff: link.charterDiff,
+      currency: l.currency,
+      invoiceNumber: inv.number
+    }
+  });
 });
 
 router.post('/trips/:id/invoices/:number/remind', async (req, res) => {

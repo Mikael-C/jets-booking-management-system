@@ -40,6 +40,16 @@ interface Ledger {
   currency: string;
   versionLabel: string;
   totals: { invoiced: number; credited: number; netDue: number; received: number; openBalance: number };
+  transferSettlement?: {
+    cardSurchargeMode: boolean;
+    bankTransferPrice: number;
+    charterPriceTotal: number;
+    difference: number;
+    signedAt: string | null;
+    deadlineAt: string | null;
+    windowExpired: boolean;
+    hasDifferenceInvoice: boolean;
+  };
   invoices: LedgerInvoice[];
   creditNotes: { number: string; amount: number; against: string; reasonCategory: string; internalNote: string; issuedAt: string; direction: string; sharedWithCurator?: boolean }[];
   rows: LedgerRow[];
@@ -215,7 +225,9 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
       setNotice({
         text: `${copied ? "Payment link copied" : "Payment link ready"} for ${number} · ${
           res.data.method === "card" && res.data.cardAmount
-            ? `card ${money(res.data.cardAmount, res.data.currency)} (incl. ${res.data.cardFeePct} % card fee)`
+            ? res.data.cardSurchargeMode && res.data.cardFeePct
+              ? `card ${money(res.data.cardAmount, res.data.currency)} (incl. ${res.data.cardFeePct} % card fee)`
+              : `card ${money(res.data.cardAmount, res.data.currency)} (Charter price · no card surcharge)`
             : `bank transfer ${money(res.data.amount, res.data.currency)}`
         }`,
         tone: "info",
@@ -300,6 +312,37 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
         {(totals.credited > 0.005 || Math.abs(totals.invoiced - totals.netDue) > 0.005) && (
           <div className="mu" style={{ marginTop: 6 }}>
             Invoiced {money(totals.invoiced, cur)} · credited {money(totals.credited, cur)}
+          </div>
+        )}
+        {ledger.transferSettlement && !ledger.transferSettlement.cardSurchargeMode && ledger.transferSettlement.difference > 0.005 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
+            <span>
+              Bank transfer price {money(ledger.transferSettlement.bankTransferPrice, cur)} (full funds within 48 h of signature) · Charter price{" "}
+              {money(ledger.transferSettlement.charterPriceTotal, cur)} (difference {money(ledger.transferSettlement.difference, cur)}, company only).
+              {ledger.transferSettlement.hasDifferenceInvoice
+                ? " Supplementary invoice for the difference issued."
+                : ledger.transferSettlement.windowExpired
+                  ? " 48 h window elapsed."
+                  : ""}
+            </span>
+            {!ledger.transferSettlement.hasDifferenceInvoice && totals.openBalance > 0.005 && (
+              <button
+                type="button"
+                className="btn sm"
+                disabled={busy === "late-transfer"}
+                onClick={() =>
+                  run(
+                    "late-transfer",
+                    () => api.registry.lateTransferInvoice(trip.id),
+                    `Supplementary invoice for ${money(ledger.transferSettlement!.difference, cur)} issued (late transfer after 48 h).`
+                  )
+                }
+              >
+                {busy === "late-transfer"
+                  ? "Issuing…"
+                  : `Late transfer · invoice +${money(ledger.transferSettlement.difference, cur)}`}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -572,7 +615,9 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
                                   Bank transfer
                                 </button>
                                 <button type="button" onClick={() => payLink(inv.number, "card")} className="text-[#1F5FAE] hover:underline">
-                                  Card +{Number((settings as any)?.pricing?.cardFeePercent ?? 3.5)} %
+                                  {(settings as any)?.pricing?.cardSurchargeMode
+                                    ? `Card +${Number((settings as any)?.pricing?.cardFeePercent ?? 3.5)} %`
+                                    : "Card (Charter price)"}
                                 </button>
                                 <button type="button" onClick={() => setPayChoice(null)} className="text-slate-400 hover:underline">
                                   Cancel

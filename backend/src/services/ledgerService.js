@@ -14,7 +14,13 @@
 const crypto = require('crypto');
 
 const DAY = 24 * 60 * 60 * 1000;
+const TRANSFER_WINDOW_HOURS = 48;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const charterPriceFromTransfer = (bankTransferPrice) => {
+  const b = round2(bankTransferPrice);
+  if (!(b > 0)) return 0;
+  return Math.ceil(round2(b * 1.03) / 100) * 100;
+};
 const pad3 = (n) => String(n || 1).padStart(3, '0');
 const dayOf = (v) => {
   const d = new Date(v);
@@ -310,6 +316,29 @@ function computeLedger(b, siblings = []) {
     });
   rows.sort((x, y) => new Date(y.at || 0) - new Date(x.at || 0));
 
+  const pPricing = b.pricing || {};
+  const snapPricing = (b.documentSnapshot && b.documentSnapshot.pricing) || {};
+  const cardSurchargeMode = Boolean(pPricing.cardSurchargeMode ?? snapPricing.cardSurchargeMode);
+  const bankTransferPrice = round2(pPricing.bankTransferPrice ?? pPricing.totalFlightPrice);
+  const charterPriceTotal = cardSurchargeMode ? bankTransferPrice : round2(pPricing.charterPriceTotal || charterPriceFromTransfer(bankTransferPrice));
+  const transferDiff = round2(Math.max(0, charterPriceTotal - bankTransferPrice));
+  const signedAtRaw =
+    (b.contractSignature && b.contractSignature.signedAt) ||
+    (b.wetSignature && b.wetSignature.confirmedAt) ||
+    toIsoFromGerman(b.contractSignedDate) ||
+    null;
+  const signedMs = signedAtRaw ? new Date(signedAtRaw).getTime() : NaN;
+  const transferDeadlineAt = Number.isFinite(signedMs) ? new Date(signedMs + TRANSFER_WINDOW_HOURS * 3600 * 1000).toISOString() : null;
+  const hasDifferenceInvoice = invoices.some((i) => i.status !== 'void' && (i.kind === 'late_transfer' || i.kind === 'card_difference'));
+  const transferWindowExpired = Boolean(
+    !cardSurchargeMode &&
+      transferDiff > 0.005 &&
+      transferDeadlineAt &&
+      Date.now() > new Date(transferDeadlineAt).getTime() &&
+      openBalance > 0.005 &&
+      !hasDifferenceInvoice
+  );
+
   return {
     bookingId: b.id || String(b._id),
     tripToken: t,
@@ -319,6 +348,16 @@ function computeLedger(b, siblings = []) {
     clientEmail: (b.client && b.client.email) || '',
     departure: dep ? dep.toISOString() : null,
     totals: { invoiced, credited, netDue, received, openBalance },
+    transferSettlement: {
+      cardSurchargeMode,
+      bankTransferPrice,
+      charterPriceTotal,
+      difference: transferDiff,
+      signedAt: Number.isFinite(signedMs) ? new Date(signedMs).toISOString() : null,
+      deadlineAt: transferDeadlineAt,
+      windowExpired: transferWindowExpired,
+      hasDifferenceInvoice
+    },
     invoices,
     creditNotes: notes,
     payments,
@@ -411,4 +450,22 @@ function syncSummary(doc, ledger) {
   }
 }
 
-module.exports = { dueOnIssue, carryLedgerToRevision, toIsoFromGerman, ensureLedger, computeLedger, syncSummary, tripToken, versionOf, isBooked, firstDeparture, routeLabel, clientName, nextNumber, round2, DAY };
+module.exports = {
+  dueOnIssue,
+  carryLedgerToRevision,
+  toIsoFromGerman,
+  ensureLedger,
+  computeLedger,
+  syncSummary,
+  tripToken,
+  versionOf,
+  isBooked,
+  firstDeparture,
+  routeLabel,
+  clientName,
+  nextNumber,
+  round2,
+  charterPriceFromTransfer,
+  TRANSFER_WINDOW_HOURS,
+  DAY
+};

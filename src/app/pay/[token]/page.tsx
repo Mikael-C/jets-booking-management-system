@@ -21,8 +21,12 @@ interface PayInfo {
   bankReady?: boolean;
   payee?: string;
   method?: string;
+  cardSurchargeMode?: boolean;
   cardFeePct?: number;
   cardAmount?: number;
+  charterPriceTotal?: number;
+  transferDeadlineAt?: string | null;
+  transferWindowExpired?: boolean;
 }
 
 const MAX_FILE = 5 * 1024 * 1024;
@@ -123,13 +127,29 @@ export default function PayPage({ params }: { params: { token: string } }) {
                 className="block w-full text-center bg-[#0B1320] hover:bg-slate-800 text-white px-4 py-3 rounded-lg font-semibold"
               >
                 Pay {money(info.cardAmount && info.cardAmount > 0 ? info.cardAmount : info.open, info.currency)} by card
-                {info.cardFeePct ? <span className="block text-xs font-normal opacity-80">includes the {info.cardFeePct} % card fee</span> : null}
+                {info.cardSurchargeMode && info.cardFeePct ? (
+                  <span className="block text-xs font-normal opacity-80">includes the {info.cardFeePct} % card fee</span>
+                ) : (
+                  <span className="block text-xs font-normal opacity-80">Charter price · no card surcharge</span>
+                )}
               </a>
             )}
 
             {info.open > 0.005 && (
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
                 <h2 className="text-lg font-bold text-slate-900 m-0">Pay by bank transfer</h2>
+                {!info.cardSurchargeMode && info.charterPriceTotal && info.charterPriceTotal > info.amount + 0.005 && (
+                  <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                    {info.transferWindowExpired ? (
+                      <>48-hour bank transfer window after signature has passed. Full Charter price ({money(info.charterPriceTotal, info.currency)}) applies.</>
+                    ) : (
+                      <>
+                        Lower bank transfer price ({money(info.amount, info.currency)}) applies if full funds arrive within 48 hours of signature
+                        {info.transferDeadlineAt ? ` (by ${shortDay(info.transferDeadlineAt)})` : ""}; otherwise the Charter price of {money(info.charterPriceTotal, info.currency)} applies.
+                      </>
+                    )}
+                  </div>
+                )}
                 {info.bankReady === false ? (
                   <div className="text-sm text-slate-600">Our bank details are not on this page yet. Please contact your Orbelo representative for them.</div>
                 ) : (

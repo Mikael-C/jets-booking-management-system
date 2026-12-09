@@ -6,6 +6,7 @@
 import type { Aircraft, AppSettings, Booking, FlightLeg } from "@/types/aviation";
 import { getAirportTimezone } from "@/lib/aviationTimezones";
 import { calculateDistanceNm } from "@/lib/pricingCalculator";
+import { charterPriceFromTransfer } from "@/lib/priceEngine";
 
 export const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 export const pad3 = (n?: number | string) => String(n || 1).padStart(3, "0");
@@ -287,22 +288,36 @@ export interface PriceLine {
 export interface DocPricing {
   currency: string;
   legs: { legNumber: number; index: number; leg: FlightLeg; price: number }[];
+  /** Client document leg prices (passenger fees always inside; services inside when one-line price is on; +3% rounded up to next 100 in no-surcharge mode) */
+  docLegs: { legNumber: number; index: number; leg: FlightLeg; price: number }[];
   charterTotal: number;
+  /** Charter price printed on Quotation & Charter Agreement */
+  docCharterTotal: number;
   passengerFees: PriceLine[];
   services: PriceLine[];
   vat: number;
+  /** Calculated / bank transfer total */
   total: number;
+  /** Total printed on Quotation & Charter Agreement (Charter price in no-surcharge mode; equals total in surcharge mode) */
+  docTotal: number;
+  bankTransferTotal: number;
+  transferDiff: number;
+  cardSurchargeMode: boolean;
+  servicesOneLine: boolean;
   card: number;
   cardFeePercent: number;
 }
 
 /** Charter price per leg, passenger fees, services, VAT: lines that add up exactly to the total charged. */
-export function documentPricing(b: Booking, cardFeePercent = 3.5): DocPricing {
+export function documentPricing(b: Booking, cardFeePercent = 3.5, cardSurchargeModeArg?: boolean): DocPricing {
   const p: any = b.pricing || {};
+  const snapPricing: any = (b as any).documentSnapshot?.pricing || {};
+  const cardSurchargeMode = Boolean(cardSurchargeModeArg ?? p.cardSurchargeMode ?? snapPricing.cardSurchargeMode ?? false);
   const currency = p.currency || "EUR";
-  const total = round2(p.totalFlightPrice);
+  const total = round2(p.bankTransferPrice ?? p.totalFlightPrice);
   const vat = round2(p.vatAmount);
   const legs = liveLegs(b);
+  const opts = docOptions(b);
 
   const feeItems = (b.passengerFeeItems || []).filter((f) => f && Number(f.lineAtCost) > 0);
   const passengerFees: PriceLine[] = feeItems.map((f) => {
@@ -352,6 +367,13 @@ export function documentPricing(b: Booking, cardFeePercent = 3.5): DocPricing {
   const servicesSum = round2(services.reduce((s, l) => s + l.amount, 0));
   const charterTotal = Math.max(0, round2(total - vat - feesSum - servicesSum));
 
+  const charterPriceTotal = cardSurchargeMode
+    ? total
+    : round2(Number(p.charterPriceTotal) > 0 ? Number(p.charterPriceTotal) : charterPriceFromTransfer(total));
+  const transferDiff = round2(Math.max(0, charterPriceTotal - total));
+  const docTotal = charterPriceTotal;
+  const docCharterTotal = round2(charterTotal + feesSum + (opts.servicesOneLine ? servicesSum : 0) + transferDiff);
+
   // Split the charter total over the legs (saved per-leg prices, else buying prices, else block time, else evenly)
   const weightsFrom = (fn: (leg: FlightLeg, i: number) => number) => legs.map(fn);
   const ok = (w: number[]) => w.length > 0 && w.every((x) => x > 0);
@@ -361,22 +383,33 @@ export function documentPricing(b: Booking, cardFeePercent = 3.5): DocPricing {
   if (!ok(weights)) weights = weightsFrom((l, i) => legTiming(l, legAircraft(b, l, i) as any).minutes || 0);
   if (!ok(weights)) weights = legs.map(() => 1);
   const wSum = weights.reduce((s, x) => s + x, 0) || 1;
-  let allocated = 0;
-  const legPrices = legs.map((leg, i) => {
-    const price = i === legs.length - 1 ? round2(charterTotal - allocated) : round2((charterTotal * weights[i]) / wSum);
-    allocated = round2(allocated + price);
-    return { legNumber: leg.legNumber || i + 1, index: i, leg, price };
-  });
+  const splitAcrossLegs = (targetTotal: number) => {
+    let allocated = 0;
+    return legs.map((leg, i) => {
+      const price = i === legs.length - 1 ? round2(targetTotal - allocated) : round2((targetTotal * weights[i]) / wSum);
+      allocated = round2(allocated + price);
+      return { legNumber: leg.legNumber || i + 1, index: i, leg, price };
+    });
+  };
+  const legPrices = splitAcrossLegs(charterTotal);
+  const docLegs = splitAcrossLegs(docCharterTotal);
 
   return {
     currency,
     legs: legPrices,
+    docLegs,
     charterTotal,
+    docCharterTotal,
     passengerFees,
     services,
     vat,
     total,
-    card: round2(total * (1 + cardFeePercent / 100)),
+    docTotal,
+    bankTransferTotal: total,
+    transferDiff,
+    cardSurchargeMode,
+    servicesOneLine: opts.servicesOneLine,
+    card: cardSurchargeMode ? round2(total * (1 + cardFeePercent / 100)) : charterPriceTotal,
     cardFeePercent
   };
 }

@@ -331,17 +331,45 @@ export default function SettingsView() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2 p-4 bg-[var(--paper)] border border-[var(--line)] rounded-lg flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <label className="block text-xs font-mono font-bold text-[var(--ink)]">
+                      Card surcharge mode (pending legal review)
+                    </label>
+                    <p className="text-[12px] text-[var(--muted)] m-0 mt-1">
+                      Off by default: no card surcharge. Client documents show one Charter price (bank transfer price + 3 %, rounded up to the next 100) and a lower Bank transfer price if full funds arrive within 48 hours of signature.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-mono font-bold text-[var(--ink)]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(localSettings.pricing?.cardSurchargeMode)}
+                      onChange={(e) => {
+                        setLocalSettings({
+                          ...localSettings,
+                          pricing: {
+                            ...(localSettings.pricing || { cardFeePercent: 3.5, defaultCurrency: "EUR" }),
+                            cardSurchargeMode: e.target.checked
+                          }
+                        });
+                      }}
+                    />
+                    {localSettings.pricing?.cardSurchargeMode ? "On · card surcharge" : "Off · Charter vs 48 h transfer price"}
+                  </label>
+                </div>
+
                 <div className="p-4 bg-[var(--paper)] border border-[var(--line)] rounded-lg space-y-2">
                   <label className="block text-xs font-mono font-bold text-[var(--ink)]">
                     Credit Card Surcharge Fee (%)
                   </label>
                   <p className="text-[12px] text-[var(--muted)]">
-                    Fee applied when the client elects to settle charter invoice via online credit card instead of wire transfer.
+                    Only used when Card surcharge mode is switched on above.
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     <input
                       type="number"
                       step="0.1"
+                      disabled={!localSettings.pricing?.cardSurchargeMode}
                       value={localSettings.pricing?.cardFeePercent ?? 3.5}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value) || 0;
@@ -353,7 +381,7 @@ export default function SettingsView() {
                           }
                         });
                       }}
-                      className="w-24 text-right font-mono text-base font-bold bg-[var(--card)] border border-[var(--line)] rounded p-2 text-[var(--ink)]"
+                      className="w-24 text-right font-mono text-base font-bold bg-[var(--card)] border border-[var(--line)] rounded p-2 text-[var(--ink)] disabled:opacity-50"
                     />
                     <span className="font-mono text-sm font-bold text-[var(--muted)]">% surcharge</span>
                   </div>

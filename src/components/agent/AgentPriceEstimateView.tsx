@@ -14,51 +14,95 @@ interface EstimateRow {
   low: number;
   high: number;
   publicRate?: number;
-  markup?: number;
-  markupPct?: number;
   estimate?: number;
   totalFlyingTime?: string;
   legTimes?: string[];
 }
 
 type TripKind = "return" | "one_way" | "multi_leg";
-interface Stop {
-  code: string;
-  ap: Airport | null;
+interface EstimateLeg {
+  from: string;
+  fromAp: Airport | null;
+  to: string;
+  toAp: Airport | null;
+  date: string;
+  time: string;
 }
 const MAX_LEGS = 12;
 
 const usd = (n: number) => n.toLocaleString("en-US");
 const cityOf = (a?: Airport | null, code?: string) => (a ? (a.city || a.name || code || "").split(/[\/,(]/)[0].trim() : code || "");
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const emptyLeg = (date = ""): EstimateLeg => ({ from: "", fromAp: null, to: "", toAp: null, date, time: "" });
 
 export default function AgentPriceEstimateView() {
   const router = useRouter();
   const params = useSearchParams();
-  // Stops in flying order: From, To, then (multi-leg) every next airport
-  const [stops, setStops] = useState<Stop[]>(() => {
+  const today = todayIso();
+
+  // Independent legs: each leg has its own From, To, Date, and Time (not locked to the previous leg's arrival)
+  const [legs, setLegs] = useState<EstimateLeg[]>(() => {
+    const rawLegs = params?.get("legs");
+    if (rawLegs) {
+      try {
+        const parsed = JSON.parse(rawLegs);
+        if (Array.isArray(parsed) && parsed.length >= 1) {
+          return parsed.slice(0, MAX_LEGS).map((l: any) => ({
+            from: String(l?.from || "").toUpperCase(),
+            fromAp: null,
+            to: String(l?.to || "").toUpperCase(),
+            toAp: null,
+            date: String(l?.date || ""),
+            time: String(l?.time || "")
+          }));
+        }
+      } catch {
+        // fall through to legacy route/from/to params
+      }
+    }
     const route = (params?.get("route") || "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
-    if (params?.get("trip") === "multi_leg" && route.length >= 3) return route.slice(0, MAX_LEGS + 1).map((code) => ({ code, ap: null }));
+    if (params?.get("trip") === "multi_leg" && route.length >= 3) {
+      return route.slice(1, MAX_LEGS + 1).map((code, i) => ({
+        from: route[i],
+        fromAp: null,
+        to: code,
+        toAp: null,
+        date: i === 0 ? params?.get("date") || "" : "",
+        time: ""
+      }));
+    }
     return [
-      { code: params?.get("from") || "", ap: null },
-      { code: params?.get("to") || "", ap: null }
+      {
+        from: (params?.get("from") || "").toUpperCase(),
+        fromAp: null,
+        to: (params?.get("to") || "").toUpperCase(),
+        toAp: null,
+        date: params?.get("date") || "",
+        time: params?.get("time") || ""
+      }
     ];
   });
-  const [date, setDate] = useState(params?.get("date") || "");
   const [pax, setPax] = useState(params?.get("pax") || "");
   const [trip, setTrip] = useState<TripKind>(() => {
     const t = params?.get("trip");
     return t === "one_way" ? "one_way" : t === "multi_leg" ? "multi_leg" : "return";
   });
-  const from = stops[0]?.code || "";
-  const to = stops[1]?.code || "";
-  const fromAp = stops[0]?.ap || null;
-  const toAp = stops[1]?.ap || null;
   const multi = trip === "multi_leg";
-  const setStop = (i: number, code: string, ap?: Airport) => setStops((prev) => prev.map((st, j) => (j === i ? { code, ap: ap || null } : st)));
+  const from = legs[0]?.from || "";
+  const to = legs[0]?.to || "";
+  const fromAp = legs[0]?.fromAp || null;
+  const toAp = legs[0]?.toAp || null;
+  const date = legs[0]?.date || "";
+  const time = legs[0]?.time || "";
+  const updateLeg = (i: number, patch: Partial<EstimateLeg>) =>
+    setLegs((prev) => prev.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const changeTrip = (t: TripKind) => {
     setTrip(t);
-    if (t === "multi_leg") setStops((prev) => (prev.length >= 3 ? prev : [...prev, { code: "", ap: null }]));
-    else setStops((prev) => prev.slice(0, 2));
+    if (t === "multi_leg") setLegs((prev) => (prev.length >= 2 ? prev : [...prev, emptyLeg()]));
+    else setLegs((prev) => [prev[0] || emptyLeg()]);
   };
   const [rows, setRows] = useState<EstimateRow[] | null>(null);
   const [placeholders, setPlaceholders] = useState(false);
@@ -70,28 +114,57 @@ export default function AgentPriceEstimateView() {
 
   // Airports given in the link (e.g. from "Request this" or a shared estimate)
   useEffect(() => {
-    if (!stops.some((st) => st.code && !st.ap)) return;
-    setStops((prev) => {
+    if (!legs.some((l) => (l.from && !l.fromAp) || (l.to && !l.toAp))) return;
+    setLegs((prev) => {
       let changed = false;
-      const next = prev.map((st) => {
-        if (!st.code || st.ap) return st;
-        const ap = airports.find((a) => a.icao === st.code) || null;
-        if (ap) changed = true;
-        return ap ? { ...st, ap } : st;
+      const next = prev.map((l) => {
+        let fromApNext = l.fromAp;
+        let toApNext = l.toAp;
+        if (l.from && !fromApNext) {
+          const ap = airports.find((a) => a.icao === l.from) || null;
+          if (ap) {
+            fromApNext = ap;
+            changed = true;
+          }
+        }
+        if (l.to && !toApNext) {
+          const ap = airports.find((a) => a.icao === l.to) || null;
+          if (ap) {
+            toApNext = ap;
+            changed = true;
+          }
+        }
+        return fromApNext !== l.fromAp || toApNext !== l.toAp ? { ...l, fromAp: fromApNext, toAp: toApNext } : l;
       });
       return changed ? next : prev;
     });
-  }, [airports, stops]);
+  }, [airports, legs]);
 
   // What is still missing before an estimate can be worked out
-  const used = multi ? stops : stops.slice(0, 2);
-  const missing = used.findIndex((st) => !st.code);
-  const sameAsPrevious = used.findIndex((st, i) => i > 0 && st.code && st.code === used[i - 1].code);
-  const routeKey = used.map((st) => `${st.code}:${st.ap?.coordinates?.lat ?? ""},${st.ap?.coordinates?.lng ?? ""}`).join("|");
+  const used = multi ? legs : [legs[0]];
+  const missingIdx = used.findIndex((l) => !l.from || !l.to);
+  const sameLegIdx = used.findIndex((l) => l.from && l.to && l.from === l.to);
+  const legDateError = (i: number): string | null => {
+    const l = used[i];
+    if (!l || !l.date) return null;
+    if (l.date < today) return "Date cannot be in the past.";
+    if (i > 0) {
+      const prev = used[i - 1];
+      if (prev?.date && l.date < prev.date) return `Leg ${i + 1} date cannot be before Leg ${i}.`;
+      if (prev?.date && l.date === prev.date && l.time && prev.time && l.time < prev.time) {
+        return `Leg ${i + 1} departure time cannot be before Leg ${i}.`;
+      }
+    }
+    return null;
+  };
+  const dateProblemIdx = used.findIndex((_, i) => Boolean(legDateError(i)));
+  const routeKey = used
+    .map((l) => `${l.from}:${l.fromAp?.coordinates?.lat ?? ""},${l.fromAp?.coordinates?.lng ?? ""}->${l.to}:${l.toAp?.coordinates?.lat ?? ""},${l.toAp?.coordinates?.lng ?? ""}@${l.date}`)
+    .join("|");
 
   // Estimate as soon as every airport is known (no tokens are used)
   useEffect(() => {
-    if (missing !== -1 || sameAsPrevious !== -1) {
+    if (missingIdx !== -1 || sameLegIdx !== -1) {
       setRows(null);
       setError(null);
       setLoading(false);
@@ -108,7 +181,16 @@ export default function AgentPriceEstimateView() {
           fromLng: fromAp?.coordinates?.lng,
           toLat: toAp?.coordinates?.lat,
           toLng: toAp?.coordinates?.lng,
-          stops: multi ? JSON.stringify(used.map((st) => ({ code: st.code, lat: st.ap?.coordinates?.lat, lng: st.ap?.coordinates?.lng }))) : undefined,
+          legs: multi
+            ? JSON.stringify(
+                used.map((l) => ({
+                  from: { code: l.from, lat: l.fromAp?.coordinates?.lat, lng: l.fromAp?.coordinates?.lng },
+                  to: { code: l.to, lat: l.toAp?.coordinates?.lat, lng: l.toAp?.coordinates?.lng },
+                  date: l.date || undefined,
+                  time: l.time || undefined
+                }))
+              )
+            : undefined,
           pax: pax || undefined,
           trip,
           date: date || undefined
@@ -127,13 +209,13 @@ export default function AgentPriceEstimateView() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeKey, missing, sameAsPrevious, multi, pax, trip, date]);
+  }, [routeKey, missingIdx, sameLegIdx, multi, pax, trip, date]);
 
   const shareText = useMemo(() => {
     if (!rows || !rows.length) return "";
     const first = rows[0];
     const route = multi
-      ? used.map((st) => cityOf(st.ap, st.code)).join("–")
+      ? used.map((l) => `${cityOf(l.fromAp, l.from)}–${cityOf(l.toAp, l.to)}`).join(", ")
       : `${cityOf(fromAp, from)}–${cityOf(toAp, to)}${trip === "return" ? " return" : ""}`;
     return `${route}${pax ? `, ${pax} pax` : ""}, ${first.label.toLowerCase()} about $${usd(first.estimate ?? first.low)} (estimate, not a quote). Shall I get you a firm offer?`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,9 +233,27 @@ export default function AgentPriceEstimateView() {
   };
 
   const requestThis = (r: EstimateRow) => {
+    if (dateProblemIdx !== -1) {
+      setError(legDateError(dateProblemIdx));
+      return;
+    }
     const q = new URLSearchParams({ from, to, trip, category: r.key });
-    if (multi) q.set("route", used.map((st) => st.code).join(","));
-    if (date) q.set("date", date);
+    if (multi) {
+      q.set(
+        "legs",
+        JSON.stringify(
+          used.map((l) => ({
+            from: l.from,
+            to: l.to,
+            date: l.date || "",
+            time: l.time || ""
+          }))
+        )
+      );
+    } else {
+      if (date) q.set("date", date);
+      if (time) q.set("time", time);
+    }
     if (pax) q.set("pax", pax);
     router.push(`/agent/requests/new?${q.toString()}`);
   };
@@ -168,50 +268,95 @@ export default function AgentPriceEstimateView() {
       </div>
       <div className="grid2">
         <div className="card">
-          <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <div>
-              <label className="f">From</label>
-              <CuratorAirportInput value={from} onChange={(code, a) => setStop(0, code, a)} />
+          {!multi ? (
+            <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div>
+                <label className="f">From</label>
+                <CuratorAirportInput value={from} onChange={(code, a) => updateLeg(0, { from: code, fromAp: a || null })} />
+              </div>
+              <div>
+                <label className="f">To</label>
+                <CuratorAirportInput value={to} onChange={(code, a) => updateLeg(0, { to: code, toAp: a || null })} />
+              </div>
+              <div>
+                <label className="f">Date</label>
+                <input
+                  type="date"
+                  min={today}
+                  value={date}
+                  onChange={(e) => updateLeg(0, { date: e.target.value })}
+                  className="in"
+                  style={legDateError(0) ? { borderColor: "#b91c1c" } : undefined}
+                />
+                {legDateError(0) && <div style={{ fontSize: 12, color: "#fca5a5", marginTop: 4 }}>{legDateError(0)}</div>}
+              </div>
+              <div>
+                <label className="f">Departure time (local)</label>
+                <input type="time" value={time} onChange={(e) => updateLeg(0, { time: e.target.value })} className="in" />
+              </div>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label className="f">Passengers</label>
+                <input type="number" min={1} max={19} value={pax} onChange={(e) => setPax(e.target.value)} className="in" />
+              </div>
             </div>
-            <div>
-              <label className="f">To</label>
-              <CuratorAirportInput value={to} onChange={(code, a) => setStop(1, code, a)} />
-            </div>
-            {multi &&
-              stops.slice(2).map((st, k) => {
-                const i = k + 2;
+          ) : (
+            <div style={{ display: "grid", gap: 12 }}>
+              {legs.map((l, i) => {
+                const prevDate = i > 0 ? legs[i - 1]?.date : "";
+                const minDate = prevDate && prevDate > today ? prevDate : today;
+                const dErr = legDateError(i);
                 return (
-                  <div key={i} style={{ gridColumn: "1 / -1" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                      <label className="f">
-                        Then to · leg {i}
-                      </label>
-                      {stops.length > 3 && (
-                        <span className="link" onClick={() => setStops((prev) => prev.filter((_, j) => j !== i))}>
+                  <div key={i} className="card" style={{ padding: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+                      <strong style={{ fontSize: 13 }}>Leg {i + 1}</strong>
+                      {legs.length > 2 && (
+                        <span className="link" onClick={() => setLegs((prev) => prev.filter((_, j) => j !== i))}>
                           Remove
                         </span>
                       )}
                     </div>
-                    <CuratorAirportInput value={st.code} onChange={(code, a) => setStop(i, code, a)} />
+                    <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                      <div>
+                        <label className="f">From</label>
+                        <CuratorAirportInput value={l.from} onChange={(code, a) => updateLeg(i, { from: code, fromAp: a || null })} />
+                      </div>
+                      <div>
+                        <label className="f">To</label>
+                        <CuratorAirportInput value={l.to} onChange={(code, a) => updateLeg(i, { to: code, toAp: a || null })} />
+                      </div>
+                      <div>
+                        <label className="f">Date</label>
+                        <input
+                          type="date"
+                          min={minDate}
+                          value={l.date}
+                          onChange={(e) => updateLeg(i, { date: e.target.value })}
+                          className="in"
+                          style={dErr ? { borderColor: "#b91c1c" } : undefined}
+                        />
+                      </div>
+                      <div>
+                        <label className="f">Departure time (local)</label>
+                        <input type="time" value={l.time} onChange={(e) => updateLeg(i, { time: e.target.value })} className="in" />
+                      </div>
+                    </div>
+                    {dErr && <div style={{ fontSize: 12, color: "#fca5a5", marginTop: 6 }}>{dErr}</div>}
                   </div>
                 );
               })}
-            {multi && stops.length < MAX_LEGS + 1 && (
-              <div style={{ gridColumn: "1 / -1" }}>
-                <button type="button" className="btn" onClick={() => setStops((prev) => [...prev, { code: "", ap: null }])}>
-                  + Add leg
-                </button>
+              {legs.length < MAX_LEGS && (
+                <div>
+                  <button type="button" className="btn" onClick={() => setLegs((prev) => [...prev, emptyLeg()])}>
+                    + Add leg
+                  </button>
+                </div>
+              )}
+              <div>
+                <label className="f">Passengers</label>
+                <input type="number" min={1} max={19} value={pax} onChange={(e) => setPax(e.target.value)} className="in" />
               </div>
-            )}
-            <div>
-              <label className="f">{multi ? "Date of the first flight" : "Date"}</label>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="in" />
             </div>
-            <div>
-              <label className="f">Passengers</label>
-              <input type="number" min={1} max={19} value={pax} onChange={(e) => setPax(e.target.value)} className="in" />
-            </div>
-          </div>
+          )}
           <div className="row" style={{ marginTop: 10 }}>
             <span>Category</span>
             <span>
@@ -244,8 +389,8 @@ export default function AgentPriceEstimateView() {
           <h2>Estimated client price</h2>
           {!chosen ? (
             <p className="s">
-              {sameAsPrevious !== -1
-                ? `Leg ${sameAsPrevious} starts and ends at the same airport. Pick a different one.`
+              {sameLegIdx !== -1
+                ? `Leg ${sameLegIdx + 1} starts and ends at the same airport. Pick a different one.`
                 : error
                 ? error
                 : loading
@@ -262,46 +407,43 @@ export default function AgentPriceEstimateView() {
               <div className="s">
                 {[
                   chosen.label,
-                  multi ? `multi-leg · ${used.length - 1} legs` : trip === "return" ? "round trip" : "one way",
+                  multi ? `multi-leg · ${used.length} legs` : trip === "return" ? "round trip" : "one way",
                   pax ? `${pax} pax` : "",
                   multi ? (chosen.totalFlyingTime ? `${chosen.totalFlyingTime} flying in all` : "") : chosen.flyingTime ? `${chosen.flyingTime} each way` : ""
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </div>
-              {multi && chosen.legTimes && chosen.legTimes.length === used.length - 1 && (
+              {multi && chosen.legTimes && chosen.legTimes.length === used.length && (
                 <div style={{ marginTop: 8 }}>
                   {chosen.legTimes.map((t, i) => (
                     <div key={i} className="row">
                       <span className="s">
-                        {cityOf(used[i].ap, used[i].code)} → {cityOf(used[i + 1].ap, used[i + 1].code)}
+                        {cityOf(used[i].fromAp, used[i].from)} → {cityOf(used[i].toAp, used[i].to)}
                       </span>
                       <span className="s">{t}</span>
                     </div>
                   ))}
                 </div>
               )}
-              {chosen.estimate !== undefined && (
-                <>
-                  <div className="row" style={{ marginTop: 10 }}>
-                    <span className="s">Public market rate</span>
-                    <span>$ {usd(chosen.publicRate || 0)}</span>
-                  </div>
-                  <div className="row">
-                    <span className="s">OrbAero mark-up {chosen.markupPct} %</span>
-                    <span>$ {usd(chosen.markup || 0)}</span>
-                  </div>
-                </>
+              {chosen.estimate !== undefined && chosen.publicRate !== undefined && (
+                <div className="row" style={{ marginTop: 10 }}>
+                  <span className="s">Public market rate</span>
+                  <span>$ {usd(chosen.publicRate || 0)}</span>
+                </div>
               )}
               <div className="mu" style={{ marginTop: 8 }}>
                 An estimate from public market data, not a quote. Your own mark-up is added when the desk quotes. Valid for orientation only.
                 {placeholders ? " Shown as a range until the rate table is filled in Settings." : ""}
               </div>
+              {dateProblemIdx !== -1 && (
+                <div style={{ fontSize: 13, color: "#fca5a5", marginTop: 8 }}>{legDateError(dateProblemIdx)}</div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10, gap: 10 }}>
                 <span className="link" onClick={copy}>
                   {copied ? "Copied" : "Copy for WhatsApp"}
                 </span>
-                <button type="button" className="btn p" onClick={() => requestThis(chosen)}>
+                <button type="button" className="btn p" onClick={() => requestThis(chosen)} disabled={dateProblemIdx !== -1}>
                   Turn into a request
                 </button>
               </div>

@@ -688,10 +688,12 @@ export const api = {
         { method: "POST" }
       ),
     paymentLink: (bookingId: string, invoiceNumber: string, origin?: string, method: "bank" | "card" = "bank") =>
-      request<{ success: boolean; data: { url: string; provider: string; method?: string; checkoutUrl: string; amount: number; cardAmount?: number; cardFeePct?: number; currency: string; invoiceNumber: string } }>(
+      request<{ success: boolean; data: { url: string; provider: string; method?: string; checkoutUrl: string; amount: number; cardAmount?: number; cardFeePct?: number; cardSurchargeMode?: boolean; charterDiff?: number; currency: string; invoiceNumber: string } }>(
         `/registry/trips/${encodeURIComponent(bookingId)}/invoices/${encodeURIComponent(invoiceNumber)}/payment-link`,
         { method: "POST", body: JSON.stringify({ origin, method }) }
       ),
+    lateTransferInvoice: (bookingId: string) =>
+      request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/late-transfer-invoice`, { method: "POST" }),
     remind: (bookingId: string, invoiceNumber: string) =>
       request<{ success: boolean; data: { emailed: boolean; to: string } }>(
         `/registry/trips/${encodeURIComponent(bookingId)}/invoices/${encodeURIComponent(invoiceNumber)}/remind`,

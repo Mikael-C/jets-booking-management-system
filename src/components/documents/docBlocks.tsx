@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * Blocks shared by the document templates (prototype documents.html): the flights table, the price block,
+ * Blocks shared by the FE5556 document templates: the flights table, the price block,
  * passenger fees per leg, the services table and the cancellation scale.
  */
 import React from "react";
 import type { Booking, CancellationFeeStep } from "@/types/aviation";
-import { cityOf, docMoney, documentPricing, fmtDay, legAircraft, legTiming, round2, serviceRows } from "@/lib/documentData";
+import { cityOf, docMoney, docOptions, documentPricing, fmtDay, legAircraft, legTiming, round2, serviceRows, servicesSummary, settingsFor } from "@/lib/documentData";
 import TaxRows from "./TaxRows";
-import { Ph, numCls, tdCls, thCls, totCls } from "./docKit";
+import { Ph, useDocSettings } from "./docKit";
 
 const liveLegsOf = (b: Booking) => (b.legs || []).filter((l: any) => l && !l.isCancelled);
 const petsOf = (l: any) => (l?.pets && (l.pets.hasPets || Number(l.pets.petCount) > 0) ? Math.max(1, Number(l.pets.petCount) || 0) : 0);
@@ -20,17 +20,17 @@ export const longDay = (v?: string) => fmtDay(v, true) || "";
 export function LegsTable({ booking, withAircraft = false }: { booking: Booking; withAircraft?: boolean }) {
   const legs = liveLegsOf(booking);
   return (
-    <table className="w-full border-collapse mt-1 mb-2">
+    <table className="doc-d">
       <thead>
         <tr>
-          <th className={thCls}>Leg</th>
-          <th className={thCls}>Date</th>
-          <th className={thCls}>Route</th>
-          <th className={thCls}>Departs</th>
-          <th className={thCls}>Arrives</th>
-          {withAircraft && <th className={thCls}>Aircraft</th>}
-          <th className={`${thCls} text-center`}>Passengers</th>
-          <th className={`${thCls} text-center`}>Pets</th>
+          <th>Leg</th>
+          <th>Date</th>
+          <th>Route</th>
+          <th>Departs</th>
+          <th>Arrives</th>
+          {withAircraft && <th>Aircraft</th>}
+          <th className="c">Passengers</th>
+          <th className="c">Pets</th>
         </tr>
       </thead>
       <tbody>
@@ -40,22 +40,22 @@ export function LegsTable({ booking, withAircraft = false }: { booking: Booking;
           const pax = Number(l.paxCount) || l.passengers?.length || 0;
           return (
             <tr key={i}>
-              <td className={tdCls}>{i + 1}</td>
-              <td className={`${tdCls} whitespace-nowrap`}>{longDay(l.flightDate)}</td>
-              <td className={tdCls}>
+              <td>{i + 1}</td>
+              <td className="whitespace-nowrap">{longDay(l.flightDate)}</td>
+              <td>
                 {cityOf(l.origin) || l.origin?.icao} → {cityOf(l.destination) || l.destination?.icao}
-                <div className="text-[#7a838d]">
+                <div className="text-[11px] text-[#4A5566]">
                   {l.origin?.icao} → {l.destination?.icao}
                 </div>
               </td>
-              <td className={tdCls}>{t.dep || l.departureTimeLocal || "—"}</td>
-              <td className={tdCls}>
+              <td>{t.dep || l.departureTimeLocal || "—"}</td>
+              <td>
                 {t.arr || "—"}
                 {t.dayOffset > 0 ? <sup className="text-[9px] ml-0.5">+{t.dayOffset}</sup> : null}
               </td>
-              {withAircraft && <td className={tdCls}>{ac.name || "—"}</td>}
-              <td className={`${tdCls} text-center`}>{pax || "—"}</td>
-              <td className={`${tdCls} text-center`}>{petsOf(l) || "—"}</td>
+              {withAircraft && <td>{ac.name || "—"}</td>}
+              <td className="c">{pax || "—"}</td>
+              <td className="c">{petsOf(l) || "—"}</td>
             </tr>
           );
         })}
@@ -64,75 +64,98 @@ export function LegsTable({ booking, withAircraft = false }: { booking: Booking;
   );
 }
 
-/** Charter · passenger fees at cost · services as one line · taxes · total (quote option pages, agreement page 1). */
+/** FE5556 PriceBlock: Charter price (14px bold) + services + tax sub-rows + Total (19px) + Bank transfer price flex block. */
 export function PriceBlock({
   booking,
   charter,
   total,
+  bankTotal,
   taxes,
   detailsRef,
-  fallbackWording
+  fallbackWording,
+  transferDeadline = "within 48 hours of signature"
 }: {
   booking: Booking;
-  /** Charter price for this option (defaults to the booking's) */
+  /** Charter price for this option (defaults to the booking's docCharterTotal) */
   charter?: number;
+  /** Total printed on the document (defaults to docTotal) */
   total?: number;
+  /** Bank transfer price within 48h (defaults to bankTransferTotal) */
+  bankTotal?: number;
   /** Tax amount for this option when it differs from the booking's lines */
   taxes?: number;
   detailsRef?: string;
   fallbackWording?: string;
+  transferDeadline?: string;
 }) {
-  const pricing = documentPricing(booking);
+  const settings = settingsFor(booking, useDocSettings());
+  const pricing = documentPricing(booking, settings.pricing?.cardFeePercent ?? 3.5, settings.pricing?.cardSurchargeMode);
+  const opts = docOptions(booking);
   const cur = pricing.currency;
   const legs = liveLegsOf(booking);
-  const fees = round2(pricing.passengerFees.reduce((a, f) => a + f.amount, 0));
+  const rows = serviceRows(booking);
   const svc = round2(pricing.services.reduce((a, s) => a + s.amount, 0));
-  const svcCount = serviceRows(booking).length || pricing.services.length;
-  const ref = detailsRef ? <span className="text-[#7a838d]"> ({`details on ${detailsRef}`})</span> : null;
+  const svcSummary = servicesSummary(rows);
+  const svcCount = rows.length || pricing.services.length;
+  const shownTotal = total ?? pricing.docTotal;
+  const shownBank = bankTotal ?? pricing.bankTransferTotal;
+  const showTransferRow = !pricing.cardSurchargeMode && shownBank > 0 && shownTotal > shownBank + 0.005;
+  const saving = round2(shownTotal - shownBank);
+
   return (
-    <table className="w-full border-collapse mt-1 mb-2">
-      <tbody>
-        <tr>
-          <td className={tdCls}>
-            Charter price · all {legs.length} leg{legs.length === 1 ? "" : "s"}
-          </td>
-          <td className={`${tdCls} ${numCls}`}>{docMoney(charter ?? pricing.charterTotal, cur)}</td>
-        </tr>
-        {fees > 0 && (
+    <>
+      <table className="doc-d">
+        <tbody>
           <tr>
-            <td className={tdCls}>
-              Passenger fees · at cost{detailsRef ? <span className="text-[#7a838d]"> (per leg on {detailsRef})</span> : null}
-            </td>
-            <td className={`${tdCls} ${numCls}`}>{docMoney(fees, cur)}</td>
-          </tr>
-        )}
-        {pricing.services.length > 0 && (
-          <tr>
-            <td className={tdCls}>
-              Additional services · {svcCount}
-              {ref}
-            </td>
-            <td className={`${tdCls} ${numCls}`}>{svc > 0 ? docMoney(svc, cur) : "Included"}</td>
-          </tr>
-        )}
-        <tr>
-          <td colSpan={2} className="p-0">
-            {taxes !== undefined && Math.abs(taxes - pricing.vat) > 0.009 ? (
-              <div className="flex justify-between px-[6px] py-[6px] border-b border-[#e3e6ea] text-[#4d5763]">
-                <span>Taxes · as per the tax table</span>
-                <span>{docMoney(taxes, cur)}</span>
+            <td style={{ padding: "13px 6px" }}>
+              <div className="font-bold text-[14px] text-[#1E2D44]">
+                Charter price · all {legs.length} leg{legs.length === 1 ? "" : "s"}
               </div>
-            ) : (
-              <TaxRows booking={booking} vat={pricing.vat} currency={cur} fallbackWording={fallbackWording} />
-            )}
-          </td>
-        </tr>
-        <tr>
-          <td className={totCls}>Total</td>
-          <td className={`${totCls} ${numCls}`}>{docMoney(total ?? pricing.total, cur)}</td>
-        </tr>
-      </tbody>
-    </table>
+              <div className="text-[11.5px] text-[#4A5566] mt-[1px]">
+                Includes passenger fees
+                {opts.servicesOneLine && svcCount > 0 ? ` and the additional services listed on ${detailsRef || "the details page"}` : ""}
+              </div>
+            </td>
+            <td className="n font-bold text-[14px]" style={{ padding: "13px 6px" }}>
+              {docMoney(charter ?? pricing.docCharterTotal, cur)}
+            </td>
+          </tr>
+          {svcCount > 0 && !opts.servicesOneLine && (
+            <tr>
+              <td>
+                Additional services · {svcSummary || svcCount}
+                {detailsRef ? <span className="text-[#4A5566]"> (details on {detailsRef})</span> : null}
+              </td>
+              <td className="n">{svc > 0 ? docMoney(svc, cur) : "Included"}</td>
+            </tr>
+          )}
+          {taxes !== undefined && Math.abs(taxes - pricing.vat) > 0.009 ? (
+            <tr className="sub">
+              <td>Taxes · as per the tax table</td>
+              <td className="n">{docMoney(taxes, cur)}</td>
+            </tr>
+          ) : (
+            <TaxRows asRows booking={booking} vat={pricing.vat} currency={cur} fallbackWording={fallbackWording} />
+          )}
+          <tr className="tot">
+            <td>Total</td>
+            <td className="n">{docMoney(shownTotal, cur)}</td>
+          </tr>
+        </tbody>
+      </table>
+      {showTransferRow && (
+        <div className="flex items-baseline justify-between gap-4 px-[6px] py-[13px] border-b border-[#D6CCBA]">
+          <div>
+            <div className="font-bold text-[14px] text-[#1E2D44]">Bank transfer price</div>
+            <div className="text-[11.5px] text-[#4A5566] mt-[1px]">
+              Save {docMoney(saving, cur)} when full funds are received by bank transfer {transferDeadline}
+            </div>
+          </div>
+          <div className="font-bold text-[19px] text-[#1E2D44] whitespace-nowrap">{docMoney(shownBank, cur)}</div>
+        </div>
+      )}
+      <div className="text-[11.5px] text-[#4A5566] mt-[8px]">No other fee applies for any payment method.</div>
+    </>
   );
 }
 
@@ -141,7 +164,7 @@ export function FeeTable({ booking }: { booking: Booking }) {
   const cur = (booking.pricing as any)?.currency || "EUR";
   const legs = liveLegsOf(booking);
   const items = ((booking as any).passengerFeeItems || []).filter((f: any) => f && Number(f.lineAtCost) > 0);
-  if (!items.length) return <div className="text-[#7a838d]">No passenger fees on this trip.</div>;
+  if (!items.length) return <div className="text-[#4A5566]">No passenger fees on this trip.</div>;
   const rows = items.flatMap((f: any) =>
     (Array.isArray(f.legs) && f.legs.length ? f.legs : [1]).map((n: number) => {
       const pax = f.charged === "pax" ? Number(f.pax) || Number((legs[n - 1] as any)?.paxCount) || 0 : 0;
@@ -152,37 +175,38 @@ export function FeeTable({ booking }: { booking: Booking }) {
   const total = round2(rows.reduce((a: number, r: any) => a + r.amount, 0));
   const without = legs.map((l: any, i) => ({ i: i + 1, l })).filter((x) => !rows.some((r: any) => r.leg === x.i));
   return (
-    <table className="w-full border-collapse mt-1 mb-2">
+    <table className="doc-d">
       <thead>
         <tr>
-          <th className={thCls}>Leg</th>
-          <th className={thCls}>Charge</th>
-          <th className={`${thCls} text-right`}>Passengers</th>
-          <th className={`${thCls} text-right`}>Rate</th>
-          <th className={`${thCls} text-right`}>Amount</th>
+          <th>Leg</th>
+          <th>Charge</th>
+          <th className="n">Passengers</th>
+          <th className="n">Rate</th>
+          <th className="n">Amount</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r: any, k: number) => (
           <tr key={k}>
-            <td className={tdCls}>{r.leg}</td>
-            <td className={tdCls}>{r.desc}</td>
-            <td className={`${tdCls} ${numCls}`}>{r.flat ? "flat" : r.pax}</td>
-            <td className={`${tdCls} ${numCls}`}>{docMoney(r.rate, cur)}</td>
-            <td className={`${tdCls} ${numCls}`}>{docMoney(r.amount, cur)}</td>
+            <td>{r.leg}</td>
+            <td>{r.desc}</td>
+            <td className="n">{r.flat ? "flat" : r.pax}</td>
+            <td className="n">{docMoney(r.rate, cur)}</td>
+            <td className="n">{docMoney(r.amount, cur)}</td>
           </tr>
         ))}
         <tr>
-          <td colSpan={4} className={tdCls}>
+          <td colSpan={4}>
             <b>Passenger fees at cost</b>
             {without.length ? (
-              <span className="text-[#7a838d]">
+              <span className="text-[#4A5566]">
                 {" "}
-                · {without.map((x) => `leg ${x.i} (${cityOf((x.l as any).origin) || (x.l as any).origin?.icao || ""})`).join(", ")} {without.length === 1 ? "has" : "have"} no passenger charge
+                · {without.map((x) => `leg ${x.i} (${cityOf((x.l as any).origin) || (x.l as any).origin?.icao || ""})`).join(", ")}{" "}
+                {without.length === 1 ? "has" : "have"} no passenger charge
               </span>
             ) : null}
           </td>
-          <td className={`${tdCls} ${numCls}`}>
+          <td className="n">
             <b>{docMoney(total, cur)}</b>
           </td>
         </tr>
@@ -202,45 +226,47 @@ function serviceTaxText(booking: Booking, leg: string, amount: number): string {
   return `${Math.round(((Number(hit.amount) || 0) / (Number(hit.base) || 1)) * 1000) / 10} %`;
 }
 
-/** Leg · Service · Details · Tax · Price (prices hidden when the desk chose so). */
+/** Leg · Service · Details · Tax (and Price only when services are not folded into the one-line charter price and prices are shown). */
 export function ServiceTable({ booking, showPrices = true }: { booking: Booking; showPrices?: boolean }) {
   const cur = (booking.pricing as any)?.currency || "EUR";
   const rows = serviceRows(booking);
-  if (!rows.length) return <div className="text-[#7a838d]">No additional services on this trip.</div>;
+  if (!rows.length) return <div className="text-[#4A5566]">No additional services on this trip.</div>;
   const total = round2(rows.reduce((a, r) => a + r.amount, 0));
   return (
     <>
-      <table className="w-full border-collapse mt-1 mb-2">
+      <table className="doc-d">
         <thead>
           <tr>
-            <th className={thCls}>Leg</th>
-            <th className={thCls}>Service</th>
-            <th className={thCls}>Details</th>
-            <th className={thCls}>Tax</th>
-            <th className={`${thCls} text-right`}>Price</th>
+            <th>Leg</th>
+            <th>Service</th>
+            <th>Details</th>
+            <th>Tax</th>
+            {showPrices && <th className="n">Price</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>
-              <td className={tdCls}>{r.leg}</td>
-              <td className={tdCls}>{r.title}</td>
-              <td className={`${tdCls} text-[#7a838d]`}>{r.detail || "—"}</td>
-              <td className={`${tdCls} text-[#7a838d]`}>{serviceTaxText(booking, r.leg, r.amount)}</td>
-              <td className={`${tdCls} ${numCls}`}>{r.included ? <span className="text-[#7a838d]">included</span> : showPrices ? docMoney(r.amount, cur) : <span className="text-[#7a838d]">included</span>}</td>
+              <td>{r.leg}</td>
+              <td>{r.title}</td>
+              <td className="text-[#4A5566]">{r.detail || "—"}</td>
+              <td className="text-[#4A5566]">{serviceTaxText(booking, r.leg, r.amount)}</td>
+              {showPrices && <td className="n">{r.included ? <span className="text-[#4A5566]">included</span> : docMoney(r.amount, cur)}</td>}
             </tr>
           ))}
-          <tr>
-            <td colSpan={4} className={tdCls}>
-              <b>Additional services</b>
-            </td>
-            <td className={`${tdCls} ${numCls}`}>
-              <b>{docMoney(total, cur)}</b>
-            </td>
-          </tr>
+          {showPrices && (
+            <tr>
+              <td colSpan={4}>
+                <b>Additional services</b>
+              </td>
+              <td className="n">
+                <b>{docMoney(total, cur)}</b>
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
-      {!showPrices && <div className="text-[10.5px] text-[#7a838d]">Individual service prices are hidden on this document. The total above is binding.</div>}
+      {!showPrices && <div className="text-[11px] text-[#4A5566] mt-1">Services listed above are included in the charter price.</div>}
     </>
   );
 }
@@ -260,27 +286,27 @@ export function noticeText(s: CancellationFeeStep): string {
 export function CancellationTable({ policy }: { policy: CancellationFeeStep[] }) {
   const steps = (policy || []).slice().sort((a, b) => (b.daysPriorMin || 0) - (a.daysPriorMin || 0));
   return (
-    <table className="w-full border-collapse mt-1 mb-2">
+    <table className="doc-d">
       <thead>
         <tr>
-          <th className={thCls}>Notice before first departure</th>
-          <th className={`${thCls} text-right`}>Fee (% of total)</th>
+          <th>Notice before first departure</th>
+          <th className="n">Fee (% of total)</th>
         </tr>
       </thead>
       <tbody>
         {steps.length
           ? steps.map((s) => (
               <tr key={s.id}>
-                <td className={tdCls}>{noticeText(s)}</td>
-                <td className={`${tdCls} ${numCls}`}>{s.feePercentage} %</td>
+                <td>{noticeText(s)}</td>
+                <td className="n">{s.feePercentage} %</td>
               </tr>
             ))
           : ["More than ... days", "... to ... days", "Less than ... hours, or no-show"].map((t) => (
               <tr key={t}>
-                <td className={tdCls}>
+                <td>
                   <Ph label={t} />
                 </td>
-                <td className={`${tdCls} ${numCls}`}>
+                <td className="n">
                   <Ph label="... %" />
                 </td>
               </tr>

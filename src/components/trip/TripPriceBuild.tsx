@@ -15,7 +15,7 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
   const b: any = trip;
   const p: any = trip.pricing || {};
   const cardFee = Number(settings?.pricing?.cardFeePercent ?? 3.5);
-  const pr = documentPricing(trip, cardFee);
+  const pr = documentPricing(trip, cardFee, Boolean(settings?.pricing?.cardSurchargeMode));
   const cur = pr.currency;
   const m = (n: number) => docMoney(round2(Number(n) || 0), cur);
   const canSeeMargins = MARGIN_ROLES.includes(String(role || ""));
@@ -88,14 +88,35 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
             {canSeeMargins && svcRows.length > 0 && svcBuying > 0 && row("Services buying", `company extra ${m(Number(p.servicesExtra) || 0)}`, m(svcBuying))}
             {row(p.taxExempt ? "Taxes · exempt" : "Taxes", p.taxExempt ? p.taxExemptWording || "" : "per leg, from the tax table", m(taxes))}
             <div className="pt-3 border-t border-slate-200">
-              <div className="flex items-center justify-between text-sm font-bold text-slate-900">
-                <span>Client total</span>
-                <span className="font-mono text-base">{m(pr.total)}</span>
-              </div>
-              <div className="flex items-center justify-between text-[12px] text-slate-500 mt-1">
-                <span>Card payment (+{cardFee} %)</span>
-                <span className="font-mono">{m(pr.card)} if paid by card</span>
-              </div>
+              {!pr.cardSurchargeMode ? (
+                <>
+                  <div className="flex items-center justify-between text-sm font-bold text-slate-900">
+                    <span>Charter price (documents / card / late transfer)</span>
+                    <span className="font-mono text-base">{m(pr.docTotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[12px] text-slate-600 mt-1">
+                    <span>Bank transfer price (within 48 h of signature)</span>
+                    <span className="font-mono">{m(pr.bankTransferTotal)}</span>
+                  </div>
+                  {pr.transferDiff > 0.005 && (
+                    <div className="flex items-center justify-between text-[12px] text-slate-500 mt-1">
+                      <span>48 h transfer vs Charter difference (company only)</span>
+                      <span className="font-mono">+{m(pr.transferDiff)}</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-sm font-bold text-slate-900">
+                    <span>Client total</span>
+                    <span className="font-mono text-base">{m(pr.total)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[12px] text-slate-500 mt-1">
+                    <span>Card payment (+{cardFee} %)</span>
+                    <span className="font-mono">{m(pr.card)} if paid by card</span>
+                  </div>
+                </>
+              )}
               {canSeeMargins && (
                 <div className="flex items-center justify-between text-[12px] text-slate-500 mt-1">
                   <span>Company total · Curator total</span>

@@ -289,10 +289,41 @@ const logMarginOverrides = async (req, booking, before) => {
     if (svNow !== svWas && (before || svNow)) {
       await createAuditEntry({ user: req.user, action: 'SERVICES_MARGINS', entityType: 'Quote', entityId: ref, details: `Apply trip margins to services: ${svNow ? 'on' : 'off'}`, req });
     }
+    const ov = booking.curatorRateOverride;
+    const prevOv = before && before.curatorRateOverride;
+    if (ov && ov.reason && (!prevOv || prevOv.reason !== ov.reason || Number(prevOv.pct) !== Number(ov.pct))) {
+      await createAuditEntry({
+        user: req.user,
+        action: 'CURATOR_RATE_OVERRIDE',
+        entityType: 'Quote',
+        entityId: ref,
+        details: `Curator mark-up ${ov.pct} % (cap ${ov.cap || 12} %) · ${ov.reason}`,
+        req,
+      });
+    }
   } catch (_) {
     // logging never blocks a save
   }
 };
+
+const CURATOR_RATE_CAP = 12;
+
+/** Curator mark-up above 12 % may only be set by a super_admin with a reason (logged). */
+function curatorCapAllowed(req, body) {
+  if (!body || !body.pricing) return true;
+  const hasCurator = Boolean(body.agentName || body.agentEmail || body.sourceAgentRequestId);
+  if (!hasCurator) return true;
+  const p = body.pricing;
+  const buying = Number(p.operatorCost ?? p.flightPrice) || 0;
+  const cm = Number(p.companyMargin) || 0;
+  const mk = Number(p.agentCommission) || 0;
+  const base = buying + cm;
+  const effectivePct = base > 0 && mk > 0 ? (mk / base) * 100 : Number(body.commissionPercentage) || 0;
+  if (effectivePct <= CURATOR_RATE_CAP + 0.01) return true;
+  const role = String((req.user && req.user.role) || '');
+  const reason = String((body.curatorRateOverride && body.curatorRateOverride.reason) || (body.builderState && body.builderState.curatorCapReason) || '').trim();
+  return role === 'super_admin' && reason.length >= 5;
+}
 
 /** "Exempt this quote from all taxes" may be switched on only by Super admin, Account manager or Finance
  *  (a revision of a quote already exempt keeps it). */
@@ -310,6 +341,9 @@ async function exemptionAllowed(req, body, before) {
 router.post('/', async (req, res) => {
   if (!(await exemptionAllowed(req, req.body, null))) {
     return res.status(403).json({ success: false, message: 'Only a Super admin, Account manager or Finance can exempt a quote from taxes.' });
+  }
+  if (!curatorCapAllowed(req, req.body)) {
+    return res.status(403).json({ success: false, message: `Curator mark-up above ${CURATOR_RATE_CAP} % requires a super admin override with a reason.` });
   }
   const isBooked = Boolean(req.body.isBooked || ['confirmed', 'dispatched', 'in_flight', 'completed', 'flown'].includes(req.body.status));
   const isQuote = Boolean(
@@ -469,6 +503,9 @@ router.put('/:id', async (req, res) => {
   }
   if (req.body && req.body.pricing && !(await exemptionAllowed(req, req.body, booking.toObject()))) {
     return res.status(403).json({ success: false, message: 'Only a Super admin, Account manager or Finance can exempt a quote from taxes.' });
+  }
+  if (req.body && req.body.pricing && !curatorCapAllowed(req, { ...booking.toObject(), ...req.body })) {
+    return res.status(403).json({ success: false, message: `Curator mark-up above ${CURATOR_RATE_CAP} % requires a super admin override with a reason.` });
   }
 
   // Don't allow changing certain fields via PUT

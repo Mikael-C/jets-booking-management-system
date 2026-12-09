@@ -65,6 +65,10 @@ interface ExtraTransfer {
 }
 
 const emptyLeg = (): Leg => ({ from: "", to: "", date: "", time: "", flex: "Fixed" });
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 /** Luggage by size (client change): the desk sees each size, not one suitcase count */
 const BAG_SIZES = [
@@ -128,15 +132,33 @@ export default function AgentNewRequestWizard() {
   const [adding, setAdding] = useState(false);
 
   // 2 · Route & dates
+  const today = todayIso();
   const initialTrip: TripType = params?.get("trip") === "one_way" ? "one_way" : params?.get("trip") === "multi_leg" ? "multi_leg" : params?.get("from") ? "round_trip" : "one_way";
   const [tripType, setTripType] = useState<TripType>(initialTrip);
   const [legs, setLegs] = useState<Leg[]>(() => {
+    const rawLegs = params?.get("legs");
+    if (rawLegs) {
+      try {
+        const parsed = JSON.parse(rawLegs);
+        if (Array.isArray(parsed) && parsed.length >= 1) {
+          return parsed.map((l: any) => ({
+            ...emptyLeg(),
+            from: String(l?.from || "").toUpperCase(),
+            to: String(l?.to || "").toUpperCase(),
+            date: String(l?.date || ""),
+            time: String(l?.time || "")
+          }));
+        }
+      } catch {
+        // fall through to route/from/to params
+      }
+    }
     // A multi-leg price estimate arrives as route=A,B,C,…
     const route = (params?.get("route") || "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
     if (initialTrip === "multi_leg" && route.length >= 3) {
       return route.slice(1).map((code, i) => ({ ...emptyLeg(), from: route[i], to: code, date: i === 0 ? params?.get("date") || "" : "" }));
     }
-    return [{ ...emptyLeg(), from: params?.get("from") || "", to: params?.get("to") || "", date: params?.get("date") || "" }];
+    return [{ ...emptyLeg(), from: params?.get("from") || "", to: params?.get("to") || "", date: params?.get("date") || "", time: params?.get("time") || "" }];
   });
   const [ret, setRet] = useState<Leg>({ ...emptyLeg(), date: params?.get("date") || "" });
 
@@ -251,6 +273,26 @@ export default function AgentNewRequestWizard() {
 
   const tokenCost = flightLegs.length;
 
+  const legDateFlag = (i: number): string | null => {
+    const l = flightLegs[i];
+    if (!l || !l.date) return null;
+    if (l.date < today) return `Leg ${i + 1}: dates in the past cannot be requested.`;
+    if (i > 0) {
+      const prev = flightLegs[i - 1];
+      if (prev?.date && l.date < prev.date) {
+        return tripType === "round_trip"
+          ? `Return leg cannot be dated before Leg 1 (${dayShort(prev.date)}).`
+          : `Leg ${i + 1} cannot be dated before Leg ${i} (${dayShort(prev.date)}).`;
+      }
+      if (prev?.date && l.date === prev.date && l.time && prev.time && l.time < prev.time) {
+        return tripType === "round_trip"
+          ? `Return departure (${l.time}) cannot be before Leg 1 (${prev.time}).`
+          : `Leg ${i + 1} departure (${l.time}) cannot be before Leg ${i} (${prev.time}).`;
+      }
+    }
+    return null;
+  };
+
   const validate = (s: number): string | null => {
     if (s === 1 && !client) return "Pick the client first.";
     if (s === 2) {
@@ -259,9 +301,8 @@ export default function AgentNewRequestWizard() {
         if (!l.from || !l.to) return `Leg ${i + 1}: pick both airports.`;
         if (l.from === l.to) return `Leg ${i + 1}: departure and destination are the same.`;
         if (!l.date) return `Leg ${i + 1}: add the date.`;
-      }
-      for (let i = 1; i < flightLegs.length; i++) {
-        if (flightLegs[i].date < flightLegs[i - 1].date) return `Leg ${i + 1} is dated before leg ${i}.`;
+        const dateFlag = legDateFlag(i);
+        if (dateFlag) return dateFlag;
       }
     }
     if (s === 2) {
@@ -525,7 +566,13 @@ export default function AgentNewRequestWizard() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
                       <div>
                         <label className={labelCls}>Date</label>
-                        <input type="date" value={l.date} onChange={(e) => updateLeg(i, { date: e.target.value })} className={fieldCls} />
+                        <input
+                          type="date"
+                          min={i > 0 && legs[i - 1]?.date && legs[i - 1].date > today ? legs[i - 1].date : today}
+                          value={l.date}
+                          onChange={(e) => updateLeg(i, { date: e.target.value })}
+                          className={`${fieldCls} ${legDateFlag(i) ? "!border-[#F08C8C]" : ""}`}
+                        />
                       </div>
                       <div>
                         <label className={labelCls}>Departure (local)</label>
@@ -540,6 +587,11 @@ export default function AgentNewRequestWizard() {
                         </select>
                       </div>
                     </div>
+                    {legDateFlag(i) && (
+                      <div className="mt-2.5 text-[13px] text-[#F08C8C] bg-[#3A161A]/60 border border-[#F08C8C]/40 rounded-lg px-3 py-2">
+                        {legDateFlag(i)}
+                      </div>
+                    )}
                   </div>
                 ))}
                 {tripType === "round_trip" && (
@@ -550,7 +602,13 @@ export default function AgentNewRequestWizard() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div>
                         <label className={labelCls}>Date</label>
-                        <input type="date" value={ret.date} onChange={(e) => setRet({ ...ret, date: e.target.value })} className={fieldCls} />
+                        <input
+                          type="date"
+                          min={legs[0]?.date && legs[0].date > today ? legs[0].date : today}
+                          value={ret.date}
+                          onChange={(e) => setRet({ ...ret, date: e.target.value })}
+                          className={`${fieldCls} ${legDateFlag(1) ? "!border-[#F08C8C]" : ""}`}
+                        />
                       </div>
                       <div>
                         <label className={labelCls}>Departure (local)</label>
@@ -565,6 +623,11 @@ export default function AgentNewRequestWizard() {
                         </select>
                       </div>
                     </div>
+                    {legDateFlag(1) && (
+                      <div className="mt-2.5 text-[13px] text-[#F08C8C] bg-[#3A161A]/60 border border-[#F08C8C]/40 rounded-lg px-3 py-2">
+                        {legDateFlag(1)}
+                      </div>
+                    )}
                   </div>
                 )}
                 {tripType === "multi_leg" && (

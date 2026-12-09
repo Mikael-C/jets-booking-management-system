@@ -2,8 +2,9 @@
 
 import React from "react";
 import { Booking } from "@/types/aviation";
+import Oid, { parseId } from "@/components/ui/Oid";
 import { agreementNo, clientParty, docMoney, fmtDate, round2, tripToken, versionOf } from "@/lib/documentData";
-import { DocPage, GoldBox, Ph, Section, TitleBlock, numCls, tdCls, thCls, totCls, useLedger } from "./docKit";
+import { DocPage, GoldBox, Ph, Section, TitleBlock, useLedger } from "./docKit";
 
 interface CreditNoteDocProps {
   booking: Booking;
@@ -13,7 +14,6 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
   const { ledger, state } = useLedger(booking.id);
   const party = clientParty(booking);
 
-  // The credit note asked for (first on the booking passed in), as saved in the trip ledger
   const asked: any = (booking.creditNotes || [])[0] || {};
   const askedNumber = asked.number || asked.creditNoteNumber || "";
   const notes: any[] = ledger?.creditNotes || [];
@@ -33,7 +33,6 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
       : String(againstInv.line || againstInv.purpose || "").replace(/^Additional service · /i, "")
     : "";
 
-  // Trip balance including every credit note up to and including this one
   const issuedTime = issued ? new Date(issued).getTime() || Infinity : Infinity;
   const creditsSoFar = notes.filter((n) => n.direction === "credit" && (n.number === number || (new Date(n.issuedAt || 0).getTime() || 0) <= issuedTime));
   const charges = notes.filter((n) => n.direction === "charge");
@@ -45,7 +44,6 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
   const againstOpen = againstInv ? round2(againstInv.open) : null;
   const lastMethod = receivedPayments.length ? receivedPayments[receivedPayments.length - 1].method : "";
 
-  // How the credit is used: open invoices on the trip first, then a refund of what is left
   const balanceBefore = round2(balance + (isCharge ? 0 : amount));
   const usedOnOpen = isCharge ? 0 : round2(Math.min(amount, Math.max(0, balanceBefore)));
   const refundPart = isCharge ? 0 : round2(amount - usedOnOpen);
@@ -91,11 +89,19 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
                 </>
               )
             },
-            { label: "Account", value: party.account || "—" },
-            { label: "Trip", value: `TRI-${tripToken(booking)}-${ver}${dates ? ` · ${dates}` : ""}` },
+            { label: "Account", value: party.account || "—", mono: Boolean(party.account) },
+            {
+              label: "Trip",
+              value: (
+                <>
+                  <Oid id={`TRI-${tripToken(booking)}-${ver}`} className="oid-print" />
+                  {dates ? ` · ${dates}` : ""}
+                </>
+              )
+            },
             { label: "Issued", value: fmtDate(issued) || "—" },
-            { label: isCharge ? "Relates to" : "Credits invoice", value: against || "—" },
-            { label: "Agreement", value: agreementNo(booking) }
+            { label: isCharge ? "Relates to" : "Credits invoice", value: against || "—", mono: Boolean(against && parseId(against)) },
+            { label: "Agreement", value: agreementNo(booking), mono: true }
           ]}
         />
 
@@ -103,27 +109,25 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
           <b>Revision -{ver}:</b> {reason || (isCharge ? "additional charge on this trip" : "credit on this trip")}.
         </GoldBox>
 
-        <table className="w-full border-collapse mt-1 mb-2">
+        <table className="doc-d nv mt-2">
           <thead>
             <tr>
-              <th className={thCls}>Description</th>
-              <th className={thCls}>Leg</th>
-              <th className={thCls}>Tax</th>
-              <th className={`${thCls} text-right`}>Amount</th>
+              <th>Description</th>
+              <th>Leg</th>
+              <th>Tax</th>
+              <th className="n">Amount</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td className={tdCls}>{isCharge ? note?.reasonCategory || "Additional charge" : againstLine || (against ? `Credit against ${against}` : "Credit on this trip")}</td>
-              <td className={tdCls}>{legNo || "—"}</td>
-              <td className={`${tdCls} text-[#7a838d]`}>as on the original invoice</td>
-              <td className={`${tdCls} ${numCls}`}>{docMoney(sign * amount, currency)}</td>
+              <td>{isCharge ? note?.reasonCategory || "Additional charge" : againstLine || (against ? `Credit against ${against}` : "Credit on this trip")}</td>
+              <td>{legNo || "—"}</td>
+              <td className="text-[#4A5566]">as on the original invoice</td>
+              <td className="n">{docMoney(sign * amount, currency)}</td>
             </tr>
-            <tr>
-              <td colSpan={3} className={totCls}>
-                {isCharge ? "Total charged" : "Total credit"}
-              </td>
-              <td className={`${totCls} ${numCls}`}>{docMoney(sign * amount, currency)}</td>
+            <tr className="tot">
+              <td colSpan={3}>{isCharge ? "Total charged" : "Total credit"}</td>
+              <td className="n">{docMoney(sign * amount, currency)}</td>
             </tr>
           </tbody>
         </table>
@@ -132,19 +136,22 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
           <>
             <Section>How the credit is used</Section>
             {!ledger ? (
-              <p className="text-[#7a838d]">{state === "loading" ? "Loading the trip balance…" : "The trip balance could not be loaded."}</p>
+              <p className="text-[#4A5566]">{state === "loading" ? "Loading the trip balance…" : "The trip balance could not be loaded."}</p>
             ) : (
-              <table className="w-full border-collapse mt-1 mb-2">
+              <table className="doc-d">
                 <tbody>
                   <tr>
-                    <td className={tdCls}>{usedOnOpen > 0 ? `Applied first to the open amount of ${openNames.join(", ") || "the trip's invoices"}` : "No open invoice on this trip to apply it to"}</td>
-                    <td className={`${tdCls} ${numCls}`}>{docMoney(-usedOnOpen, currency)}</td>
+                    <td>{usedOnOpen > 0 ? `Applied first to the open amount of ${openNames.join(", ") || "the trip's invoices"}` : "No open invoice on this trip to apply it to"}</td>
+                    <td className="n">{docMoney(-usedOnOpen, currency)}</td>
                   </tr>
                   <tr>
-                    <td className={tdCls}>
-                      Remaining credit · {refundPart > 0 ? `refunded by ${lastMethod === "card" ? "card refund" : "bank transfer to the account the client paid from"}${refundBy ? `, by ${fmtDate(refundBy)}` : ""}` : "nothing left to refund"}
+                    <td>
+                      Remaining credit ·{" "}
+                      {refundPart > 0
+                        ? `refunded by ${lastMethod === "card" ? "card refund" : "bank transfer to the account the client paid from"}${refundBy ? `, by ${fmtDate(refundBy)}` : ""}`
+                        : "nothing left to refund"}
                     </td>
-                    <td className={`${tdCls} ${numCls}`}>{docMoney(-refundPart, currency)}</td>
+                    <td className="n">{docMoney(-refundPart, currency)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -152,8 +159,8 @@ export default function CreditNoteDoc({ booking }: CreditNoteDocProps) {
           </>
         )}
         {ledger && (
-          <div className="text-[10.5px] text-[#7a838d]">
-            {closing} See balance statement BS-{tripToken(booking)}-{ver}.
+          <div className="text-[11.5px] text-[#4A5566] mt-2">
+            {closing} See balance statement <Oid id={`BS-${tripToken(booking)}-${ver}`} className="oid-print" />.
           </div>
         )}
       </DocPage>

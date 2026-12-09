@@ -28,6 +28,7 @@ export const initialSettings: AppSettings = {
   },
   pricing: {
     cardFeePercent: 3.5,
+    cardSurchargeMode: false,
     defaultCurrency: "EUR"
   },
   marginTiers: [

@@ -716,6 +716,19 @@ router.post('/requests', async (req, res) => {
     .filter((l) => l.originIcao && l.destIcao);
   if (!legs.length) return res.status(400).json({ success: false, message: 'Add at least one leg with a departure and a destination.' });
   if (legs.some((l) => !l.flightDate)) return res.status(400).json({ success: false, message: 'Every leg needs a date.' });
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const pastIdx = legs.findIndex((l) => l.flightDate < todayIso);
+  if (pastIdx !== -1) {
+    return res.status(400).json({ success: false, message: `Leg ${pastIdx + 1}: dates in the past cannot be requested.` });
+  }
+  for (let i = 1; i < legs.length; i++) {
+    if (legs[i].flightDate < legs[i - 1].flightDate) {
+      return res.status(400).json({ success: false, message: `Leg ${i + 1} cannot be dated before leg ${i}.` });
+    }
+    if (legs[i].flightDate === legs[i - 1].flightDate && legs[i].departureTime && legs[i - 1].departureTime && legs[i].departureTime < legs[i - 1].departureTime) {
+      return res.status(400).json({ success: false, message: `Leg ${i + 1} departure time cannot be before leg ${i}.` });
+    }
+  }
   const pax = Number(body.passengers) || legs[0].paxCount;
   if (!(pax >= 1)) return res.status(400).json({ success: false, message: 'Add the number of passengers.' });
 
@@ -2611,9 +2624,33 @@ router.get('/estimate', async (req, res) => {
     if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && lat !== '' && lng !== '') return { lat: Number(lat), lng: Number(lng) };
     return null;
   };
-  // Multi-leg: stops=[{"code":"LSGG","lat":46.2,"lng":6.1},…] in flying order
+  // Multi-leg: independent legs=[{"from":{"code":"LFMN",...},"to":{"code":"EDDM",...},"date":"2026-12-09","time":"12:00"},…]
+  // or legacy chained stops=[{"code":"LSGG","lat":46.2,"lng":6.1},…]
   let stops = null;
-  if (q.stops) {
+  let legs = null;
+  if (q.legs) {
+    let list = [];
+    try {
+      list = JSON.parse(String(q.legs));
+    } catch {
+      return res.status(400).json({ success: false, message: 'The route could not be read.' });
+    }
+    if (!Array.isArray(list) || list.length < 2 || list.length > 12) {
+      return res.status(400).json({ success: false, message: 'A multi-leg trip needs 2 to 12 legs.' });
+    }
+    legs = list.map((l) => ({
+      from: point(l && l.from && l.from.code, l && l.from && l.from.lat, l && l.from && l.from.lng),
+      to: point(l && l.to && l.to.code, l && l.to && l.to.lat, l && l.to && l.to.lng),
+      date: l && l.date ? String(l.date).slice(0, 10) : '',
+      time: l && l.time ? String(l.time).slice(0, 5) : ''
+    }));
+    const missingLeg = legs.findIndex((l) => !l.from || !l.to);
+    if (missingLeg !== -1) return res.status(400).json({ success: false, message: `Pick both airports for leg ${missingLeg + 1}.` });
+    const sameLeg = legs.findIndex((l) => l.from.lat === l.to.lat && l.from.lng === l.to.lng);
+    if (sameLeg !== -1) {
+      return res.status(400).json({ success: false, message: `Leg ${sameLeg + 1} cannot start and end at the same airport.` });
+    }
+  } else if (q.stops) {
     let list = [];
     try {
       list = JSON.parse(String(q.stops));
@@ -2630,8 +2667,8 @@ router.get('/estimate', async (req, res) => {
       return res.status(400).json({ success: false, message: 'A leg cannot start and end at the same airport.' });
     }
   }
-  const from = stops ? stops[0] : point(q.from, q.fromLat, q.fromLng);
-  const to = stops ? stops[1] : point(q.to, q.toLat, q.toLng);
+  const from = legs ? legs[0].from : stops ? stops[0] : point(q.from, q.fromLat, q.fromLng);
+  const to = legs ? legs[0].to : stops ? stops[1] : point(q.to, q.toLat, q.toLng);
   if (!from || !to) return res.status(400).json({ success: false, message: 'Pick both airports.' });
   const config = await getConfig();
   const rateTable = Array.isArray(config.rateTable) && config.rateTable.length ? config.rateTable : null;
@@ -2640,8 +2677,9 @@ router.get('/estimate', async (req, res) => {
     from,
     to,
     pax: Number(q.pax) || 0,
-    trip: stops ? 'multi_leg' : q.trip === 'one_way' ? 'one_way' : 'return',
+    trip: legs || stops ? 'multi_leg' : q.trip === 'one_way' ? 'one_way' : 'return',
     stops,
+    legs,
     date: q.date,
     marginPct,
     rateTable,

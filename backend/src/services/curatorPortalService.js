@@ -570,16 +570,20 @@ const hm = (hours) => {
  * Price estimate (build pack §6 F1a): public market rate for the route and category × (1 + OrbAero mark-up,
  * Settings, default 15 %). The Curator's own mark-up is not included. low/high are kept as the public range.
  */
-function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTable, markupPct = 15, stops }) {
+function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTable, markupPct = 15, stops, legs: legsIn }) {
   const table = Array.isArray(rateTable) && rateTable.length ? rateTable : DEFAULT_RATE_TABLE;
-  // Multi-leg: every leg priced one way (A→B, B→C, …); otherwise one way or there and back
-  const multi = Array.isArray(stops) && stops.length >= 2;
-  const legNm = multi
-    ? stops.slice(1).map((p, i) => haversineNm(stops[i], p) * 1.05)
-    : [haversineNm(from, to) * 1.05]; // airways are not straight lines
+  // Multi-leg: independent legs [{ from, to, date, time }, ...] or chained stops [A, B, C, ...]; otherwise one way or return
+  const hasLegs = Array.isArray(legsIn) && legsIn.length >= 2;
+  const multi = hasLegs || (Array.isArray(stops) && stops.length >= 2);
+  const legNm = hasLegs
+    ? legsIn.map((l) => haversineNm(l.from, l.to) * 1.05)
+    : multi
+      ? stops.slice(1).map((p, i) => haversineNm(stops[i], p) * 1.05)
+      : [haversineNm(from, to) * 1.05]; // airways are not straight lines
   const nm = legNm.reduce((a, b) => a + b, 0);
   const legs = multi ? legNm.length : trip === 'one_way' ? 1 : 2;
-  const d = date ? new Date(date) : null;
+  const firstDate = date || (hasLegs && legsIn.find((l) => l && l.date)?.date) || null;
+  const d = firstDate ? new Date(firstDate) : null;
   const december = d && !isNaN(d.getTime()) && d.getUTCMonth() === 11;
   const round = (n) => Math.round(n / 500) * 500;
   const rows = table
@@ -605,8 +609,6 @@ function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTa
       const markup = Math.round((publicRate * (Number(markupPct) || 0)) / 100);
       return {
         publicRate,
-        markup,
-        markupPct: Number(markupPct) || 0,
         estimate: publicRate + markup,
         key: c.key,
         label: c.label,

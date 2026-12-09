@@ -11,7 +11,7 @@ import QuotationDoc from "@/components/documents/QuotationDoc";
 import CharterAgreementDoc from "@/components/documents/CharterAgreementDoc";
 import { downloadDocumentAsPdf } from "@/lib/pdfExporter";
 import { computeTaxes, summarizeTaxes, countryOf, type TaxRule, type TaxableLine } from "@/lib/taxes";
-import { priceTrip, parseOverride, pctOf, DEFAULT_EXEMPT_WORDINGS, type MarginOverride, type ServiceLineIn, type FeeLineIn } from "@/lib/priceEngine";
+import { priceTrip, parseOverride, pctOf, DEFAULT_EXEMPT_WORDINGS, charterPriceFromTransfer, type MarginOverride, type ServiceLineIn, type FeeLineIn } from "@/lib/priceEngine";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAviation } from "@/lib/aviationContext";
 import { Booking, FlightLeg, TripType, Aircraft, OperatorRecord, TripServiceItem } from "@/types/aviation";
@@ -2431,8 +2431,12 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     () => (taxExempt ? { lines: [], wordings: [exemptWording], total: 0 } : summarizeTaxes(taxLinesComputed, taxRules, taxableLines)),
     [taxExempt, exemptWording, taxLinesComputed, taxRules, taxableLines]
   );
+  const cardSurchargeMode = Boolean((settings as any)?.pricing?.cardSurchargeMode);
   const taxTotal = taxSummaryComputed.total;
   const grandTotal = Math.round((clientTotal + taxTotal) * 100) / 100;
+  const bankTransferTotal = grandTotal;
+  const charterDocTotal = cardSurchargeMode ? grandTotal : charterPriceFromTransfer(bankTransferTotal);
+  const paymentDiff = r2(Math.max(0, charterDocTotal - bankTransferTotal));
   // Lines that need a row "to confirm": nothing is charged for them and the quote cannot be sent yet
   const taxPending = taxLinesComputed.filter((t) => t.pending.length > 0 && t.base > 0);
 
@@ -2531,6 +2535,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       extras: optionExtras,
       taxes: r2(taxTotal),
       clientTotal: grandTotal,
+      charterPriceTotal: charterDocTotal,
       currency
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2609,6 +2614,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           extras,
           taxes,
           clientTotal: r2(e.total + taxes),
+          charterPriceTotal: cardSurchargeMode ? r2(e.total + taxes) : charterPriceFromTransfer(r2(e.total + taxes)),
           curatorTotal: e.curator,
           companyTotal: e.company,
           breakdown: e.breakdown,
@@ -3611,6 +3617,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
         vatRate: 0,
         vatAmount: taxTotal,
         totalFlightPrice: grandTotal,
+        bankTransferPrice: bankTransferTotal,
+        charterPriceTotal: charterDocTotal,
+        cardSurchargeMode,
         currency: currency,
         companyMargin: companyMarginAmount,
         agentCommission: agentMarginAmount,
@@ -7410,6 +7419,36 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             Overrides accept {curSym} or %. The app stores the {curSym} amount and shows it first; the % is a hint. Every override is logged with name and time.
             {canSeeMargins ? "" : " Margins are hidden for your role."}
           </div>
+          {curatorAboveCap && (
+            <div
+              style={{
+                marginTop: 12,
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: `1px solid ${curatorCapOk ? "#fde68a" : "#fca5a5"}`,
+                background: curatorCapOk ? "#fffbeb" : "#fef2f2"
+              }}
+            >
+              <div style={{ fontWeight: 600, fontSize: 13, color: curatorCapOk ? "#92400e" : "#991b1b" }}>
+                Curator mark-up ({Math.round(curatorRatePct * 10) / 10} %) is above the {CURATOR_RATE_CAP} % maximum
+              </div>
+              {isSuperAdminUser ? (
+                <div style={{ marginTop: 6 }}>
+                  <label className="f">Reason for override (after discussion with the Curator · logged)</label>
+                  <input
+                    className="in"
+                    value={curatorCapReason}
+                    onChange={(ev) => setCuratorCapReason(ev.target.value)}
+                    placeholder="e.g. Agreed with Curator for complex multi-leg positioning"
+                  />
+                </div>
+              ) : (
+                <div className="mu" style={{ marginTop: 4, color: "#991b1b" }}>
+                  Lower the Curator mark-up to {CURATOR_RATE_CAP} % or less, or ask a super admin to override it with a reason.
+                </div>
+              )}
+            </div>
+          )}
           <div
             className="qbp-tg"
             style={{ marginTop: 14, cursor: canOverride ? "pointer" : "default" }}
@@ -7454,8 +7493,16 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               )}
             </div>
             <div>
-              <label className="f">Charter on documents</label>
-              <input className="in" readOnly value={`${money(e.docCharter)} (incl. fee margins)`} />
+              <label className="f">{cardSurchargeMode ? "Charter on documents" : "Charter price (documents / card)"}</label>
+              <input
+                className="in"
+                readOnly
+                value={
+                  cardSurchargeMode
+                    ? `${money(e.docCharter)} (incl. fee margins)`
+                    : `${money(charterPriceFromTransfer(total))} · bank transfer (48 h) ${money(total)}`
+                }
+              />
             </div>
           </div>
         </div>
@@ -7542,17 +7589,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
               )}
             </div>
             <div className="row">
-              <span>Services</span>
+              <span>One-line price (services)</span>
               <span className="qbp-toggle" onClick={() => setDocServicesOneLine(!docServicesOneLine)}>
-                {docServicesOneLine ? "One line; details on the services page" : "Itemised on page 1"}
+                {docServicesOneLine ? "On · inside charter price, listed without prices" : "Off · services priced separately"}
               </span>
             </div>
-            <div className="row">
-              <span>Service prices on that page</span>
-              <span className="qbp-toggle" onClick={() => setDocServicePrices(!docServicePrices)}>
-                {docServicePrices ? "Shown, small print" : "Hidden"}
-              </span>
-            </div>
+            {!docServicesOneLine && (
+              <div className="row">
+                <span>Service prices on that page</span>
+                <span className="qbp-toggle" onClick={() => setDocServicePrices(!docServicePrices)}>
+                  {docServicePrices ? "Shown, small print" : "Hidden"}
+                </span>
+              </div>
+            )}
             <div className="row">
               <span>Send to</span>
               <span>

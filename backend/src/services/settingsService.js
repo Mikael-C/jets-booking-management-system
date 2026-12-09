@@ -22,6 +22,7 @@ const DEFAULTS = {
   requestOverdueMinutes: 30,
   paymentAlertHours: 72,
   estimateMarkupPercent: 15,
+  pricing: { cardFeePercent: 3.5, cardSurchargeMode: false, defaultCurrency: 'EUR' },
 };
 
 let cache = null;

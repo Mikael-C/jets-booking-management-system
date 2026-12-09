@@ -27,8 +27,14 @@ interface Preview {
   cancelled: any;
 }
 
-const notice = (s: Preview["policy"][number]) =>
-  s.daysPriorMax === null ? `${s.daysPriorMin} days or more` : s.daysPriorMin === 0 ? `Less than ${s.daysPriorMax + 1} days` : `${s.daysPriorMin} to ${s.daysPriorMax} days`;
+const notice = (s: Preview["policy"][number]) => {
+  const unit = (d: number) => (d > 0 && d <= 3 ? `${d * 24} hours` : `${d} days`);
+  const min = Number(s.daysPriorMin) || 0;
+  const max = s.daysPriorMax === null || s.daysPriorMax === undefined ? null : Number(s.daysPriorMax);
+  if (max === null) return `More than ${unit(min)}`;
+  if (min <= 0) return `Less than ${unit(max)}, or no-show`;
+  return `${unit(max)} to ${unit(min)}`;
+};
 
 /**
  * Cancelling a booked trip (desk): the cancellation terms give the fee; the desk can override it. Confirming

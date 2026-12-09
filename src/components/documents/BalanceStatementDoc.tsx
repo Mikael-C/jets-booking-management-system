@@ -3,12 +3,13 @@
 import React from "react";
 import { Booking } from "@/types/aviation";
 import { useAviation } from "@/lib/aviationContext";
-import { clientParty, docMoney, fmtDate, representative, round2, tripNo, tripToken, versionOf } from "@/lib/documentData";
-import { Box, DocPage, Section, TitleBlock, mono, thCls, useDocSettings, useLedger } from "./docKit";
+import Oid, { parseId } from "@/components/ui/Oid";
+import { clientParty, docMoney, fmtDate, representative, round2, tripToken, versionOf } from "@/lib/documentData";
+import { Box, DocPage, TitleBlock, useDocSettings, useLedger } from "./docKit";
 
 /**
- * Balance statement BS-{trip}-{version}: every invoice, credit note and payment on the trip in date order,
- * with a running balance and a check line (invoiced − credited − received = balance).
+ * Balance statement BS-{trip}-{version} (FE5556): every invoice, credit note and payment on the trip in date order,
+ * with a running balance and a check line (invoiced - credited - received = balance).
  */
 export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
   const settings = useDocSettings();
@@ -16,7 +17,8 @@ export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
   const { ledger, state } = useLedger(booking.id);
   const party = clientParty(booking);
   const rep = representative(booking, users || [], settings.company);
-  const number = `BS-${tripToken(booking)}-${versionOf(booking)}`;
+  const ver = versionOf(booking);
+  const number = `BS-${tripToken(booking)}-${ver}`;
   const currency = ledger?.currency || booking.pricing?.currency || "EUR";
 
   type Row = { at: number; date: any; ref: string; text: string; debit: number; credit: number };
@@ -24,11 +26,27 @@ export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
   const t = (d: any) => new Date(d || 0).getTime() || 0;
   (ledger?.invoices || [])
     .filter((i: any) => !["combined", "void"].includes(i.status))
-    .forEach((i: any) => rows.push({ at: t(i.issuedAt), date: i.issuedAt, ref: i.number, text: `Invoice · ${String(i.line || i.purpose || "charter").replace(/^Charter · /, "")}`, debit: round2(i.amount), credit: 0 }));
+    .forEach((i: any) =>
+      rows.push({
+        at: t(i.issuedAt),
+        date: i.issuedAt,
+        ref: i.number,
+        text: `Invoice · ${String(i.line || i.purpose || "charter").replace(/^Charter · /, "")}`,
+        debit: round2(i.amount),
+        credit: 0
+      })
+    );
   (ledger?.creditNotes || []).forEach((n: any) =>
     n.direction === "charge"
       ? rows.push({ at: t(n.issuedAt), date: n.issuedAt, ref: n.number, text: `Charge · ${n.reasonCategory || "additional"}`, debit: round2(n.amount), credit: 0 })
-      : rows.push({ at: t(n.issuedAt), date: n.issuedAt, ref: n.number, text: `Credit note${n.against ? ` against ${n.against}` : ""}`, debit: 0, credit: round2(n.amount) })
+      : rows.push({
+          at: t(n.issuedAt),
+          date: n.issuedAt,
+          ref: n.number,
+          text: `Credit note${n.against ? ` against ${n.against}` : ""}`,
+          debit: 0,
+          credit: round2(n.amount)
+        })
   );
   (ledger?.payments || [])
     .filter((p: any) => p.status === "received")
@@ -63,8 +81,8 @@ export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
           id={number}
           meta={[
             { label: "Client", value: party.name || "—" },
-            { label: "Account", value: party.account || "—" },
-            { label: "Trip", value: `TRI-${tripToken(booking)}-${versionOf(booking)}` },
+            { label: "Account", value: party.account || "—", mono: Boolean(party.account) },
+            { label: "Trip", value: `TRI-${tripToken(booking)}-${ver}`, mono: true },
             { label: "As of", value: fmtDate(new Date()) },
             { label: "Trip total now", value: docMoney(Number(booking.pricing?.totalFlightPrice) || 0, currency) },
             { label: "Curator", value: String((booking as any).agentName || "") || rep.name || "—" }
@@ -72,58 +90,58 @@ export default function BalanceStatementDoc({ booking }: { booking: Booking }) {
         />
 
         {!ledger ? (
-          <p className="text-[#6B7280]">{state === "loading" ? "Loading the trip account…" : "The trip account could not be loaded."}</p>
+          <p className="text-[#4A5566]">{state === "loading" ? "Loading the trip account…" : "The trip account could not be loaded."}</p>
         ) : (
           <>
-            <table className="w-full border-collapse text-[12.5px]">
+            <table className="doc-d mt-2">
               <thead>
-                <tr className="border-b-2 border-[#111827]">
-                  <th className={`${thCls} w-[95px]`}>Date</th>
-                  <th className={`${thCls} w-[150px]`}>Reference</th>
-                  <th className={thCls}>Description</th>
-                  <th className={`${thCls} text-right w-[105px]`}>Charged</th>
-                  <th className={`${thCls} text-right w-[105px]`}>Paid / credited</th>
-                  <th className={`${thCls} text-right w-[110px]`}>Balance</th>
+                <tr>
+                  <th className="w-[95px]">Date</th>
+                  <th className="w-[155px]">Document</th>
+                  <th>Description</th>
+                  <th className="n w-[105px]">Charged</th>
+                  <th className="n w-[115px]">Paid or credited</th>
+                  <th className="n w-[110px]">Balance</th>
                 </tr>
               </thead>
               <tbody>
                 {lines.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-[8px] px-[6px] text-[#6B7280]">
+                    <td colSpan={6} className="text-[#4A5566] py-3">
                       Nothing has been invoiced on this trip yet.
                     </td>
                   </tr>
                 )}
                 {lines.map((r, i) => (
-                  <tr key={i} className="border-b border-[#E5E7EB] align-top">
-                    <td className="py-[6px] px-[6px] whitespace-nowrap">{fmtDate(r.date)}</td>
-                    <td className={`py-[6px] px-[6px] ${mono} text-[11.5px]`}>{r.ref}</td>
-                    <td className="py-[6px] px-[6px]">{r.text}</td>
-                    <td className="py-[6px] px-[6px] text-right whitespace-nowrap">{r.debit ? docMoney(r.debit, currency) : ""}</td>
-                    <td className="py-[6px] px-[6px] text-right whitespace-nowrap">{r.credit ? docMoney(r.credit, currency) : ""}</td>
-                    <td className="py-[6px] px-[6px] text-right whitespace-nowrap font-semibold">{docMoney(r.balance, currency)}</td>
+                  <tr key={i}>
+                    <td className="whitespace-nowrap">{fmtDate(r.date)}</td>
+                    <td className="text-[12px] whitespace-nowrap">
+                      {parseId(r.ref) ? <Oid id={r.ref} className="oid-print" /> : <span className="font-mono">{r.ref || "—"}</span>}
+                    </td>
+                    <td>{r.text}</td>
+                    <td className="n">{r.debit ? docMoney(r.debit, currency) : ""}</td>
+                    <td className="n">{r.credit ? docMoney(r.credit, currency) : ""}</td>
+                    <td className="n font-semibold">{docMoney(r.balance, currency)}</td>
                   </tr>
                 ))}
-                <tr className="border-t-2 border-b-2 border-[#111827]">
-                  <td colSpan={5} className="py-[9px] px-[6px] font-bold">
-                    {balance > 0.005 ? "Balance to pay" : balance < -0.005 ? "Balance owed to you" : "Balance"}
-                  </td>
-                  <td className="py-[9px] px-[6px] text-right font-bold text-[15px] whitespace-nowrap">{docMoney(Math.abs(balance), currency)}</td>
+                <tr className="tot">
+                  <td colSpan={5}>{balance > 0.005 ? "Balance due" : balance < -0.005 ? "Balance in your favour" : "Balance"}</td>
+                  <td className="n">{docMoney(Math.abs(balance), currency)}</td>
                 </tr>
               </tbody>
             </table>
 
-            <Box>
+            <Box className="mt-3">
               {balance > 0.005
                 ? `Please pay ${docMoney(balance, currency)}.`
                 : balance < -0.005
                   ? `The credit of ${docMoney(-balance, currency)} is refunded to you by bank transfer. Nothing is due.`
                   : "Nothing is due."}
             </Box>
-            <Section className="mt-4 mb-2">Check</Section>
-            <div className={`text-[12.5px] ${checks ? "text-[#374151]" : "text-[#B91C1C]"}`}>
-              Invoiced {docMoney(invoiced, currency)} − credited {docMoney(credited, currency)} − received {docMoney(received, currency)} = {docMoney(balance, currency)}
-              {checks ? " · matches the running balance" : " · does not match the running balance, please contact us"}
+            <div className={`text-[11.5px] mt-2 ${checks ? "text-[#4A5566]" : "text-[#9b2c25]"}`}>
+              Invoiced {docMoney(invoiced, currency)} − credited {docMoney(credited, currency)} − received {docMoney(received, currency)} ={" "}
+              {docMoney(balance, currency)}
+              {checks ? " · matches the running balance." : " · does not match the running balance, please contact us."}
             </div>
           </>
         )}

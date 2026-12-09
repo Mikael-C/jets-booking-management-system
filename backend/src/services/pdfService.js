@@ -415,8 +415,8 @@ const generateCharterAgreementPDF = async (booking) => {
     pY += 14;
   };
   drawPayRow('Total charter price, including services listed in the quotation', formatCurrency(totalPrice, currency));
-  drawPayRow('Payment due', '[100 % on signature, and in all cases before departure]');
-  drawPayRow('Method', 'Bank transfer, or card with 3.5 % fee');
+  drawPayRow('Payment due', '100 % on signature, and in all cases before departure');
+  drawPayRow('Method', 'Bank transfer (within 48 h of signature) or card at the Charter price (no card surcharge)');
   doc.moveTo(45, pY).lineTo(550, pY).lineWidth(0.5).strokeColor('#E2E8F0').stroke();
 
   doc.y = pY + 14;
@@ -434,10 +434,10 @@ const generateCharterAgreementPDF = async (booking) => {
     doc.text(fee, 400, cY, { width: 150, align: 'right' });
     cY += 14;
   };
-  drawCancRow('[More than … days]', '[… %]');
-  drawCancRow('[… to … days]', '[… %]');
-  drawCancRow('[Less than … hours, or no-show]', '[100 %]');
-  doc.font(FONTS.normal).fontSize(7).fillColor(COLORS.gray).text('Placeholder until the cancellation policy (Q-02) is decided.', 45, cY + 2);
+  drawCancRow('More than 14 days', '30 %');
+  drawCancRow('7 to 14 days', '50 %');
+  drawCancRow('7 days to 72 hours', '80 %');
+  drawCancRow('Less than 72 hours, or no-show', '100 %');
 
   // 4 · PASSENGERS AND DOCUMENTS
   doc.font(FONTS.bold).fontSize(8).fillColor(COLORS.dark).text('4 · PASSENGERS AND DOCUMENTS', 45, cY + 20);

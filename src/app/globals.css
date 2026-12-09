@@ -257,8 +257,14 @@ table.dense-table tbody tr.clickable-row:hover {
     overflow: visible !important;
   }
 
-  body, * {
+  body, *:not(.doc-serif):not(.doc-serif *):not(.doc-h2):not(.doc-sig):not(.doc-sig *) {
     font-family: 'Manrope', var(--font-manrope), system-ui, -apple-system, sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .doc-serif, .doc-serif *, .doc-h2, .doc-sig, .doc-sig * {
+    font-family: 'Cormorant Garamond', Georgia, serif !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -504,4 +510,214 @@ table.dense-table tbody tr.clickable-row:hover {
 .oid-print .oid-px,
 .oid-print .oid-sx {
   font-size: 0.67em;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+/* ───────────── FE5556 A4 Document Templates (OrbAero / Orbelo Revamp 2) ───────────── */
+.doc-page {
+  --doc-navy: #1E2D44;
+  --doc-gold: #7A5F2E;
+  --doc-gold-line: #B6924F;
+  --doc-stone: #EFE9DF;
+  --doc-stone2: #F7F3EC;
+  --doc-rule: #D6CCBA;
+  --doc-sub: #4A5566;
+  --doc-green: #2e6b3f;
+  --doc-red: #9b2c25;
+  --doc-blue: #1E2D44;
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  color: #1E2D44;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-serif {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.doc-page .doc-small {
+  font-size: 11.5px;
+  line-height: 1.48;
+}
+
+.doc-page .doc-small h2.doc-h2 {
+  font-size: 19px;
+}
+
+.doc-page h2.doc-h2 {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  font-size: 22px;
+  color: #1E2D44;
+  margin: 16px 0 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #D6CCBA;
+}
+
+.doc-page table.doc-d {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin: 6px 0;
+}
+
+.doc-page table.doc-d th {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4A5566;
+  text-align: left;
+  padding: 8px 6px;
+  border-bottom: 1.5px solid #1E2D44;
+}
+
+.doc-page table.doc-d td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #EFE9DF;
+  vertical-align: top;
+  color: #1E2D44;
+}
+
+.doc-page table.doc-d th.n,
+.doc-page table.doc-d td.n {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.doc-page table.doc-d th.c,
+.doc-page table.doc-d td.c {
+  text-align: center;
+}
+
+.doc-page table.doc-d tr.tot td {
+  border-top: 1.5px solid #1E2D44;
+  border-bottom: 1px solid #D6CCBA;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 11px 6px;
+}
+
+.doc-page table.doc-d tr.tot td.n {
+  font-size: 19px;
+}
+
+.doc-page table.doc-d tr.sub td {
+  color: #4A5566;
+}
+
+.doc-page table.doc-d.nv th {
+  background: #1E2D44;
+  color: #FFFFFF;
+  border-bottom: 0;
+  padding: 8px 10px;
+}
+
+.doc-page table.doc-d.nv th:first-child {
+  border-radius: 6px 0 0 0;
+}
+
+.doc-page table.doc-d.nv th:last-child {
+  border-radius: 0 6px 0 0;
+}
+
+.doc-page table.doc-d.nv td {
+  padding: 7px 10px;
+}
+
+.doc-page .doc-lbl {
+  color: #4A5566;
+  font-weight: 600;
+}
+
+.doc-page .doc-box {
+  background: #F7F3EC;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 10px 0;
+}
+
+.doc-page .doc-box.gold {
+  background: #F7F3EC;
+  border-left: 3px solid #B6924F;
+}
+
+.doc-page .doc-confirm {
+  border: 1.5px solid #1E2D44;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin: 10px 0;
+}
+
+.doc-page .doc-leg {
+  border: 1px solid #D6CCBA;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 10px 0;
+  break-inside: avoid;
+}
+
+.doc-page .doc-sig {
+  height: 44px;
+  border-bottom: 1.5px solid #1E2D44;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 4px;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: 24px;
+  color: #1E2D44;
+}
+
+.doc-page .doc-rec {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #EFE9DF;
+  color: #7A5F2E;
+  vertical-align: middle;
+}
+
+.doc-page .doc-stamp {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1.5px solid #2e6b3f;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #2e6b3f;
+}
+
+.doc-page .doc-stamp.blue {
+  border-color: #1E2D44;
+  color: #1E2D44;
+}
+
+.doc-page .doc-stamp.red {
+  border-color: #9b2c25;
+  color: #9b2c25;
+}
+
+.doc-page .doc-stamp.amber {
+  border-color: #7A5F2E;
+  color: #7A5F2E;
+}
+
+.doc-page .doc-ph {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: #F7F3EC;
+  border: 1px dashed #B6924F;
+  color: #7A5F2E;
+  font-size: 0.92em;
 }

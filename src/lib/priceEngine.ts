@@ -15,6 +15,16 @@
 
 export const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
+/**
+ * Charter price (the Total on client documents, paid by card or by a late bank transfer):
+ * bank transfer price + 3 %, rounded up to the next 100 (e.g. 18,381.72 -> 19,000.00).
+ */
+export const charterPriceFromTransfer = (bankTransferPrice: number): number => {
+  const b = r2(bankTransferPrice);
+  if (!(b > 0)) return 0;
+  return Math.ceil(r2(b * 1.03) / 100) * 100;
+};
+
 export interface MarginOverride {
   /** company margin in € (stored amount) */
   cm?: number | null;
