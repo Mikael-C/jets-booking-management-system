@@ -134,11 +134,7 @@ router.post('/', async (req, res) => {
       if (body.legs && body.legs.length > 0) booking.legs = body.legs;
       if (body.pricing) booking.pricing = { ...booking.pricing, ...body.pricing };
       if (body.services) booking.services = { ...booking.services, ...body.services };
-      if (typeof body.isContractSigned === 'boolean') {
-        booking.isContractSigned = body.isContractSigned;
-        if (body.contractSignedDate) booking.contractSignedDate = body.contractSignedDate;
-        if (body.contractSignedBy) booking.contractSignedBy = body.contractSignedBy;
-      }
+      // The signature is never set here: only the signing page or the desk confirming a signed copy sets it
       // Preparing an agreement never books the trip: that happens only when it is signed (routes/signing.js)
       if (!booking.isBooked && !['contract_sent', 'accepted'].includes(booking.quoteStatus)) booking.quoteStatus = 'contract_sent';
       if (body.tripActionAudit) {
@@ -157,8 +153,9 @@ router.post('/', async (req, res) => {
         isBooked: false,
       });
       const tripNumber = await createTripNumber(identifiers.tripNumber);
+      const { isContractSigned: _s, contractSignature: _cs, contractSignedDate: _sd, contractSignedBy: _sb, wetSignature: _w, signedDocuments: _d, countersignature: _c, ...fields } = body;
       booking = new Booking({
-        ...body,
+        ...fields,
         ...identifiers,
         id: identifiers.id,
         tripNumber,

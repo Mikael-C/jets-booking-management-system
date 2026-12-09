@@ -809,9 +809,11 @@ router.patch('/:id/status', authorize('super_admin', 'admin', 'finance', 'operat
   if (!booking) return res.status(404).json({ message: 'Quote not found' });
   if (booking.isCancelled) return res.status(409).json({ message: 'Cancelled quote iterations are locked' });
 
+  // "Accepted" on a quote is the client's yes only: the trip is booked when the desk confirms the signed
+  // charter agreement (routes/signing.js), so the quote stays a quote here
   booking.quoteStatus = quoteStatus;
   if (quoteStatus === 'accepted') {
-    booking.status = 'accepted';
+    // status unchanged
   } else if (quoteStatus === 'declined' || quoteStatus === 'expired') {
     booking.status = quoteStatus === 'expired' ? 'expired' : 'cancelled';
   }

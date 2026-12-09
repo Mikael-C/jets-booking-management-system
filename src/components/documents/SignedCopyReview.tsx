@@ -8,8 +8,8 @@ const when = (v?: string) => (v ? new Date(v).toLocaleString("en-GB", { day: "nu
 
 /**
  * Review of a signed charter agreement uploaded by the Curator (or the desk): shows the uploaded file itself,
- * who signed, who uploaded it and when. Confirm books the trip exactly like an online signature; Reject sends
- * it back to the Curator with the reason.
+ * who signed, who uploaded it and when. An online signature by the client waits here too. Confirm books the trip
+ * (nothing is booked before); Reject sends it back to the Curator with the reason.
  */
 export default function SignedCopyReview({
   bookingId,
@@ -30,7 +30,8 @@ export default function SignedCopyReview({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "confirm" | "reject">("");
   // Off by default (P1-8): emails leave the app only when the desk decides
-  const [emailClient, setEmailClient] = useState(false);
+  // A client who signed online is always sent the countersigned copy (ticked by default)
+  const [emailClient, setEmailClient] = useState(wet.uploadedByRole === "client_online");
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
 
@@ -113,6 +114,7 @@ export default function SignedCopyReview({
               <span>
                 {wet.uploadedBy || "—"}
                 {wet.uploadedByRole === "curator" ? " (Curator)" : ""}
+                {wet.uploadedByRole === "client_online" ? " · signed online with a one-time code" : ""}
               </span>
             </div>
             <div className="row">

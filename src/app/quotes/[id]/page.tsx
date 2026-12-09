@@ -348,7 +348,13 @@ export default function QuoteDetailPage() {
       Signed · <Link className="link" href={`/trips/${encodeURIComponent(tripToken)}/itinerary`}>open trip TRI-{tripToken}</Link>
     </>
   ) : agreementSent ? (
-    `Agreement ${agreementNo(quote)} sent${signedCopyWaiting ? " · signed copy uploaded, review it" : " for signature. If the client signs outside the app (WhatsApp, email), upload the signed copy to book the trip."}`
+    `Agreement ${agreementNo(quote)} sent${
+      signedCopyWaiting
+        ? wet?.online
+          ? " · signed online by the client. Review and confirm it to book the trip."
+          : " · signed copy uploaded. Review and confirm it to book the trip."
+        : " for signature. The trip is booked when the signed copy is back (online or uploaded) and you confirm it."
+    }`
   ) : recheck === "not_available" ? (
     `Marked not available${q.recheck?.note ? ` · ${q.recheck.note}` : ""}. Send a new version with a replacement aircraft.`
   ) : awaitingRecheck ? (

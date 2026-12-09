@@ -10,7 +10,7 @@
  *    Curator payouts due.
  */
 const Booking = require('../models/Booking');
-const { computeLedger, toIsoFromGerman } = require('./ledgerService');
+const { computeLedger, toIsoFromGerman, isBooked: isBookedTrip } = require('./ledgerService');
 const AgentRequest = require('../models/AgentRequest');
 const Contact = require('../models/Contact');
 const FlightWatch = require('../models/FlightWatch');
@@ -121,7 +121,8 @@ function derivedBookingStage(b, now) {
   if (b.isCancelled || s === 'cancelled') return null;
   if (['completed', 'flown', 'closed'].includes(s)) return 'flown_close';
   const last = lastDeparture(b);
-  const booked = Boolean(b.isBooked) || ['booked', 'paid', 'accepted', 'contract_signed', 'confirmed', 'dispatched', 'in_flight'].includes(s);
+  // Booked only with a signed agreement confirmed by the desk (same rule as the ledger)
+  const booked = isBookedTrip(b);
   if (booked && last && last.getTime() < now.getTime() - DAY) return 'flown_close';
   if (['confirmed', 'dispatched', 'in_flight'].includes(s)) return 'confirmed';
   if (booked) return 'booked';
@@ -723,6 +724,16 @@ async function moveCard(cardId, stage, user) {
   if (kind === 'bk') {
     const b = await Booking.findById(id);
     if (!b) return null;
+    // The board cannot book a quote, or turn a booked trip back into a quote: only a signed charter agreement,
+    // confirmed by the desk, moves a quote into Booked
+    const bookedNow = isBookedTrip(b.toObject());
+    const BOOKED_STAGES = ['booked', 'confirmed', 'flown_close'];
+    if (!bookedNow && BOOKED_STAGES.includes(stage)) {
+      throw Object.assign(new Error('A quote moves to Booked only when the signed charter agreement is uploaded and confirmed by the desk.'), { status: 409 });
+    }
+    if (bookedNow && !BOOKED_STAGES.includes(stage)) {
+      throw Object.assign(new Error('This trip is booked. Cancel or revise it from the trip page instead.'), { status: 409 });
+    }
     const derived = derivedBookingStage(b.toObject(), now);
     b.boardStage = stage === derived ? '' : stage;
     b.boardStageBase = stage === derived ? '' : derived || '';

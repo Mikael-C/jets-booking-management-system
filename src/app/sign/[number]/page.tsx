@@ -14,6 +14,8 @@ interface SignInfo {
   signedAt: string | null;
   signedBy: string;
   wetPending: boolean;
+  /** Signed (online or by hand), waiting for OrbAero to confirm the booking */
+  pendingConfirmation?: { signedBy: string; signedAt: string | null; online: boolean } | null;
   signer: { name: string; position: string; email: string; company: string };
   versions: { C1: string; C2: string; C3: string; C5: string };
   links: any;
@@ -271,7 +273,25 @@ export default function SignAgreementPage({ params }: { params: { number: string
               </div>
             )}
 
-            {result || info.signed ? (
+            {(result && result.pending) || (!info.signed && (info.pendingConfirmation || info.wetPending)) ? (
+              <div className="note" style={{ background: "#e3f1e6", borderColor: "#bfdcc6", color: "var(--green)", marginTop: 12 }}>
+                <b>Agreement signed.</b>{" "}
+                {result && result.pending ? (
+                  <>
+                    Thank you. {info.number} is signed and is now with OrbAero. We confirm your booking shortly and send you the
+                    countersigned agreement and your signature certificate by email.
+                  </>
+                ) : (
+                  <>
+                    {info.pendingConfirmation?.signedBy ? `Signed by ${info.pendingConfirmation.signedBy}` : "A signed copy has been received"}
+                    {info.pendingConfirmation?.signedAt
+                      ? ` on ${new Date(info.pendingConfirmation.signedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+                      : ""}
+                    . OrbAero is confirming the booking.
+                  </>
+                )}
+              </div>
+            ) : result || info.signed ? (
               <div className="note" style={{ background: "#e3f1e6", borderColor: "#bfdcc6", color: "var(--green)", marginTop: 12 }}>
                 <b>Agreement signed.</b>{" "}
                 {result ? (

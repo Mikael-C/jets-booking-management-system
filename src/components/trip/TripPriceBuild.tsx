@@ -32,7 +32,8 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
   const curatorTotal = p.curatorTotal !== undefined ? Number(p.curatorTotal) || 0 : curatorCharter;
   const tierPct = buying > 0 && companyCharter > 0 ? Math.round((companyCharter / buying) * 1000) / 10 : 0;
   const curPct = buying + companyCharter > 0 && curatorCharter > 0 ? Math.round((curatorCharter / (buying + companyCharter)) * 1000) / 10 : 0;
-  const curator = String(b.agentName || "").trim();
+  // The Curator on the trip: name, else the email the trip is linked to
+  const curator = String(b.agentName || b.agentEmail || "").trim();
   const taxes = Number(p.vatAmount) || 0;
   const tiers: any[] = Array.isArray(settings?.pricing?.marginTiers) ? settings.pricing.marginTiers : [];
   const legs = (trip.legs || []).filter((l: any) => l && !l.isCancelled);
@@ -61,6 +62,12 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
                 {row("Operator cost", [operatorName, acName].filter(Boolean).join(" · "), m(buying))}
                 {row("Company margin", tierPct ? `${tierPct} % of buying · admin only` : "admin only", m(companyCharter))}
                 {row("Curator mark-up", curator ? `${curator}${curPct ? ` · ${curPct} %` : ""}` : "no Curator", m(curatorCharter))}
+                {!curator && curatorCharter > 0.005 && (
+                  <div className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[12px] text-red-800">
+                    A Curator mark-up of {m(curatorCharter)} is in the client price, but no Curator is linked to this trip. Revise the booking to link the
+                    Curator or remove the mark-up.
+                  </div>
+                )}
                 {b.curatorRateOverride && (
                   <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">
                     Curator mark-up {b.curatorRateOverride.pct} % is above the {b.curatorRateOverride.cap || 12} % cap · override by {b.curatorRateOverride.by}
@@ -77,6 +84,19 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
                   row("Fee margins", "company and Curator, folded into the charter", m((Number(p.feeCompanyMargin) || 0) + (Number(p.feeCuratorMarkup) || 0)))}
               </>
             )}
+            {canSeeMargins &&
+              buying > 0 &&
+              (() => {
+                // Operator cost + both margins + fee margins = the charter price printed on documents
+                const built = round2(buying + companyCharter + curatorCharter + (Number(p.feeCompanyMargin) || 0) + (Number(p.feeCuratorMarkup) || 0));
+                if (Math.abs(built - pr.charterTotal) <= 0.01) return null;
+                return (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">
+                    Operator cost and margins add up to {m(built)}, the charter price below is {m(pr.charterTotal)} (difference {m(round2(pr.charterTotal - built))}).
+                    Revise the booking to save the price again.
+                  </div>
+                );
+              })()}
             <div className="pt-2 border-t border-slate-100">{row("Charter price", canSeeMargins ? "as printed on documents" : "", m(pr.charterTotal), true)}</div>
             {pr.passengerFees.map((f, i) => (
               <React.Fragment key={`f${i}`}>{row(f.label, "at cost", m(f.amount))}</React.Fragment>
@@ -85,7 +105,6 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
               <React.Fragment key={`s${i}`}>{row(s.title, `leg ${s.leg}${s.detail ? ` · ${s.detail}` : ""}`, s.included ? "included" : m(s.amount))}</React.Fragment>
             ))}
             {svcRows.length === 0 && pr.services.length > 0 && row("Additional services", "", m(svcClient))}
-            {canSeeMargins && svcRows.length > 0 && svcBuying > 0 && row("Services buying", `company extra ${m(Number(p.servicesExtra) || 0)}`, m(svcBuying))}
             {row(p.taxExempt ? "Taxes · exempt" : "Taxes", p.taxExempt ? p.taxExemptWording || "" : "per leg, from the tax table", m(taxes))}
             <div className="pt-3 border-t border-slate-200">
               {!pr.cardSurchargeMode ? (
@@ -125,6 +144,31 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
                   </span>
                 </div>
               )}
+              {canSeeMargins && svcRows.length > 0 && svcBuying > 0 && (
+                <div className="flex items-center justify-between text-[12px] text-slate-500 mt-1">
+                  <span>
+                    Services buying cost (internal, not added to the client total)
+                    {Number(p.servicesExtra) > 0 ? ` · company extra ${m(Number(p.servicesExtra) || 0)}` : ""}
+                  </span>
+                  <span className="font-mono">{m(svcBuying)}</span>
+                </div>
+              )}
+              {(() => {
+                // The client lines above add up to the client total; say so when they do not (older saved figures)
+                const lines = round2(
+                  pr.charterTotal +
+                    pr.passengerFees.reduce((a, f) => a + f.amount, 0) +
+                    (svcRows.length ? svcRows.reduce((a, r) => a + (r.included ? 0 : Number(r.amount) || 0), 0) : svcClient) +
+                    taxes
+                );
+                const target = pr.total;
+                if (!(target > 0) || Math.abs(lines - target) <= 0.01) return null;
+                return (
+                  <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">
+                    The lines above add up to {m(lines)}, not {m(target)}. Revise the booking to save the price again.
+                  </div>
+                );
+              })()}
             </div>
             {feeCost === 0 && svcRows.length === 0 && buying === 0 && <div className="text-slate-400">This version has no saved price yet.</div>}
           </div>
@@ -183,8 +227,8 @@ export default function TripPriceBuild({ trip, role, settings, operatorName }: {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {[
                   [`Operator name and cost (${m(buying)})`, "✓", "—", "—"],
-                  [`Company margin (${m(companyTotal)})`, "✓", "—", "—"],
-                  [curator ? `Curator mark-up (${m(curatorTotal)})` : "Curator mark-up (no Curator)", "✓", curator ? "✓ own only" : "—", "—"],
+                  [`Company total · charter, fee and service margins (${m(companyTotal)})`, "✓", "—", "—"],
+                  [curator ? `Curator total · charter and fee mark-ups (${m(curatorTotal)})` : `Curator mark-up (no Curator${curatorTotal > 0.005 ? ` · ${m(curatorTotal)} in the price` : ""})`, "✓", curator ? "✓ own only" : "—", "—"],
                   [`Desk price to the Curator (${m(deskPrice)})`, "✓", curator ? "✓" : "—", "—"],
                   [`Client total and services (${m(pr.total)})`, "✓", curator ? "✓" : "—", "✓"]
                 ].map((r) => (

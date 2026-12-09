@@ -11,7 +11,10 @@
  *   POST /api/agreements/:id/wet-signed/confirm   the MD confirms it → same steps as an online signature
  *   GET  /api/agreements/:id/files/:kind          signed agreement or signature certificate
  *
- * One signature triggers everything:
+ * The desk always confirms: an online signature (like a signed copy the Curator uploads) waits on the quote
+ * page as "Signed copy to confirm". Only the Super admin / admin confirming it books the trip.
+ *
+ * The confirmation triggers everything:
  *   1 signed PDF stored with a certificate (name, email, time, IP, code, versions accepted)
  *   2 QUO → TRI, moved to Bookings
  *   3 MD countersignature applied; countersigned PDF emailed
@@ -59,6 +62,12 @@ async function findForSigning(number, key) {
   const want = String(number || '').toUpperCase();
   return docs.find((d) => String(agreementNumber(d)).toUpperCase() === want) || null;
 }
+
+/** A signed copy (uploaded by hand, or signed online by the client) waits for the desk to confirm it. */
+const signedCopyWaiting = (doc) => {
+  const w = doc.get('wetSignature');
+  return Boolean(w && w.uploadedAt && !w.confirmedAt);
+};
 
 /** An options quote is never signed: the client chooses first, the desk rechecks, the agreement follows. */
 const optionsBlock = (doc, res) => {
@@ -161,7 +170,11 @@ publicRouter.get('/:number', async (req, res) => {
       signed: Boolean(doc.get('isContractSigned')),
       signedAt: sig ? sig.signedAt : null,
       signedBy: sig ? sig.name : doc.get('contractSignedBy') || '',
-      wetPending: Boolean(doc.get('wetSignature') && doc.get('wetSignature').uploadedAt && !doc.get('wetSignature').confirmedAt),
+      wetPending: signedCopyWaiting(doc),
+      // Signed online, waiting for OrbAero to confirm the booking
+      pendingConfirmation: signedCopyWaiting(doc)
+        ? { signedBy: doc.get('wetSignature').signerName || '', signedAt: doc.get('wetSignature').signedAt || doc.get('wetSignature').uploadedAt, online: Boolean(doc.get('wetSignature').online) }
+        : null,
       signer: { name: signer.name, position: signer.position, email: maskEmail(signer.email), company: signer.company },
       versions: await legalVersions(doc),
       links: agreementLinks(doc, req.query.origin),
@@ -175,6 +188,7 @@ publicRouter.post('/:number/code', async (req, res) => {
   const doc = await findForSigning(req.params.number, req.query.k || (req.body && req.body.k));
   if (!doc) return res.status(404).json({ success: false, message: 'This signing link is not valid.' });
   if (doc.get('isContractSigned')) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
+  if (signedCopyWaiting(doc)) return res.status(409).json({ success: false, message: 'This agreement is already signed and is with OrbAero for confirmation.' });
   if (doc.isCancelled) return res.status(410).json({ success: false, message: 'This agreement has been replaced by a newer version.' });
   if (optionsBlock(doc, res)) return;
   const signer = signerOf(doc);
@@ -209,6 +223,7 @@ publicRouter.post('/:number/sign', async (req, res) => {
   const doc = await findForSigning(req.params.number, req.query.k || b.k);
   if (!doc) return res.status(404).json({ success: false, message: 'This signing link is not valid.' });
   if (doc.get('isContractSigned')) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
+  if (signedCopyWaiting(doc)) return res.status(409).json({ success: false, message: 'This agreement is already signed and is with OrbAero for confirmation.' });
   if (doc.isCancelled) return res.status(410).json({ success: false, message: 'This agreement has been replaced by a newer version.' });
   if (optionsBlock(doc, res)) return;
 
@@ -260,9 +275,71 @@ publicRouter.post('/:number/sign', async (req, res) => {
   doc.set('signOtp', { ...otp, hash: '', usedAt: now });
   doc.markModified('signOtp');
 
-  const result = await finalizeSignature(doc, record, { pdf, origin: b.origin, user: null, req });
-  if (result.error) return res.status(result.error.status).json({ success: false, message: result.error.message });
-  res.json({ success: true, data: result.data });
+  // The signature is kept with the quote and waits for the desk: the trip is booked only when the
+  // Super admin / admin confirms it (client rule: agreement sent → signed copy back → desk confirms → booked)
+  const ref = agreementNumber(doc);
+  doc.set('wetSignature', {
+    uploadedAt: now,
+    uploadedBy: `${name} (client, signed online)`,
+    uploadedByRole: 'client_online',
+    fileName: `${ref}-signed-online.pdf`,
+    file: pdf,
+    signerName: name,
+    signerPosition: position,
+    signedAt: now,
+    receivedVia: 'Online signature',
+    online: record,
+    confirmedAt: null,
+  });
+  doc.markModified('wetSignature');
+  await doc.save();
+
+  const curatorText = `${name} signed charter agreement ${ref} online. OrbAero confirms the signed agreement and books the trip; you are told as soon as it is booked.`;
+  const sourceRequestId = doc.get('sourceAgentRequestId');
+  if (sourceRequestId) {
+    await AgentRequest.updateOne(
+      { $or: [{ id: sourceRequestId }, { requestNumber: sourceRequestId }] },
+      { $push: { messages: { id: crypto.randomUUID(), sender: 'Orbelo desk', senderRole: 'system', senderEmail: '', message: curatorText, timestamp: new Date() } } }
+    ).catch(() => {});
+  } else if (doc.agentEmail) {
+    await postToCurator(doc, { text: curatorText }).catch(() => {});
+  }
+  try {
+    const { usersByRole } = require('../services/notificationService');
+    await notify(await usersByRole(['super_admin', 'admin']), {
+      event: 'signed_copy_uploaded',
+      ref,
+      title: `Signed online · confirm to book · ${ref}`,
+      text: `${name} signed ${ref} online. Review and confirm it to book the trip.`,
+      link: `/quotes/${require('../services/curatorPortalService').quoteSlug(doc)}`,
+      priority: 'high',
+    });
+  } catch {
+    /* the quote page still shows the signed copy waiting */
+  }
+  notifyDesk({
+    curatorEmail: doc.agentEmail || '',
+    event: 'signed_copy',
+    entityId: ref,
+    title: `Signed online · confirm to book · ${ref}`,
+    message: `${name} signed ${ref} online. Confirm it to book the trip.`,
+    link: `/quotes/${require('../services/curatorPortalService').quoteSlug(doc)}`,
+    email: true,
+    priority: 'high',
+  }).catch(() => {});
+  await createAuditEntry({
+    user: null,
+    userName: name,
+    userEmail: record.email,
+    userRole: 'client',
+    action: 'AGREEMENT_SIGNED_ONLINE_PENDING',
+    entityType: 'booking',
+    entityId: ref,
+    details: { agreement: ref, method: 'online', versions: record.versions, waitingFor: 'desk confirmation' },
+    ipAddress: record.ip || '',
+    req,
+  }).catch(() => {});
+  res.json({ success: true, data: { agreement: ref, pending: true, signedAt: now.toISOString(), signedBy: name } });
 });
 
 /* ───────────── shared: what one signature triggers ───────────── */
@@ -502,6 +579,7 @@ deskRouter.post('/:id/wet-signed', authorize('super_admin', 'admin', 'operations
   const doc = await findDesk(req.params.id);
   if (!doc) return res.status(404).json({ success: false, message: 'Quote not found.' });
   if (doc.get('isContractSigned')) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
+  if (signedCopyWaiting(doc)) return res.status(409).json({ success: false, message: 'A signed copy is already waiting for confirmation. Confirm or reject it first.' });
   const b = req.body || {};
   const file = String(b.file || '');
   if (!/^data:(application\/pdf|image\/(png|jpeg));base64,/.test(file) || file.length > 8 * 1024 * 1024) {
@@ -568,6 +646,16 @@ deskRouter.post('/:id/wet-signed/confirm', authorize('super_admin', 'admin'), as
   doc.set('wetSignature', { ...wet, confirmedAt: new Date(), confirmedBy: req.user.name || req.user.email });
   doc.markModified('wetSignature');
   const signer = signerOf(doc);
+  // Signed online by the client: the online record (code, IP, signature) is what is certified; the desk confirms it
+  if (wet.online && wet.online.method === 'online') {
+    const onlineRecord = { ...wet.online, confirmedBy: req.user.name || req.user.email };
+    const onlinePdf = /^data:application\/pdf/.test(wet.file || '') ? wet.file : '';
+    // An online signer has always had their countersigned copy by email
+    const emailOnline = !(req.body && req.body.emailClient === false);
+    const out = await finalizeSignature(doc, onlineRecord, { pdf: onlinePdf, origin: req.body && req.body.origin, user: req.user, req, emailClient: emailOnline });
+    if (out.error) return res.status(out.error.status).json({ success: false, message: out.error.message });
+    return res.json({ success: true, data: out.data });
+  }
   const record = {
     method: 'wet',
     name: wet.signerName,

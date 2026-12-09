@@ -15,7 +15,19 @@ const crypto = require('crypto');
 
 const DAY = 24 * 60 * 60 * 1000;
 const TRANSFER_WINDOW_HOURS = 48;
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+/**
+ * Rounds to the cent the way a person does on paper (half a cent rounds up). Plain Math.round(n * 100) gets
+ * amounts such as 25,741.485 wrong (floating point stores it as 25,741.48499…), so the decimal string is used.
+ */
+const round2 = (n) => {
+  const v = Number(n) || 0;
+  if (!Number.isFinite(v)) return 0;
+  // toPrecision(15) drops floating-point noise from a product (24,871 × 1.035 = 25,741.484999…97)
+  const a = Math.abs(Number(v.toPrecision(15)));
+  let r = Number(`${Math.round(Number(`${a}e2`))}e-2`);
+  if (!Number.isFinite(r)) r = Math.round(a * 100) / 100;
+  return v < 0 ? -r : r;
+};
 const charterPriceFromTransfer = (bankTransferPrice) => {
   const b = round2(bankTransferPrice);
   if (!(b > 0)) return 0;
@@ -38,9 +50,27 @@ function tripToken(b) {
 
 const versionOf = (b) => pad3(b.quoteVersion);
 
+/** The charter agreement of this version is signed and the desk has confirmed it (online or by hand). */
+function hasSignedAgreement(b) {
+  return Boolean(
+    b &&
+      (b.isContractSigned ||
+        (b.contractSignature && b.contractSignature.signedAt) ||
+        (b.wetSignature && b.wetSignature.confirmedAt))
+  );
+}
+
+/**
+ * A trip is booked only once the signed charter agreement is confirmed by the desk (isBooked is written then),
+ * or when it is already in operation. "accepted", "paid", "booked" or "contract_signed" alone (older screens
+ * could set them on a quote) count only with a signed agreement, so a confirmed quote never shows as a booking.
+ */
 function isBooked(b) {
+  if (!b) return false;
   const s = String(b.status || '').toLowerCase();
-  return Boolean(b.isBooked) || ['booked', 'paid', 'accepted', 'contract_signed', 'confirmed', 'dispatched', 'in_flight', 'completed', 'flown'].includes(s);
+  if (b.isBooked) return true;
+  if (['confirmed', 'dispatched', 'in_flight', 'completed', 'flown'].includes(s)) return true;
+  return ['booked', 'paid', 'accepted', 'contract_signed'].includes(s) && hasSignedAgreement(b);
 }
 
 function firstDeparture(b) {
@@ -460,6 +490,7 @@ module.exports = {
   tripToken,
   versionOf,
   isBooked,
+  hasSignedAgreement,
   firstDeparture,
   routeLabel,
   clientName,

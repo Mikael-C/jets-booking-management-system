@@ -310,8 +310,9 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
           </div>
         </div>
         {(totals.credited > 0.005 || Math.abs(totals.invoiced - totals.netDue) > 0.005) && (
-          <div className="mu" style={{ marginTop: 6 }}>
-            Invoiced {money(totals.invoiced, cur)} · credited {money(totals.credited, cur)}
+          <div className="mu" style={{ marginTop: 6 }} title="Every invoice ever issued on this trip, less every credit note. A reissued invoice is counted once as issued and once as credited.">
+            Total = invoiced {money(totals.invoiced, cur)} − credited {money(totals.credited, cur)} = {money(totals.netDue, cur)}
+            {totals.received > 0.005 ? ` · paid ${money(totals.received, cur)} · ${totals.openBalance < -0.005 ? "refund owed" : "open"} ${money(Math.abs(totals.openBalance), cur)}` : ""}
           </div>
         )}
         {ledger.transferSettlement && !ledger.transferSettlement.cardSurchargeMode && ledger.transferSettlement.difference > 0.005 && (
@@ -681,6 +682,29 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
               </tbody>
             </table>
           </div>
+          {(() => {
+            // What is still to pay, invoice by invoice: it always adds up to the Open figure above
+            const live = ledger.invoices.filter((i) => !["combined", "void"].includes(i.status) && i.open > 0.005);
+            if (!live.length) return null;
+            // Older trips may carry charge notes (money owed without an invoice); they count in the balance too
+            const charges = Math.round(ledger.creditNotes.filter((n) => n && n.direction === "charge").reduce((a, n) => a + (Number(n.amount) || 0), 0) * 100) / 100;
+            const sum = Math.round((live.reduce((a, i) => a + i.open, 0) + charges) * 100) / 100;
+            const matches = Math.abs(sum - Math.max(0, totals.openBalance)) <= 0.01;
+            return (
+              <div className={`mt-3 rounded-lg px-4 py-2.5 text-[13px] ${matches ? "bg-slate-50 text-slate-600" : "bg-rose-50 text-rose-800"}`}>
+                Still to pay:{" "}
+                {live.map((i, idx) => (
+                  <span key={i.number}>
+                    {idx > 0 ? " + " : ""}
+                    <span className="font-mono">{i.number}</span> {money(i.open, cur)}
+                  </span>
+                ))}
+                {charges > 0.005 ? <span> + charges {money(charges, cur)}</span> : null}{" "}
+                = <b className="font-mono">{money(sum, cur)}</b>
+                {matches ? "" : ` · does not match the open balance of ${money(totals.openBalance, cur)}; check payments recorded without an invoice`}
+              </div>
+            );
+          })()}
         </div>
 
         {/* New credit note */}
@@ -795,12 +819,18 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
                   <span className="text-slate-500">Invoiced</span>
                   <span className="font-mono text-slate-900">{money(totals.invoiced, cur)}</span>
                 </div>
+                {totals.credited > 0.005 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Already credited</span>
+                    <span className="font-mono text-slate-900">{money(-totals.credited, cur)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-500">This credit note</span>
                   <span className="font-mono text-slate-900">{money(-creditAmount, cur)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Net due after</span>
+                <div className="flex justify-between border-t border-slate-200 pt-1.5">
+                  <span className="text-slate-500">Trip total after this credit</span>
                   <span className="font-mono text-slate-900">{money(netAfter, cur)}</span>
                 </div>
                 <div className="flex justify-between">

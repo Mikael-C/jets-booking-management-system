@@ -280,7 +280,7 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
       <div className="status">
         <span className={`pill ${q.state.booked || q.state.agreementSent ? "ok" : "inf"}`}>{statusLine}</span>
         {q.state.agreementSent && !q.state.booked && (
-          <span className="s">Send your client the signing link (Charter agreement, right). Signing confirms the booking.</span>
+          <span className="s">Send your client the signing link (Charter agreement, right), or upload the copy they signed. The desk then confirms the signed agreement and books the trip.</span>
         )}
         {q.state.booked && q.state.tripHref && (
           <Link className="btn p" style={{ marginLeft: "auto" }} href={q.state.tripHref}>

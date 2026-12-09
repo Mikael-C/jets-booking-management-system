@@ -1262,6 +1262,10 @@ async function uploadSigned(req, res, g) {
   const doc = await Booking.findById(q._id);
   if (!doc) return res.status(404).json({ success: false, message: 'Quote not found' });
   if (!doc.agreementSentAt) return res.status(409).json({ success: false, message: 'The desk has not sent the charter agreement for this quote yet.' });
+  // A new upload replaces the Curator's own copy still waiting; an online signature by the client is kept
+  if (doc.wetSignature && doc.wetSignature.uploadedAt && !doc.wetSignature.confirmedAt && doc.wetSignature.online) {
+    return res.status(409).json({ success: false, message: 'Your client already signed this agreement online. The desk is confirming it to book the trip.' });
+  }
   const b = req.body || {};
   const file = String(b.file || '');
   if (!/^data:(application\/pdf|image\/(png|jpeg));base64,/.test(file) || file.length > 8 * 1024 * 1024) {
@@ -1318,8 +1322,8 @@ router.post('/quotes/:id/sign-link', async (req, res) => {
     sent = await sendEmail({
       to: email,
       subject: `Your charter agreement ${ref} · sign online`,
-      text: `${signer ? `Dear ${signer},\n\n` : ''}${note ? `${note}\n\n` : ''}Your charter agreement ${ref} is ready. Read it and sign online here:\n${url}\n\nYou receive a one-time code by email to confirm your signature. Signing confirms the booking.\n\n${req.user.name || ''}`,
-      html: `${signer ? `<p>Dear ${esc(signer)},</p>` : ''}${note ? `<p>${esc(note).replace(/\n/g, '<br>')}</p>` : ''}<p>Your charter agreement <b>${esc(ref)}</b> is ready. Read it and sign online:</p><p><a href="${url}">${esc(url)}</a></p><p>You receive a one-time code by email to confirm your signature. Signing confirms the booking.</p><p>${esc(req.user.name || '')}</p>`
+      text: `${signer ? `Dear ${signer},\n\n` : ''}${note ? `${note}\n\n` : ''}Your charter agreement ${ref} is ready. Read it and sign online here:\n${url}\n\nYou receive a one-time code by email to confirm your signature. Once you have signed, OrbAero confirms your booking.\n\n${req.user.name || ''}`,
+      html: `${signer ? `<p>Dear ${esc(signer)},</p>` : ''}${note ? `<p>${esc(note).replace(/\n/g, '<br>')}</p>` : ''}<p>Your charter agreement <b>${esc(ref)}</b> is ready. Read it and sign online:</p><p><a href="${url}">${esc(url)}</a></p><p>You receive a one-time code by email to confirm your signature. Once you have signed, OrbAero confirms your booking.</p><p>${esc(req.user.name || '')}</p>`
     });
   } catch (err) {
     return res.status(502).json({ success: false, message: `The email could not be sent: ${(err && err.message) || 'mail service error'}. Copy the link and send it yourself.`, data: { url } });

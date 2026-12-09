@@ -13,7 +13,16 @@
  *  · Rounding: every margin and mark-up is rounded to the cent first; totals are sums of rounded lines.
  */
 
-export const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+/** Rounds to the cent, half a cent up (25,741.485 → 25,741.49; plain Math.round(n * 100) gives .48 in floating point). */
+export const r2 = (n: number) => {
+  const v = Number(n) || 0;
+  if (!Number.isFinite(v)) return 0;
+  // toPrecision(15) drops floating-point noise from a product (24,871 × 1.035 = 25,741.484999…97)
+  const a = Math.abs(Number(v.toPrecision(15)));
+  let r = Number(`${Math.round(Number(`${a}e2`))}e-2`);
+  if (!Number.isFinite(r)) r = Math.round(a * 100) / 100;
+  return v < 0 ? -r : r;
+};
 
 /**
  * Charter price (the Total on client documents, paid by card or by a late bank transfer):

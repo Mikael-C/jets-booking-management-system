@@ -345,7 +345,24 @@ router.post('/', async (req, res) => {
   if (!curatorCapAllowed(req, req.body)) {
     return res.status(403).json({ success: false, message: `Curator mark-up above ${CURATOR_RATE_CAP} % requires a super admin override with a reason.` });
   }
-  const isBooked = Boolean(req.body.isBooked || ['confirmed', 'dispatched', 'in_flight', 'completed', 'flown'].includes(req.body.status));
+  let isBooked = Boolean(req.body.isBooked || ['confirmed', 'dispatched', 'in_flight', 'completed', 'flown'].includes(req.body.status));
+  // Nothing is booked from a form: a trip is booked only when the desk confirms the signed charter agreement
+  // (routes/signing.js). A new version of a trip that is already signed and booked (booking revision) stays booked.
+  if (isBooked) {
+    let revisionOfSignedTrip = false;
+    if (Number(req.body.quoteVersion) > 1 && req.body.tripId) {
+      const prior = await Booking.find({ isDeleted: { $ne: true }, tripId: req.body.tripId, quoteVersion: { $lt: Number(req.body.quoteVersion) } })
+        .lean()
+        .catch(() => []);
+      revisionOfSignedTrip = prior.some((x) => Boolean(x && (x.isContractSigned || (x.contractSignature && x.contractSignature.signedAt) || (x.wetSignature && x.wetSignature.confirmedAt))));
+    }
+    if (!revisionOfSignedTrip) {
+      isBooked = false;
+      req.body.isBooked = false;
+      if (['confirmed', 'dispatched', 'in_flight', 'completed', 'flown', 'accepted', 'paid', 'booked', 'contract_signed'].includes(String(req.body.status || ''))) req.body.status = 'quoted';
+      if (req.body.quoteStatus === 'accepted') req.body.quoteStatus = 'sent';
+    }
+  }
   const isQuote = Boolean(
     req.body.quoteId ||
     req.body.quoteReference ||
@@ -427,9 +444,12 @@ router.post('/', async (req, res) => {
       if (revisionAdjustment) bookingData.revisionAdjustment = { ...revisionAdjustment, at: new Date().toISOString(), fromTotal: carried.oldTotal, toTotal: carried.newTotal };
       bookingData.agreementSentAt = new Date();
     }
-  } else if (!bookingData.isContractSigned) {
+  } else {
+    // A signature is never typed in: it comes from the signing page or a signed copy the desk confirms
     bookingData.isContractSigned = false;
     bookingData.contractSignature = null;
+    bookingData.contractSignedDate = '';
+    bookingData.contractSignedBy = '';
     bookingData.wetSignature = null;
     bookingData.signedDocuments = [];
   }
@@ -508,8 +528,23 @@ router.put('/:id', async (req, res) => {
     return res.status(403).json({ success: false, message: `Curator mark-up above ${CURATOR_RATE_CAP} % requires a super admin override with a reason.` });
   }
 
-  // Don't allow changing certain fields via PUT
-  const { status, tripNumber, isDeleted, ...updateData } = req.body;
+  // Don't allow changing certain fields via PUT. Booking and signature fields are written only by the signing
+  // flow (the desk confirming the signed charter agreement), never by an edit screen.
+  const {
+    status,
+    tripNumber,
+    isDeleted,
+    isBooked: _isBooked,
+    isContractSigned: _isContractSigned,
+    contractSignature: _contractSignature,
+    contractSignedDate: _contractSignedDate,
+    contractSignedBy: _contractSignedBy,
+    countersignature: _countersignature,
+    wetSignature: _wetSignature,
+    signedDocuments: _signedDocuments,
+    ...updateData
+  } = req.body;
+  if (updateData.quoteStatus === 'accepted' && !booking.isBooked) delete updateData.quoteStatus;
 
   const before = booking.toObject();
   Object.assign(booking, updateData);
@@ -547,6 +582,17 @@ router.patch('/:id/status', async (req, res) => {
 
   const booking = await Booking.findOne(getBookingFilter(req.params.id));
   if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+
+  // Accepted, paid or confirmed means booked: only after the signed charter agreement is confirmed by the desk
+  const signed = Boolean(
+    booking.isContractSigned || (booking.contractSignature && booking.contractSignature.signedAt) || (booking.wetSignature && booking.wetSignature.confirmedAt)
+  );
+  if (['accepted', 'paid', 'confirmed'].includes(status) && !booking.isBooked && !signed) {
+    return res.status(409).json({
+      success: false,
+      message: 'This quote is not booked yet. It is booked when the signed charter agreement is uploaded and confirmed on the quote page.',
+    });
+  }
 
   const allowedTransitions = VALID_TRANSITIONS[booking.status] || [];
   if (!allowedTransitions.includes(status)) {
@@ -606,6 +652,12 @@ router.post('/:id/convert-to-confirmed', authorize('super_admin', 'admin', 'oper
     return res.status(400).json({
       success: false,
       message: 'Booking must be in accepted or paid status to confirm',
+    });
+  }
+  if (!booking.isBooked && !(booking.isContractSigned || (booking.contractSignature && booking.contractSignature.signedAt) || (booking.wetSignature && booking.wetSignature.confirmedAt))) {
+    return res.status(409).json({
+      success: false,
+      message: 'This quote is not booked yet. It is booked when the signed charter agreement is uploaded and confirmed on the quote page.',
     });
   }
 

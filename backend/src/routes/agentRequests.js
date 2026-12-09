@@ -362,7 +362,8 @@ router.post('/:id/fulfill', authorize('super_admin', 'admin', 'operations'), asy
     quoteGroupId,
     tripId: req.body.tripId || request.tripId || undefined,
     isQuote,
-    isBooked: Boolean(req.body.isBooked),
+    // A request always becomes a quote; it is booked only when the signed agreement is confirmed by the desk
+    isBooked: false,
   });
   const tripId = req.body.tripId || identifiers.tripId;
   if (isQuote) {
@@ -407,7 +408,9 @@ router.post('/:id/fulfill', authorize('super_admin', 'admin', 'operations'), asy
     notes: req.body.notes || request.notes,
     agentName: request.agentName,
     agentEmail: request.agentEmail,
-    quoteStatus: isQuote ? (req.body.quoteStatus || 'draft') : undefined,
+    quoteStatus: isQuote ? (req.body.quoteStatus === 'accepted' ? 'draft' : req.body.quoteStatus || 'draft') : undefined,
+    isBooked: false,
+    isContractSigned: false,
   };
 
   const booking = await Booking.create(bookingData);
