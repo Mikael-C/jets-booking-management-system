@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { PAX_FIELDS, legInfo, missingOf, whenLabel, type LegPerson, type LegRow } from "@/lib/legPassengers";
+import { PAX_FIELDS, legInfo, missingOf, whenLabel, type KnownPassenger, type LegPerson, type LegRow } from "@/lib/legPassengers";
 import { joinName, nameOk, type NameParts } from "@/lib/personName";
 import NationalitySelect from "@/components/ui/NationalitySelect";
 
@@ -20,6 +20,7 @@ export default function LegPassengersPanel({
   isCancelled = false,
   onSave,
   onCreateContact,
+  known = [],
   showFlagsNote = true
 }: {
   legs: LegRow[];
@@ -29,6 +30,8 @@ export default function LegPassengersPanel({
   onSave?: (people: LegPerson[], what: string) => Promise<void> | void;
   /** Desk only: saves the new passenger in Contacts (linked to the trip's account) and returns the contact id */
   onCreateContact?: (name: NameParts) => string | undefined;
+  /** People known under the client's account (flew or added before, or in Contacts): picked to add with their details */
+  known?: KnownPassenger[];
   showFlagsNote?: boolean;
 }) {
   const [people, setPeople] = useState<LegPerson[]>(initial);
@@ -37,7 +40,27 @@ export default function LegPassengersPanel({
   const [newName, setNewName] = useState<NameParts>({ first: "", middle: "", last: "" });
   const [saving, setSaving] = useState(false);
   const [addError, setAddError] = useState("");
+  const [showAllKnown, setShowAllKnown] = useState(false);
   React.useEffect(() => setPeople(initial), [initial]);
+
+  // Known passengers of the account who are not on this trip yet; what is typed in the name fields filters them
+  const normName = (v: string) => String(v || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const available = useMemo(
+    () =>
+      (known || []).filter(
+        (k) => k && k.name && !people.some((p) => (k.contactId && p.contactId === k.contactId) || normName(p.name) === normName(k.name))
+      ),
+    [known, people]
+  );
+  const typed = normName([newName.first, newName.middle, newName.last].filter(Boolean).join(" "));
+  const suggestions = useMemo(() => {
+    if (!typed) return available;
+    const words = typed.split(" ").filter(Boolean);
+    return available.filter((k) => {
+      const n = normName(k.name);
+      return words.every((w) => n.split(" ").some((part) => part.startsWith(w)));
+    });
+  }, [available, typed]);
 
   const infos = useMemo(() => legs.map((_, i) => legInfo(legs, people, i)), [legs, people]);
 
@@ -73,9 +96,44 @@ export default function LegPassengersPanel({
       `${p.name || "Passenger"} · ${label} updated`
     );
   };
+  const legsForNew = () => legs.map((_, i) => infos[i].unnamed > 0);
+  /** Adds a person known under the account with the details already on record. */
+  const addKnown = (k: KnownPassenger) => {
+    if (saving) return;
+    if (people.some((p) => (k.contactId && p.contactId === k.contactId) || normName(p.name) === normName(k.name))) {
+      setAddError(`${k.name} is already on this trip.`);
+      return;
+    }
+    const key = k.contactId || `new-${Date.now().toString(36)}`;
+    setNewName({ first: "", middle: "", last: "" });
+    setAddError("");
+    setOpen(key);
+    commit(
+      [
+        ...people,
+        {
+          key,
+          name: k.name,
+          dob: k.dob || "",
+          nationality: k.nationality || "",
+          passport: k.passport || "",
+          expiry: k.expiry || "",
+          ...(k.contactId ? { contactId: k.contactId } : {}),
+          legs: legsForNew()
+        }
+      ],
+      `${k.name} added to the trip · details from ${k.source === "account" ? "Contacts" : k.lastTrip ? `TRI-${String(k.lastTrip).replace(/^TRI-/i, "")}` : "an earlier trip"}`
+    );
+  };
   const add = () => {
     if (!nameOk(newName) || saving) return;
     const name = joinName(newName);
+    // The same name as someone known under the account: that person, with their details
+    const same = available.find((k) => normName(k.name) === normName(name));
+    if (same) {
+      addKnown(same);
+      return;
+    }
     if (people.some((p) => p.name.trim().toLowerCase() === name.toLowerCase())) {
       setAddError(`${name} is already on this trip.`);
       return;
@@ -88,7 +146,7 @@ export default function LegPassengersPanel({
     }
     const key = contactId || `new-${Date.now().toString(36)}`;
     // A new passenger starts on every leg that still has an unnamed seat
-    const legsFlags = legs.map((_, i) => infos[i].unnamed > 0);
+    const legsFlags = legsForNew();
     setNewName({ first: "", middle: "", last: "" });
     setAddError("");
     setOpen(key);
@@ -305,6 +363,51 @@ export default function LegPassengersPanel({
             <button type="button" className="btn" onClick={add} disabled={!nameOk(newName) || saving}>
               Add passenger
             </button>
+            {available.length > 0 && (
+              <div style={{ flexBasis: "100%", marginTop: 2 }}>
+                <div className="mu" style={{ fontSize: 12, marginBottom: 6 }}>
+                  {typed
+                    ? suggestions.length
+                      ? `Known under this account · matching “${typed}” · click to add with their details`
+                      : `No one under this account matches “${typed}”. Add them as a new passenger.`
+                    : `Known under this account (${available.length}) · click to add with their details`}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {(showAllKnown || typed ? suggestions : suggestions.slice(0, 8)).map((k) => {
+                    const details = ["dob", "nationality", "passport", "expiry"].filter((f) => String((k as any)[f] || "").trim()).length;
+                    const meta = [
+                      k.flown ? "flew" : k.source === "account" ? "in Contacts" : "added",
+                      k.lastTrip ? `TRI-${String(k.lastTrip).replace(/^TRI-/i, "")}` : "",
+                      k.lastDate ? day(k.lastDate) : "",
+                      details === 4 ? "details complete" : details ? `${details}/4 details` : "no details yet"
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <button
+                        key={k.key}
+                        type="button"
+                        className="btn sm"
+                        disabled={saving}
+                        onClick={() => addKnown(k)}
+                        title={`Add ${k.name} to this trip · ${meta}`}
+                        style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: 0, lineHeight: 1.25, padding: "5px 10px", height: "auto" }}
+                      >
+                        <span>+ {k.name}</span>
+                        <span className="mu" style={{ fontSize: 11 }}>
+                          {meta}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {!typed && suggestions.length > 8 && (
+                    <button type="button" className="btn sm ghost" onClick={() => setShowAllKnown((v) => !v)}>
+                      {showAllKnown ? "Show fewer" : `Show all ${suggestions.length}`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             <span className="mu" style={{ alignSelf: "center", flexBasis: "100%" }}>
               {addError ? (
                 <span style={{ color: "var(--red)" }}>{addError}</span>

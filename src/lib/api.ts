@@ -663,6 +663,9 @@ export const api = {
       }),
     combine: (bookingId: string) =>
       request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/combine`, { method: "POST" }),
+    /** After a booking revision: one invoice for the booking's revised price; the invoices it replaces are closed by credit notes. */
+    revisedInvoice: (bookingId: string) =>
+      request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/revised-invoice`, { method: "POST" }),
     /** One clean invoice for what is still open on a partly credited invoice (credit note + new invoice) */
     reissueInvoice: (bookingId: string, number: string) =>
       request<{ success: boolean; data: any }>(`/registry/trips/${encodeURIComponent(bookingId)}/invoices/${encodeURIComponent(number)}/reissue`, { method: "POST" }),
@@ -803,6 +806,15 @@ export const api = {
       }),
     rejectWet: (id: string, reason: string) =>
       request<{ success: boolean; message: string }>(`/agreements/${encodeURIComponent(id)}/wet-signed/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
+    /** A booking revision's agreement signed outside the app: recorded as signed; the copy is optional and can be added later. */
+    revisedSigned: (
+      id: string,
+      body: { signerName?: string; signerPosition?: string; signedAt?: string; receivedVia?: string; note?: string; file?: string; fileName?: string }
+    ) =>
+      request<{ success: boolean; message: string; data: { agreement: string; file: boolean; signedAt?: string; signedBy?: string } }>(
+        `/agreements/${encodeURIComponent(id)}/revised-signed`,
+        { method: "POST", body: JSON.stringify(body) }
+      ),
     file: (id: string, kind: "agreement" | "certificate" | "signed_upload") =>
       request<{ success: boolean; data: { fileName: string; dataUrl: string } }>(`/agreements/${encodeURIComponent(id)}/files/${kind}`),
   },

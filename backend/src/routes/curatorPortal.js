@@ -1572,10 +1572,29 @@ async function tripDoc(req, res) {
     res.status(404).json({ success: false, message: 'Trip not found' });
     return null;
   }
-  return { g, doc, request: P.requestForGroup(g, requests) };
+  return { g, doc, request: P.requestForGroup(g, requests), groups };
+}
+
+/** Passengers known under the trip's client account: on the Curator's own trips, and saved in Contacts under it. */
+async function knownPassengersFor(b, groups) {
+  try {
+    const bookings = (groups || []).flatMap((x) => x.versions || []);
+    const mine = bookings.filter((x) => LP.sameAccount(b, x));
+    const ids = [...new Set(mine.flatMap((x) => (x.legs || []).flatMap((l) => ((l && l.passengers) || []).map((p) => String((p && p.contactId) || '')))).filter(Boolean))];
+    const esc = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const or = [];
+    if (ids.length) or.push({ id: { $in: ids } }, { _id: { $in: ids.filter((x) => /^[a-f0-9]{24}$/i.test(x)) } });
+    if (b.accountNumber) or.push({ associatedAccountId: b.accountNumber });
+    if (b.client && b.client.companyName) or.push({ associatedAccountName: new RegExp(`^${esc(String(b.client.companyName).trim())}$`, 'i') });
+    const contacts = or.length ? await Contact.find({ $or: or, isDeleted: { $ne: true } }).limit(300).lean() : [];
+    return LP.known(b, mine, contacts);
+  } catch {
+    return [];
+  }
 }
 
 const INVOICE_STATUS = (inv) => {
+  if (inv.replacedBy) return { text: `Replaced by ${inv.replacedBy}`, tone: 'grey' };
   if (inv.status === 'paid') return { text: 'Paid', tone: 'green' };
   if (inv.status === 'credited') return { text: 'Credited', tone: 'grey' };
   if (inv.status === 'proof_uploaded') return { text: 'Proof uploaded · desk confirming', tone: 'amber' };
@@ -1588,7 +1607,7 @@ const INVOICE_STATUS = (inv) => {
 router.get('/trips/:id', async (req, res) => {
   const found = await tripDoc(req, res);
   if (!found) return;
-  const { g, doc, request } = found;
+  const { g, doc, request, groups } = found;
   if (P.isBooked(doc) && ensureLedger(doc)) await doc.save();
   const b = doc.toObject();
   const ledger = computeLedger(b);
@@ -1653,7 +1672,7 @@ router.get('/trips/:id', async (req, res) => {
       // Which invoice: what it is for and its amount (charter, an added service, a remainder…)
       const forWhat = String(i.line || (i.kind === 'charter' ? 'Charter' : i.purpose || '')).split(' · ')[0].trim();
       documents.push({
-        label: `Invoice${forWhat ? ` · ${forWhat}` : ''} · ${P.money(i.amount, ledger.currency || currency)}`,
+        label: `Invoice${forWhat ? ` · ${forWhat}` : ''}${i.kind === 'revised_total' ? ' · revised total' : ''} · ${P.money(i.amount, ledger.currency || currency)}${i.replacedBy ? ` · replaced by ${i.replacedBy}` : ''}`,
         ref: m ? { prefix: 'INV', token: m[1], suffix: `-${m[2]}` } : { prefix: '', token: i.number, suffix: '' },
         bookingId: b.id || String(b._id),
         docType: 'invoice',
@@ -1735,6 +1754,8 @@ router.get('/trips/:id', async (req, res) => {
       commission: { pct: c.pct, amount: c.amount, currency, note: 'Paid 1 week after the flight', breakdown: c.breakdown || null },
       // Passengers per leg (client change 8): booked seats, who flies which leg, what is missing
       paxLegs: LP.view(b, contacts),
+      // Passengers known under the client's account, to pick when adding a passenger
+      knownPassengers: await knownPassengersFor(b, groups),
       // Flights card (prototype): one row per live leg, local times
       legs: P.liveLegs(b).map((l) => ({
         from: (l.origin && (l.origin.icao || l.origin.iata)) || '',

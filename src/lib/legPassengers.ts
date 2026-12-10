@@ -182,3 +182,121 @@ export function applyLegPassengers(legsRaw: any[], people: LegPerson[]): any[] {
     return { ...l, passengers };
   });
 }
+
+/** A person known under the trip's client account (flew or was added on another trip, or saved in Contacts under it). */
+export interface KnownPassenger {
+  key: string;
+  name: string;
+  dob: string;
+  nationality: string;
+  passport: string;
+  expiry: string;
+  contactId?: string;
+  /** Last trip they were on (TRI token) and its date */
+  lastTrip?: string;
+  lastDate?: string;
+  /** Has flown under this account (a leg in the past) */
+  flown?: boolean;
+  source?: "trip" | "account";
+}
+
+const lowerOf = (v: any) => str(v).toLowerCase();
+const nameKeyOf = (v: any) => str(v).replace(/\s*\(lead\)\s*$/i, "").replace(/\s+/g, " ").toLowerCase();
+
+/** The booking belongs to the same client account as the trip (account number, client e-mail or company). */
+export function sameAccount(trip: any, b: any): boolean {
+  if (!trip || !b) return false;
+  const acc = lowerOf(trip.accountNumber);
+  if (acc && lowerOf(b.accountNumber) === acc) return true;
+  const tc = trip.client || {};
+  const bc = b.client || {};
+  if (lowerOf(tc.email) && lowerOf(bc.email) === lowerOf(tc.email)) return true;
+  return Boolean(lowerOf(tc.companyName) && lowerOf(bc.companyName) === lowerOf(tc.companyName));
+}
+
+/**
+ * People who flew, or were added as passengers, under the trip's account (any trip of the account, earlier
+ * versions included) and the passengers saved in Contacts under it, with the details already known.
+ * Mirrors known() in backend/src/services/legPassengers.js. `accountIds` are the account's ids as Contacts store them.
+ */
+export function knownPassengers(trip: any, bookings: any[] = [], contacts: any[] = [], accountIds: string[] = []): KnownPassenger[] {
+  const out: KnownPassenger[] = [];
+  const byKey = new Map<string, KnownPassenger>();
+  const find = (contactId: string | undefined, name: string) => (contactId && byKey.get(`c:${contactId}`)) || byKey.get(`n:${nameKeyOf(name)}`) || null;
+  const contactById = (id?: string) => (id ? (contacts || []).find((c) => str(c?.id) === id || str(c?._id) === id) || null : null);
+  const merge = (rec: KnownPassenger, x: Partial<KnownPassenger>) => {
+    (["dob", "nationality", "passport", "expiry"] as const).forEach((k) => {
+      if (!rec[k] && x[k]) rec[k] = String(x[k]);
+    });
+    if (!rec.contactId && x.contactId) {
+      rec.contactId = x.contactId;
+      byKey.set(`c:${x.contactId}`, rec);
+    }
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  (bookings || [])
+    .filter((b) => b && !b.isDeleted && !b.isDraft && sameAccount(trip, b))
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime())
+    .forEach((b) => {
+      const tok = str(b.tripId || b.tripNumber || "").toUpperCase();
+      (b.legs || []).forEach((l: any) => {
+        if (!l) return;
+        (Array.isArray(l.passengers) ? l.passengers : []).forEach((p: any) => {
+          const name = str(p?.fullName).replace(/\s*\(lead\)\s*$/i, "");
+          if (!name) return;
+          const contactId = str(p.contactId) || undefined;
+          const c = contactById(contactId);
+          const pp = (c && (c.passportDetails || c.idDetails)) || {};
+          const x = {
+            dob: str(p.dateOfBirth) || str(c?.dateOfBirth) || str(pp.dateOfBirth),
+            nationality: str(p.nationality) || str(c?.nationality) || str(pp.nationality) || str(pp.issuingCountry),
+            passport: str(p.passportNumber) || str(pp.passportNumber),
+            expiry: str(p.passportExpiry) || str(pp.expirationDate),
+            contactId
+          };
+          const date = str(l.flightDate).slice(0, 10);
+          const flown = Boolean(!l.isCancelled && !b.isCancelled && date && date < today);
+          let rec = find(contactId, name);
+          if (!rec) {
+            rec = { key: contactId || `n:${nameKeyOf(name)}`, name, dob: "", nationality: "", passport: "", expiry: "", lastTrip: tok, lastDate: date, flown, source: "trip" };
+            byKey.set(`n:${nameKeyOf(name)}`, rec);
+            out.push(rec);
+          } else {
+            if (flown) rec.flown = true;
+            if (date && date > (rec.lastDate || "")) {
+              rec.lastDate = date;
+              rec.lastTrip = tok;
+            }
+          }
+          merge(rec, x);
+        });
+      });
+    });
+  const accIds = new Set([...accountIds, trip?.accountNumber].map(lowerOf).filter(Boolean));
+  const company = lowerOf(trip?.client?.companyName);
+  (contacts || [])
+    .filter((c) => c && !c.isDeleted && ((accIds.size && accIds.has(lowerOf(c.associatedAccountId))) || (company && lowerOf(c.associatedAccountName) === company)))
+    .forEach((c) => {
+      const id = str(c.id) || str(c._id);
+      const name = str(c.fullName) || [str(c.firstName), str(c.middleName1 || c.middleName), str(c.lastName1 || c.lastName)].filter(Boolean).join(" ");
+      if (!name) return;
+      const pp = c.passportDetails || c.idDetails || {};
+      const x = {
+        dob: str(c.dateOfBirth) || str(pp.dateOfBirth),
+        nationality: str(c.nationality) || str(pp.nationality) || str(pp.issuingCountry),
+        passport: str(pp.passportNumber),
+        expiry: str(pp.expirationDate),
+        contactId: id || undefined
+      };
+      let rec = find(id, name);
+      if (!rec) {
+        rec = { key: id || `n:${nameKeyOf(name)}`, name, dob: "", nationality: "", passport: "", expiry: "", lastTrip: "", lastDate: "", flown: false, source: "account" };
+        byKey.set(`n:${nameKeyOf(name)}`, rec);
+        out.push(rec);
+      }
+      merge(rec, x);
+    });
+  return out
+    .sort((a, b) => Number(Boolean(b.flown)) - Number(Boolean(a.flown)) || String(b.lastDate || "").localeCompare(String(a.lastDate || "")) || a.name.localeCompare(b.name))
+    .slice(0, 60);
+}

@@ -9,6 +9,7 @@
  * Desk (login):
  *   POST /api/agreements/:id/wet-signed           upload a wet-signed copy (waits for the MD)
  *   POST /api/agreements/:id/wet-signed/confirm   the MD confirms it → same steps as an online signature
+ *   POST /api/agreements/:id/revised-signed       a booking revision's agreement signed outside the app (copy optional)
  *   GET  /api/agreements/:id/files/:kind          signed agreement or signature certificate
  *
  * The desk always confirms: an online signature (like a signed copy the Curator uploads) waits on the quote
@@ -697,6 +698,141 @@ deskRouter.post('/:id/wet-signed/reject', authorize('super_admin', 'admin'), asy
   await postToCurator(doc, { text: `The signed copy of ${ref} could not be accepted: ${reason} Please upload a new signed copy, or ask the client to sign online.`, user: req.user }).catch(() => {});
   await createAuditEntry({ user: req.user, action: 'AGREEMENT_WET_REJECTED', entityType: 'booking', entityId: ref, details: reason, req });
   res.json({ success: true, message: 'Sent back to the Curator.' });
+});
+
+/**
+ * POST /api/agreements/:id/revised-signed · a booking revision's charter agreement (CA-<trip>-<version>) was signed
+ * outside the app. The trip is already booked, so this only records the signature: nothing is re-booked, no first
+ * invoice, reminders or passenger request start again. A signed copy is optional (PDF, JPG or PNG); when the desk
+ * marked it signed without one, calling this again with a file attaches the copy. A copy the Curator uploaded
+ * and that is waiting is used when no new file is sent.
+ * body: { signerName, signerPosition?, signedAt? (YYYY-MM-DD), receivedVia?, note?, file?, fileName? }
+ */
+deskRouter.post('/:id/revised-signed', authorize('super_admin', 'admin'), async (req, res) => {
+  const doc = await findDesk(req.params.id);
+  if (!doc) return res.status(404).json({ success: false, message: 'Trip not found.' });
+  const { isBooked: bookedNow, hasSignedAgreement } = require('../services/ledgerService');
+  const b = req.body || {};
+  const file = String(b.file || '');
+  if (file && (!/^data:(application\/pdf|image\/(png|jpeg));base64,/.test(file) || file.length > 8 * 1024 * 1024)) {
+    return res.status(400).json({ success: false, message: 'Upload the signed agreement as a PDF or image (max. 6 MB).' });
+  }
+  const who = req.user.name || req.user.email;
+  const ref = agreementNumber(doc);
+  const wet0 = doc.get('wetSignature') || {};
+
+  // Already marked signed without a copy: attach the copy now
+  if (hasSignedAgreement(plain(doc))) {
+    if (!(wet0.revision && !wet0.file && file)) return res.status(409).json({ success: false, message: 'This agreement is already signed.' });
+    doc.set('wetSignature', { ...wet0, file, hasFile: true, fileName: String(b.fileName || `${ref}-signed`).slice(0, 120), fileAddedAt: new Date(), fileAddedBy: who });
+    doc.markModified('wetSignature');
+    if (/^data:application\/pdf/.test(file)) {
+      const files = (Array.isArray(doc.get('signedDocuments')) ? doc.get('signedDocuments') : []).filter((f) => f && f.kind !== 'agreement');
+      doc.set('signedDocuments', [{ kind: 'agreement', fileName: `${ref}-signed.pdf`, dataUrl: file, sha256: hash(file), at: new Date() }, ...files]);
+      doc.markModified('signedDocuments');
+    }
+    await doc.save();
+    await createAuditEntry({ user: req.user, action: 'AGREEMENT_REVISED_COPY_ADDED', entityType: 'booking', entityId: ref, details: String(b.fileName || ''), req }).catch(() => {});
+    return res.json({ success: true, message: `Signed copy of ${ref} added.`, data: { agreement: ref, file: true } });
+  }
+
+  // Only a booked revision has an agreement that is signed without booking the trip again
+  if (!bookedNow(plain(doc)) || doc.get('isCancelled')) {
+    return res.status(409).json({ success: false, message: 'Only the revised agreement of a booked trip can be marked signed here. A quote is signed from its quote page.' });
+  }
+  const signerName = String(b.signerName || wet0.signerName || '').trim();
+  if (!signerName) return res.status(400).json({ success: false, message: 'Enter the name of the person who signed.' });
+  let signedAt = new Date();
+  if (b.signedAt) {
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(b.signedAt)) ? `${b.signedAt}T12:00:00Z` : b.signedAt);
+    if (isNaN(d.getTime())) return res.status(400).json({ success: false, message: 'The signing date is not valid.' });
+    if (d.getTime() > Date.now() + 36 * 3600 * 1000) return res.status(400).json({ success: false, message: 'The signing date cannot be in the future.' });
+    signedAt = d;
+  } else if (wet0.signedAt) {
+    signedAt = new Date(wet0.signedAt);
+  }
+  // A copy uploaded by the Curator (or signed online by the client) and waiting for review is the copy, unless the
+  // desk sends another
+  const waiting = signedCopyWaiting(doc);
+  const onlineWaiting = Boolean(waiting && wet0.online && wet0.online.method === 'online');
+  const copy = file || (waiting ? String(wet0.file || '') : '');
+  const copyName = file ? String(b.fileName || `${ref}-signed`).slice(0, 120) : copy ? wet0.fileName || `${ref}-signed` : '';
+  const receivedVia = ['WhatsApp', 'Email', 'In person', 'Courier', 'Other'].includes(b.receivedVia) ? b.receivedVia : wet0.receivedVia || '';
+  const signerPosition = String(b.signerPosition || wet0.signerPosition || '').trim();
+  const now = new Date();
+  const record =
+    onlineWaiting && !file
+      ? { ...wet0.online, confirmedBy: who, revision: true }
+      : {
+          method: 'wet',
+          name: signerName,
+          position: signerPosition,
+          email: signerOf(doc).email,
+          signedAt: signedAt.toISOString(),
+          receivedVia,
+          fileName: copyName || 'no copy uploaded · marked signed by the desk',
+          uploadedAt: copy ? now : null,
+          ip: '',
+          uploadedBy: who,
+          confirmedBy: who,
+          versions: await legalVersions(doc),
+          signatureImage: '',
+          revision: true
+        };
+  const ROLE_TITLE = { super_admin: 'Managing Director', admin: 'Account Manager' };
+  const company = (doc.get('documentSnapshot') && doc.get('documentSnapshot').company) || {};
+  const counter = { name: who || 'Desk', title: req.user.title || req.user.jobTitle || ROLE_TITLE[req.user.role] || '', entity: company.legalEntity || '', at: now.toISOString() };
+
+  doc.set('wetSignature', {
+    uploadedAt: wet0.uploadedAt || now,
+    uploadedBy: wet0.uploadedBy || who,
+    fileName: copyName,
+    file: copy,
+    signerName,
+    signerPosition,
+    signedAt,
+    receivedVia,
+    note: String(b.note || wet0.note || '').trim().slice(0, 500),
+    byDesk: true,
+    revision: true,
+    hasFile: Boolean(copy),
+    online: onlineWaiting ? wet0.online : undefined,
+    confirmedAt: now,
+    confirmedBy: who
+  });
+  doc.markModified('wetSignature');
+  doc.set('contractSignature', record);
+  doc.markModified('contractSignature');
+  doc.set('countersignature', counter);
+  doc.set('isContractSigned', true);
+  doc.set('contractSignedDate', signedAt.toISOString().slice(0, 10));
+  doc.set('contractSignedBy', signerName);
+  const files = [];
+  if (/^data:application\/pdf/.test(copy)) files.push({ kind: 'agreement', fileName: `${ref}-signed.pdf`, dataUrl: copy, sha256: hash(copy), at: now });
+  const certificate = await certificatePdf(plain(doc), record, counter).catch(() => null);
+  if (certificate) files.push({ kind: 'certificate', fileName: `${ref}-certificate.pdf`, dataUrl: `data:application/pdf;base64,${certificate.toString('base64')}`, at: now });
+  doc.set('signedDocuments', files);
+  doc.markModified('signedDocuments');
+  await doc.save();
+
+  {
+    const { resolveNotifications } = require('../services/notificationService');
+    const tok = doc.tripId || doc.tripNumber || '';
+    resolveNotifications(tok, { events: ['signed_copy_uploaded', 'signed_copy'] }).catch(() => {});
+    resolveNotifications(tok, { events: ['document_shared'], titleLike: 'Agreement' }).catch(() => {});
+  }
+  await createAuditEntry({
+    user: req.user,
+    action: 'AGREEMENT_REVISED_SIGNED',
+    entityType: 'booking',
+    entityId: ref,
+    details: [`signed by ${signerName}`, `on ${signedAt.toISOString().slice(0, 10)}`, receivedVia && `received via ${receivedVia}`, copy ? `copy ${copyName}` : 'no copy uploaded'].filter(Boolean).join(' · '),
+    req
+  }).catch(() => {});
+  if (doc.get('sourceAgentRequestId') || doc.get('agentEmail')) {
+    await postToCurator(doc, { text: `The revised charter agreement ${ref} is signed (${signerName}, ${signedAt.toISOString().slice(0, 10)}). It replaces the agreement before it.`, user: req.user }).catch(() => {});
+  }
+  res.json({ success: true, message: `${ref} recorded as signed.`, data: { agreement: ref, file: Boolean(copy), signedAt: signedAt.toISOString(), signedBy: signerName } });
 });
 
 deskRouter.get('/:id/files/:kind', authorize('super_admin', 'admin', 'operations', 'finance'), async (req, res) => {

@@ -437,7 +437,7 @@ router.post('/', async (req, res) => {
       bookingData.creditNotes = carried.creditNotes;
       // Documents already sent to the Curator stay recorded
       if (Array.isArray(prev.sentDocuments) && !Array.isArray(bookingData.sentDocuments)) bookingData.sentDocuments = prev.sentDocuments;
-      bookingData.invoiceNumber = (carried.invoices[0] && carried.invoices[0].number) || bookingData.invoiceNumber;
+      bookingData.invoiceNumber = ((carried.invoices.find((i) => i && !i.replacedBy && !['combined', 'void'].includes(i.status)) || carried.invoices[0] || {}).number) || bookingData.invoiceNumber;
       bookingData.revisedFromId = bookingData.revisedFromId || prev.id || String(prev._id);
       revisionAdjustment = carried.adjustment;
       bookingRevised = true;
@@ -783,7 +783,7 @@ router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), asyn
     revisedData.payments = carried.payments;
     revisedData.creditNotes = carried.creditNotes;
     revisedData.supplementaryInvoices = [...(original.supplementaryInvoices || [])];
-    revisedData.invoiceNumber = (carried.invoices[0] && carried.invoices[0].number) || revisedData.originalInvoiceNumber;
+    revisedData.invoiceNumber = ((carried.invoices.find((i) => i && !i.replacedBy && !['combined', 'void'].includes(i.status)) || carried.invoices[0] || {}).number) || revisedData.originalInvoiceNumber;
     if (carried.adjustment) revisedData.revisionAdjustment = { ...carried.adjustment, at: new Date().toISOString(), fromTotal: carried.oldTotal, toTotal: carried.newTotal };
     void delta;
     void hasLineAdjustments;

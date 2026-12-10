@@ -31,7 +31,7 @@ import ClientTripPageCard from "./ClientTripPageCard";
 import CuratorCancelTripCard from "./CuratorCancelTripCard";
 import LegPassengersPanel from "@/components/trip/LegPassengersPanel";
 import CuratorBreakdownTable, { type BreakdownRow } from "./CuratorBreakdownTable";
-import { legInfo, type LegPerson, type LegRow } from "@/lib/legPassengers";
+import { legInfo, type KnownPassenger, type LegPerson, type LegRow } from "@/lib/legPassengers";
 import type { ClientLinkState } from "@/lib/api";
 import { downloadCuratorFile } from "./AgreementActions";
 
@@ -64,6 +64,8 @@ interface TripData {
   commission: { pct: number; amount: number; currency: string; note: string; breakdown?: BreakdownRow[] | null };
   legs?: { from: string; to: string; date: string; departs: string; arrives: string }[];
   paxLegs?: { legs: LegRow[]; people: LegPerson[] };
+  /** Passengers known under the client's account (flew or added before, or in Contacts) */
+  knownPassengers?: KnownPassenger[];
   clientLink?: ClientLinkState | null;
   threadKey?: string;
 }
@@ -312,6 +314,7 @@ export default function AgentTripDetailView({ tripId }: { tripId: string }) {
               people={paxLegs.people}
               canEdit={!t.badges.cancelled}
               isCancelled={Boolean(t.badges.cancelled)}
+              known={t.knownPassengers || []}
               onSave={async (people, what) => {
                 try {
                   const r = await api.curator.savePassengers(t.bookingId || t.token, people, what);

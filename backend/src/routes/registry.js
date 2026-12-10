@@ -8,6 +8,7 @@
  *   GET  /api/registry/trips/:id/revisions      one trip's Revisions tab (?from=&to= compares two versions)
  *   POST /api/registry/trips/:id/invoices       new invoice
  *   POST /api/registry/trips/:id/combine        combine open invoices into one
+ *   POST /api/registry/trips/:id/revised-invoice one invoice for the booking's revised price (replaces the earlier ones)
  *   POST /api/registry/trips/:id/credit-notes   new credit note (optionally with an invoice for the remainder)
  *   POST /api/registry/trips/:id/payments       record a payment (or proof of a wire)
  *   POST /api/registry/trips/:id/payments/:paymentId/confirm
@@ -116,7 +117,7 @@ router.get('/invoices', async (req, res) => {
         id: `${l.bookingId}:${inv.number}`,
         bookingId: l.bookingId,
         number: inv.number,
-        type: inv.kind === 'combined' ? 'Combined invoice' : 'Invoice',
+        type: inv.kind === 'combined' ? 'Combined invoice' : inv.kind === 'revised_total' ? 'Revised total invoice' : 'Invoice',
         kind: 'invoice',
         trip: `TRI-${t}`,
         tripToken: t,
@@ -128,6 +129,7 @@ router.get('/invoices', async (req, res) => {
         appliesTo: inv.purpose || 'Charter',
         status: inv.status,
         combined: inv.kind === 'combined' || inv.status === 'combined',
+        replacedBy: inv.replacedBy || '',
         paymentLink: inv.paymentLink ? inv.paymentLink.url : ''
       });
     });
@@ -535,6 +537,26 @@ router.post('/trips/:id/invoices/:number/reissue', async (req, res) => {
   tellCurator(doc, req, {
     title: `New invoice ${fresh.number}`,
     text: `Invoice ${fresh.number} · ${moneyText(balance, fresh.currency)} is the balance still to pay on ${String(doc.tripId || 'the trip').toUpperCase()}; it replaces the open amount on ${inv.number}.`
+  });
+});
+
+// POST /api/registry/trips/:id/revised-invoice · after a booking revision, one invoice for the booking's new price.
+// The invoices it replaces are closed with credit notes for what is left on them and their payments move to the new
+// invoice, so the net due does not change; the client and the Curator get one invoice that matches the price.
+router.post('/trips/:id/revised-invoice', async (req, res) => {
+  const doc = await loadTrip(req, res);
+  if (!doc) return;
+  if (req.user && !['super_admin', 'admin', 'finance', 'operations'].includes(req.user.role)) {
+    return res.status(403).json({ success: false, message: 'Only the desk can issue invoices' });
+  }
+  const out = ledger.issueRevisedInvoice(doc, { by: (req.user && (req.user.name || req.user.email)) || '' });
+  if (out.error) return res.status(400).json({ success: false, message: out.error });
+  const inv = out.invoice;
+  await audit(req, 'INVOICE_REVISED_TOTAL', doc.id || doc._id, `Revised total invoice ${inv.number} · ${inv.amount} replaces ${out.replaced.join(', ')} (closed by ${out.creditNotes.join(', ')})`);
+  await saveAndRespond(doc, res);
+  tellCurator(doc, req, {
+    title: `Revised invoice ${inv.number}`,
+    text: `Invoice ${inv.number} · ${moneyText(inv.amount, inv.currency)} is the invoice for the revised price of ${String(doc.tripId || 'the trip').toUpperCase()}. It replaces ${out.replaced.join(', ')}, closed by credit note ${out.creditNotes.join(', ')}. It is under Documents.`
   });
 });
 

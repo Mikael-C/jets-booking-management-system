@@ -17,6 +17,8 @@ interface LedgerInvoice {
   purpose?: string;
   line?: string;
   paymentLink?: { url: string } | null;
+  kind?: string;
+  replacedBy?: string;
 }
 
 interface LedgerRow {
@@ -54,6 +56,8 @@ interface Ledger {
   creditNotes: { number: string; amount: number; against: string; reasonCategory: string; internalNote: string; issuedAt: string; direction: string; sharedWithCurator?: boolean }[];
   rows: LedgerRow[];
   nextCreditNoteNumber: string;
+  /** After a booking revision: one invoice for the new price (needed = not issued yet) */
+  revisedInvoice?: { needed: boolean; amount: number; currency: string; replaces: { number: string }[]; issued?: string | null } | null;
 }
 
 interface Props {
@@ -490,6 +494,22 @@ export default function TripAccountingTab({ trip, openDocument, onChanged, onSav
               >
                 Record payment
               </button>
+              {ledger.revisedInvoice?.needed && (
+                <button
+                  type="button"
+                  disabled={busy === "revised"}
+                  title={`One invoice for the revised price; replaces ${(ledger.revisedInvoice.replaces || []).map((r) => r.number).join(", ")} (closed by a credit note)`}
+                  onClick={() =>
+                    run("revised", () => api.registry.revisedInvoice(trip.id), "Revised invoice issued.", (l) => {
+                      const fresh = [...l.invoices].reverse().find((i) => i.kind === "revised_total");
+                      if (fresh) openDocument(invoiceDocBooking(trip, { number: fresh.number, amount: fresh.amount }), "invoice");
+                    })
+                  }
+                  className="btn p"
+                >
+                  {busy === "revised" ? "Issuing…" : `Issue revised invoice · ${money(ledger.revisedInvoice.amount, ledger.currency)}`}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={openInvoices.length < 2 || busy === "combine"}

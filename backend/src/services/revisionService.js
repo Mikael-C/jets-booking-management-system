@@ -241,10 +241,13 @@ function buildRevisions(versions, names = new Map()) {
           note: credit || null
         };
       }
+      // The revised total invoice once the desk issued it for this version (it replaces the earlier invoices)
+      const revised = (v.invoices || []).filter((x) => x && x.kind === 'revised_total' && x.status !== 'void' && String(x.versionLabel || '').endsWith(`-${pad3(n)}`)).slice(-1)[0];
       totalInvoice = {
         kind: 'invoice',
-        number: v.originalInvoiceNumber || `INV-${token}-001-1`,
-        amount: totalOf(v),
+        number: revised ? revised.number : v.originalInvoiceNumber || `INV-${token}-001-1`,
+        amount: revised ? round2(revised.amount) : totalOf(v),
+        issued: Boolean(revised) || firstBooked,
         currency: c,
         parts: ordered
           .slice(0, i + 1)

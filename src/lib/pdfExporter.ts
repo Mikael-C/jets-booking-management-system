@@ -75,6 +75,49 @@ function addLinks(pdf: jsPDF, pageEl: HTMLElement, x0: number, y0: number, wMm: 
 }
 
 
+/**
+ * html2canvas draws every <img> stretched to its box and ignores `object-fit`, so a landscape aircraft photo in
+ * a short, wide frame comes out squashed. Each image that uses object-fit cover/contain (or sits in a frame of a
+ * different shape) is swapped, in the cloned document only, for a box of the same size that shows the photo as
+ * a centred background with background-size cover/contain, which html2canvas renders correctly.
+ */
+function fitImagesForCanvas(doc: Document) {
+  const view = doc.defaultView;
+  if (!view) return;
+  doc.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
+    try {
+      const src = img.currentSrc || img.src;
+      if (!src) return;
+      const cs = view.getComputedStyle(img);
+      const fit = cs.objectFit;
+      if (fit !== "cover" && fit !== "contain" && fit !== "scale-down") return;
+      const w = img.clientWidth || img.getBoundingClientRect().width;
+      const h = img.clientHeight || img.getBoundingClientRect().height;
+      if (!w || !h) return;
+      const nw = img.naturalWidth;
+      const nh = img.naturalHeight;
+      // Already the photo's own shape: nothing to crop or letterbox
+      if (nw > 0 && nh > 0 && Math.abs(w / h - nw / nh) < 0.01) return;
+      const box = doc.createElement("div");
+      box.setAttribute("role", "img");
+      box.setAttribute("aria-label", img.alt || "");
+      box.className = img.className;
+      box.style.cssText = img.style.cssText;
+      box.style.width = `${w}px`;
+      box.style.height = `${h}px`;
+      box.style.display = cs.display === "inline" ? "inline-block" : cs.display;
+      box.style.borderRadius = cs.borderRadius;
+      box.style.backgroundImage = `url("${src.replace(/"/g, '\\"')}")`;
+      box.style.backgroundSize = fit === "cover" ? "cover" : "contain";
+      box.style.backgroundPosition = cs.objectPosition && cs.objectPosition !== "50% 50%" ? cs.objectPosition : "center";
+      box.style.backgroundRepeat = "no-repeat";
+      img.replaceWith(box);
+    } catch {
+      /* leave the image as it is */
+    }
+  });
+}
+
 const A4_WIDTH_PX = 794;
 const A4_HEIGHT_PX = 1123;
 
@@ -235,6 +278,9 @@ async function renderPages(container: HTMLElement, options: PdfExportOptions): P
         if (clonedDoc.body) {
           clonedDoc.body.style.backgroundColor = "#ffffff";
         }
+
+        // html2canvas ignores object-fit, so photos come out stretched to their frame
+        fitImagesForCanvas(clonedDoc);
       },
     };
 

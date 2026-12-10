@@ -13,7 +13,7 @@ import {
 } from "./tripTabUtils";
 import LegPassengersPanel from "./LegPassengersPanel";
 import SeatCountsCard from "./SeatCountsCard";
-import { applyLegPassengers, legPassengerView, type LegPerson } from "@/lib/legPassengers";
+import { applyLegPassengers, knownPassengers, legPassengerView, type LegPerson } from "@/lib/legPassengers";
 import { useAviation } from "@/lib/aviationContext";
 import { newContactRecord, personFullName, splitFullName } from "@/lib/personName";
 import NewContactModal from "@/components/admin/NewContactModal";
@@ -90,7 +90,7 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [weaponDraft, setWeaponDraft] = useState<WeaponOnBoardRecord | null>(null);
   const [isNewContactOpen, setNewContactOpen] = useState(false);
-  const { accounts, addContact: saveContact, updateContact } = useAviation();
+  const { accounts, bookings: allBookings, addContact: saveContact, updateContact } = useAviation();
   // The booking's account, so new passengers are saved in Contacts linked to it
   const tripAccount = useMemo(() => {
     const no = String(trip.accountNumber || "").toLowerCase();
@@ -260,6 +260,11 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
   }, []);
 
   const legView = useMemo(() => legPassengerView(trip.legs || [], contacts), [trip.legs, contacts]);
+  // People who flew or were added under this account, and its passengers in Contacts: picked when adding a passenger
+  const knownPax = useMemo(
+    () => knownPassengers(trip, allBookings as any[], contacts as any[], [tripAccount?.id, (tripAccount as any)?.accountNumber].filter(Boolean) as string[]),
+    [trip, allBookings, contacts, tripAccount]
+  );
 
   // One row per person (P2-13): two entries for the same person (e.g. the lead added twice) are merged
   const manifest = useMemo(() => {
@@ -506,6 +511,7 @@ export default function TripPassengersTab({ trip, contacts, onSave, userName }: 
           canEdit={!isCancelled}
           isCancelled={isCancelled}
           onCreateContact={createPassengerContact}
+          known={knownPax}
           onSave={(people, what) => {
             const synced = syncPeopleToContacts(people);
             return onSave({

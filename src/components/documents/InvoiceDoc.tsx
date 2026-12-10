@@ -63,7 +63,9 @@ export default function InvoiceDoc({ booking }: InvoiceDocProps) {
 
   let status: { text: string; tone: string; rest: string };
   const st = inv?.status || (booking.paymentStatus === "fully_paid" ? "paid" : "unpaid");
-  if (st === "paid") {
+  if (inv?.replacedBy) {
+    status = { text: "Replaced", tone: "text-[#4A5566]", rest: ` · by the revised invoice ${inv.replacedBy}${credits.length ? ` · closed by ${credits.map((c) => c.number).join(", ")}` : ""}` };
+  } else if (st === "paid") {
     status = {
       text: "Paid in full",
       tone: "text-[#2e6b3f]",

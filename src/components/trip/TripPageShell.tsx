@@ -23,6 +23,7 @@ import TripAccountingTab from "./TripAccountingTab";
 import TripRevisionsTab from "./TripRevisionsTab";
 import DeskClientLinkCard from "./DeskClientLinkCard";
 import ManifestCard from "./ManifestCard";
+import RevisedAgreementSignedModal from "@/components/documents/RevisedAgreementSignedModal";
 import TripPriceBuild from "./TripPriceBuild";
 import { HeaderId } from "@/components/ui/DocId";
 import { Ref, MoreMenu } from "@/components/ui/proto";
@@ -125,7 +126,8 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
     sendMessage,
     saveBookingChanges,
     updateBooking,
-    updateAccount
+    updateAccount,
+    refreshBookings
   } = useAviation();
 
   const [activeTab, setActiveTab] = useState<TripTabKey>(initialTab);
@@ -193,7 +195,11 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
   const [docSending, setDocSending] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   // Every invoice and credit note of the trip (the ledger), for the Documents tab
-  const [docLedger, setDocLedger] = useState<{ currency: string; invoices: any[]; creditNotes: any[] } | null>(null);
+  const [docLedger, setDocLedger] = useState<DocLedgerData | null>(null);
+  // Documents tab: reload the ledger after an action; the revised agreement dialog; the revised invoice being issued
+  const [docReload, setDocReload] = useState(0);
+  const [revSign, setRevSign] = useState<null | { bookingId: string; ref: string; attachOnly: boolean; waitingCopy: boolean; signer: string }>(null);
+  const [issuingRevised, setIssuingRevised] = useState(false);
 
   const handleSendDocToCurator = (docType: string, docLabel: string) => {
     const now = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -1022,7 +1028,7 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
           )}
 
           {/* TAB 6: DOCUMENTS (R-021) */}
-          {activeTab === "documents" && <DocLedgerLoader tripId={currentTrip.id} booked={isBooked} onLoad={setDocLedger} />}
+          {activeTab === "documents" && <DocLedgerLoader tripId={currentTrip.id} booked={isBooked} reloadKey={docReload} onLoad={setDocLedger} />}
           {activeTab === "documents" && (
             <div className="card">
               {(() => {
@@ -1034,7 +1040,23 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 const family = [...tripVersions].filter((b: any) => b && !b.isDraft).sort((a: any, b: any) => vNum(a) - vNum(b));
                 const signedVersions = family.filter(signedOf);
                 const quoteV: any = signedVersions[0] || (isBooked ? family.filter((b: any) => !b.bookingRevisionId).slice(-1)[0] : null) || currentTrip;
-                const rows: { kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "credit_note_summary" | "flight_brief"; ref: string; label: string; state: string; tone: string; detail?: string; open: () => void }[] = [
+                const canSignOff = ["super_admin", "admin"].includes(String(currentUser?.role || ""));
+                const canInvoice = ["super_admin", "admin", "finance", "operations"].includes(String(currentUser?.role || ""));
+                const signerName = String((currentTrip as any).authorisedOwnerName || currentTrip.client?.fullName || "");
+                const wetOf = (b: any) => (b && b.wetSignature) || {};
+                const rows: {
+                  kind: "quotation" | "charter_agreement" | "invoice" | "credit_note" | "credit_note_summary" | "flight_brief";
+                  ref: string;
+                  label: string;
+                  state: string;
+                  tone: string;
+                  detail?: string;
+                  open: () => void;
+                  /** A desk action on this row (mark signed, add the copy, issue the invoice) */
+                  action?: { label: string; onClick: () => void; busy?: boolean };
+                  /** Not a document the Curator gets (replaced, or not issued yet) */
+                  noCurator?: boolean;
+                }[] = [
                   {
                     kind: "quotation",
                     ref: formatDocumentId("Q", rootId, vNum(quoteV)),
@@ -1043,23 +1065,47 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                     tone: isBooked || docFlow.quotation?.status !== "Draft" ? "ok" : "gr",
                     open: () => openDocument(quoteV, "quotation")
                   },
-                  ...signedVersions.map((b: any) => ({
-                    kind: "charter_agreement" as const,
-                    ref: formatDocumentId("C", rootId, vNum(b)),
-                    label: "Charter agreement",
-                    state: b.wetSignature?.confirmedAt && !b.contractSignature?.signatureImage ? "Signed by hand" : "Signed online",
-                    tone: "ok",
-                    open: () => openDocument(b, "charter_agreement")
-                  })),
+                  ...signedVersions.map((b: any, i: number) => {
+                    const ref = formatDocumentId("C", rootId, vNum(b));
+                    // A revised agreement the desk marked signed without its copy: the copy can be added later
+                    const noCopy = Boolean(wetOf(b).revision && !wetOf(b).hasFile);
+                    return {
+                      kind: "charter_agreement" as const,
+                      ref,
+                      label: i > 0 ? "Charter agreement · revised" : "Charter agreement",
+                      state: noCopy ? "Signed · no copy yet" : b.wetSignature?.confirmedAt && !b.contractSignature?.signatureImage ? "Signed by hand" : "Signed online",
+                      tone: "ok",
+                      open: () => openDocument(b, "charter_agreement"),
+                      action:
+                        noCopy && canSignOff
+                          ? { label: "Add signed copy", onClick: () => setRevSign({ bookingId: b.id, ref, attachOnly: true, waitingCopy: false, signer: signerName }) }
+                          : undefined
+                    };
+                  }),
                   ...((isBooked || tAny.agreementSentAt) && !signedOf(currentTrip)
                     ? [
                         {
                           kind: "charter_agreement" as const,
                           ref: formatDocumentId("C", rootId, versionNum),
                           label: signedVersions.length ? "Charter agreement · revised" : "Charter agreement",
-                          state: "Waiting for signature",
+                          state: wetOf(currentTrip).uploadedAt && !wetOf(currentTrip).confirmedAt ? "Signed copy to confirm" : "Waiting for signature",
                           tone: "warn",
-                          open: () => openDocument(currentTrip, "charter_agreement")
+                          open: () => openDocument(currentTrip, "charter_agreement"),
+                          // A booking revision's agreement: the desk records it as signed (the trip is already booked)
+                          action:
+                            isBooked && signedVersions.length && canSignOff
+                              ? {
+                                  label: wetOf(currentTrip).uploadedAt && !wetOf(currentTrip).confirmedAt ? "Confirm signed" : "Mark signed",
+                                  onClick: () =>
+                                    setRevSign({
+                                      bookingId: currentTrip.id,
+                                      ref: formatDocumentId("C", rootId, versionNum),
+                                      attachOnly: false,
+                                      waitingCopy: Boolean(wetOf(currentTrip).uploadedAt && !wetOf(currentTrip).confirmedAt),
+                                      signer: String(wetOf(currentTrip).signerName || signerName)
+                                    })
+                                }
+                              : undefined
                         }
                       ]
                     : []),
@@ -1072,9 +1118,25 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                               .map((inv: any) => ({
                                 kind: "invoice" as const,
                                 ref: String(inv.number),
-                                label: inv.purpose === "supplementary" || /supplement|service/i.test(String(inv.line || "")) ? `Invoice · ${inv.line || "supplementary"}` : inv.line ? `Invoice · ${inv.line}` : "Invoice",
-                                state: Number(inv.open) <= 0.005 ? "Paid" : Number(inv.paid) > 0 ? `Part paid · ${docMoneyOf(inv.open, docLedger.currency)} open` : `Open · ${docMoneyOf(inv.amount, docLedger.currency)}`,
-                                tone: Number(inv.open) <= 0.005 ? "ok" : "warn",
+                                label:
+                                  inv.kind === "revised_total"
+                                    ? `Invoice · revised total · ${String(inv.line || "").split(" · ").slice(1, 2).join("") || "charter"}`
+                                    : inv.purpose === "supplementary" || /supplement|service/i.test(String(inv.line || ""))
+                                      ? `Invoice · ${inv.line || "supplementary"}`
+                                      : inv.line
+                                        ? `Invoice · ${inv.line}`
+                                        : "Invoice",
+                                state: inv.replacedBy
+                                  ? `Replaced by ${inv.replacedBy}`
+                                  : inv.status === "credited"
+                                    ? "Credited"
+                                    : Number(inv.open) <= 0.005
+                                      ? "Paid"
+                                      : Number(inv.paid) > 0
+                                        ? `Part paid · ${docMoneyOf(inv.open, docLedger.currency)} open`
+                                        : `Open · ${docMoneyOf(inv.open ?? inv.amount, docLedger.currency)}`,
+                                tone: inv.replacedBy || inv.status === "credited" ? "gr" : Number(inv.open) <= 0.005 ? "ok" : "warn",
+                                noCurator: Boolean(inv.replacedBy),
                                 detail: `${docMoneyOf(inv.amount, docLedger.currency)}${Number(inv.open) <= 0.005 ? " · paid" : ` · ${docMoneyOf(inv.open, docLedger.currency)} open`}`,
                                 open: () => openDocument(invoiceDocBooking(currentTrip, { number: String(inv.number), amount: Number(inv.amount) || 0 }), "invoice")
                               }))
@@ -1089,11 +1151,64 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                                 open: () => openDocument(currentTrip, "invoice")
                               }
                             ]),
+                        // After a booking revision: one invoice for the new price, replacing the earlier ones
+                        ...(docLedger?.revisedInvoice?.needed
+                          ? [
+                              {
+                                kind: "invoice" as const,
+                                ref: String(docLedger.nextInvoiceNumber || formatDocumentId("INV", rootId, versionNum, 1)),
+                                label: `Invoice · revised total · replaces ${(docLedger.revisedInvoice.replaces || []).map((r: any) => r.number).join(", ")}`,
+                                state: `Not issued · ${docMoneyOf(docLedger.revisedInvoice.amount, docLedger.currency)}`,
+                                tone: "warn",
+                                noCurator: true,
+                                open: () =>
+                                  openDocument(
+                                    invoiceDocBooking(currentTrip, {
+                                      number: String(docLedger.nextInvoiceNumber || ""),
+                                      amount: Number(docLedger?.revisedInvoice?.amount) || 0,
+                                      exact: true,
+                                      title: "Private charter flight · revised total",
+                                      description: "Preview · not issued yet"
+                                    }),
+                                    "invoice"
+                                  ),
+                                action: canInvoice
+                                  ? {
+                                      label: issuingRevised ? "Issuing…" : "Issue invoice",
+                                      busy: issuingRevised,
+                                      onClick: async () => {
+                                        if (issuingRevised) return;
+                                        setIssuingRevised(true);
+                                        try {
+                                          const res = await api.registry.revisedInvoice(currentTrip.id);
+                                          const l: any = res?.data || {};
+                                          const fresh = [...(l.invoices || [])].reverse().find((i: any) => i.kind === "revised_total");
+                                          toast(
+                                            fresh
+                                              ? `Revised invoice ${fresh.number} · ${docMoneyOf(fresh.amount, l.currency)} issued; it is on the Curator's trip page.`
+                                              : "Revised invoice issued."
+                                          );
+                                          setDocReload((n) => n + 1);
+                                          if (fresh) openDocument(invoiceDocBooking(currentTrip, { number: String(fresh.number), amount: Number(fresh.amount) || 0 }), "invoice");
+                                        } catch (err: any) {
+                                          toast(err?.message || "The revised invoice could not be issued.", "error");
+                                        } finally {
+                                          setIssuingRevised(false);
+                                        }
+                                      }
+                                    }
+                                  : undefined
+                              }
+                            ]
+                          : []),
                         ...(docLedger
                           ? docLedger.creditNotes.map((cn: any) => ({
                               kind: "credit_note" as const,
                               ref: String(cn.number),
-                              label: cn.direction === "charge" ? "Debit note" : `Credit note${cn.against ? ` · on ${cn.against}` : ""}`,
+                              label:
+                                cn.direction === "charge"
+                                  ? "Debit note"
+                                  : `Credit note${cn.against ? ` · on ${cn.against}` : ""}${cn.reasonCategory === "Invoice replaced" ? " · invoice replaced" : ""}`,
                               // Credit notes stay with the desk until "→ Curator"
                               state: cn.sharedWithCurator === false ? "Issued · not sent" : "Issued",
                               tone: cn.sharedWithCurator === false ? "warn" : "ok",
@@ -1153,8 +1268,15 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                       </span>
                       <span style={{ flex: 1, marginLeft: 12 }}>{d.label}</span>
                       <span className={`pill ${d.tone}`}>{d.state}</span>
+                      {d.action && (
+                        <button type="button" className="btn sm p" style={{ marginLeft: 8 }} disabled={Boolean(d.action.busy)} onClick={d.action.onClick}>
+                          {d.action.label}
+                        </button>
+                      )}
                       {hasCurator &&
-                        (sent ? (
+                        (d.noCurator ? (
+                          <span style={{ minWidth: 120 }} />
+                        ) : sent ? (
                           <span className="mu" style={{ minWidth: 120, textAlign: "right" }}>
                             → Curator {fmtSent(sent.at || sent.sentAt) || ""}
                           </span>
@@ -1189,6 +1311,22 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
                 also sends them a message naming the document.
               </div>
             </div>
+          )}
+
+          {revSign && (
+            <RevisedAgreementSignedModal
+              bookingId={revSign.bookingId}
+              agreementRef={revSign.ref}
+              defaultSigner={revSign.signer}
+              attachOnly={revSign.attachOnly}
+              waitingCopy={revSign.waitingCopy}
+              onClose={() => setRevSign(null)}
+              onDone={() => {
+                setRevSign(null);
+                setDocReload((n) => n + 1);
+                refreshBookings().catch(() => undefined);
+              }}
+            />
           )}
 
           {activeTab === "documents" && isBooked && (
@@ -1973,8 +2111,17 @@ const docMoneyOf = (n: any, cur?: string) => {
   return `${sym} ${(Number(n) || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
-/** Loads the trip's ledger (every invoice and credit note) for the Documents tab */
-function DocLedgerLoader({ tripId, booked, onLoad }: { tripId: string; booked: boolean; onLoad: (l: { currency: string; invoices: any[]; creditNotes: any[] } | null) => void }) {
+interface DocLedgerData {
+  currency: string;
+  invoices: any[];
+  creditNotes: any[];
+  /** After a booking revision: the one invoice for the new price (needed = not issued yet) */
+  revisedInvoice?: { needed: boolean; amount: number; currency: string; replaces: { number: string }[]; issued?: string | null } | null;
+  nextInvoiceNumber?: string;
+}
+
+/** Loads the trip's ledger (every invoice and credit note) for the Documents tab; reloadKey reloads it after an action */
+function DocLedgerLoader({ tripId, booked, reloadKey = 0, onLoad }: { tripId: string; booked: boolean; reloadKey?: number; onLoad: (l: DocLedgerData | null) => void }) {
   useEffect(() => {
     if (!booked || !tripId) return;
     let alive = true;
@@ -1983,13 +2130,19 @@ function DocLedgerLoader({ tripId, booked, onLoad }: { tripId: string; booked: b
       .then((res) => {
         if (!alive) return;
         const d: any = res?.data || {};
-        onLoad({ currency: d.currency || "EUR", invoices: Array.isArray(d.invoices) ? d.invoices : [], creditNotes: Array.isArray(d.creditNotes) ? d.creditNotes : [] });
+        onLoad({
+          currency: d.currency || "EUR",
+          invoices: Array.isArray(d.invoices) ? d.invoices : [],
+          creditNotes: Array.isArray(d.creditNotes) ? d.creditNotes : [],
+          revisedInvoice: d.revisedInvoice || null,
+          nextInvoiceNumber: d.nextInvoiceNumber || ""
+        });
       })
       .catch(() => alive && onLoad(null));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tripId, booked]);
+  }, [tripId, booked, reloadKey]);
   return null;
 }

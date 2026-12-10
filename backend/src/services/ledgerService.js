@@ -292,8 +292,9 @@ function computeLedger(b, siblings = []) {
       line: inv.line || inv.purpose,
       amount: inv.amount,
       status: inv.status,
-      statusText:
-        inv.status === 'unpaid' && inv.linkSent
+      statusText: inv.replacedBy
+        ? `Replaced by ${inv.replacedBy}`
+        : inv.status === 'unpaid' && inv.linkSent
           ? 'Unpaid · pay link sent'
           : { unpaid: 'Unpaid', overdue: 'Overdue', part_paid: 'Part paid', paid: 'Paid', credited: 'Credited', combined: 'Combined', void: 'Void', proof_uploaded: 'Proof uploaded' }[inv.status]
     });
@@ -371,6 +372,7 @@ function computeLedger(b, siblings = []) {
 
   return {
     bookingId: b.id || String(b._id),
+    revisedInvoice: revisedInvoicePlan(b, invoices, notes, label),
     tripToken: t,
     versionLabel: label,
     currency,
@@ -395,6 +397,103 @@ function computeLedger(b, siblings = []) {
     nextCreditNoteNumber: nextNumber(`CN-${t}-${versionOf(b)}`, notes.map((n) => n.number)),
     nextInvoiceNumber: nextNumber(`INV-${t}-${versionOf(b)}`, invoices.map((i) => i.number))
   };
+}
+
+/** Invoices that make up the booking price (a revised total invoice replaces these; extras stay as they are). */
+const PRICE_KINDS = new Set(['charter', 'supplementary', 'combined', 'remainder', 'revised_total', '']);
+
+/**
+ * After a booking revision the trip's price is spread over the original invoice and the revision's documents
+ * (a credit note when the price went down, a supplementary invoice when it went up). The revised total invoice is
+ * one invoice for the booking's new price that replaces them: each replaced invoice is closed with a credit note
+ * for what is left on it, and its payments move to the new invoice, so the net due never changes.
+ * Returns null when there is nothing to replace, else { needed, number?, amount, currency, replaces[], issued? }.
+ */
+function revisedInvoicePlan(b, invoices, notes, label) {
+  if (!isBooked(b) || b.isCancelled || String(b.status || '').toLowerCase() === 'cancelled') return null;
+  const live = invoices.filter((i) => !['combined', 'void', 'credited'].includes(i.status) && PRICE_KINDS.has(String(i.kind || '')));
+  const parts = live.filter((i) => round2(i.amount - i.credited) > 0.005);
+  const currency = (b.pricing && b.pricing.currency) || 'EUR';
+  const issued = invoices.filter((i) => i.kind === 'revised_total' && i.versionLabel === label && i.status !== 'void').slice(-1)[0] || null;
+  if (!parts.length) return issued ? { needed: false, issued: issued.number, amount: issued.amount, currency, replaces: issued.replaces || [] } : null;
+  // Needed when the price sits on more than one invoice, or an invoice was partly credited by a revision
+  const needed = parts.length > 1 || parts.some((i) => i.credited > 0.005);
+  if (!needed) return issued ? { needed: false, issued: issued.number, amount: issued.amount, currency, replaces: issued.replaces || [] } : null;
+  const amount = round2(parts.reduce((s, i) => s + (i.amount - i.credited), 0));
+  return {
+    needed: true,
+    amount,
+    currency,
+    replaces: parts.map((i) => ({ number: i.number, amount: i.amount, credited: i.credited, paid: i.paid, open: i.open })),
+    credits: notes.filter((n) => n.direction === 'credit' && parts.some((i) => i.number === n.against)).map((n) => n.number),
+    issued: issued ? issued.number : null
+  };
+}
+
+/**
+ * Issues the revised total invoice on the booking document (see revisedInvoicePlan). Mutates doc.invoices,
+ * doc.creditNotes and doc.payments; returns { invoice, creditNotes } or { error }.
+ */
+function issueRevisedInvoice(doc, { by = '' } = {}) {
+  const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  const l = computeLedger(plainDoc);
+  const plan = l.revisedInvoice;
+  if (!plan || !plan.needed) return { error: 'There is nothing to replace: the booking price is already on one invoice.' };
+  const now = new Date().toISOString();
+  const number = l.nextInvoiceNumber;
+  const oldNumbers = plan.replaces.map((r) => r.number);
+  // Each replaced invoice is closed with a credit note for what is left on it (an issued invoice is never rewritten)
+  const taken = (plainDoc.creditNotes || []).map((n) => n && (n.number || n.creditNoteNumber)).filter(Boolean);
+  const newNotes = plan.replaces.map((r) => {
+    const cn = nextNumber(`CN-${l.tripToken}-${versionOf(plainDoc)}`, taken);
+    taken.push(cn);
+    return {
+      id: `cn-${crypto.randomUUID()}`,
+      number: cn,
+      against: r.number,
+      direction: 'credit',
+      reasonCategory: 'Invoice replaced',
+      internalNote: `${r.number} replaced by the revised total invoice ${number}`,
+      amount: round2(r.amount - r.credited),
+      issuedAt: now,
+      currency: plan.currency,
+      replacedBy: number,
+      sharedWithCurator: true,
+      sharedAt: now
+    };
+  });
+  const newOnes = newNotes.map((n) => n.number);
+  doc.creditNotes = [...newNotes, ...(plainDoc.creditNotes || [])];
+  // Payments on the replaced invoices count towards the new one
+  doc.payments = (plainDoc.payments || []).map((p) => (p && oldNumbers.includes(p.invoiceNumber) ? { ...p, invoiceNumber: number, movedFrom: p.invoiceNumber } : p));
+  const dueDates = plan.replaces
+    .map((r) => (l.invoices.find((i) => i.number === r.number) || {}).dueDate)
+    .filter(Boolean)
+    .sort();
+  const invoice = {
+    number,
+    kind: 'revised_total',
+    purpose: 'Charter',
+    line: `Charter · ${routeLabel(plainDoc)} · revised total -${versionOf(plainDoc)}`,
+    amount: plan.amount,
+    currency: plan.currency,
+    versionLabel: l.versionLabel,
+    issuedAt: now,
+    dueDate: dueDates[0] && new Date(dueDates[0]).getTime() > Date.now() ? dueDates[0] : now,
+    status: 'open',
+    replaces: oldNumbers,
+    replacedCredits: plan.credits || [],
+    reminders: [],
+    createdBy: by
+  };
+  doc.invoices = [...(plainDoc.invoices || []).map((i) => (oldNumbers.includes(i.number) ? { ...i, replacedBy: number, replacedAt: now } : i)), invoice];
+  doc.invoiceNumber = number;
+  if (typeof doc.markModified === 'function') {
+    doc.markModified('invoices');
+    doc.markModified('payments');
+    doc.markModified('creditNotes');
+  }
+  return { invoice, creditNotes: newOnes, replaced: oldNumbers };
 }
 
 /**
@@ -447,7 +546,7 @@ function carryLedgerToRevision(prev, next, { by = '', dueDays = 0 } = {}) {
   } else if (delta < -0.005) {
     const number = nextNumber(`CN-${t}-${v}`, creditNotes.map((n) => n.number || n.creditNoteNumber));
     // Credited against the newest open invoice
-    const target = invoices.filter((i) => i.status !== 'combined' && i.status !== 'void').slice(-1)[0];
+    const target = invoices.filter((i) => i.status !== 'combined' && i.status !== 'void' && !i.replacedBy).slice(-1)[0];
     creditNotes.push({
       id: `cn-${crypto.randomUUID()}`,
       number,
@@ -482,6 +581,8 @@ function syncSummary(doc, ledger) {
 
 module.exports = {
   dueOnIssue,
+  revisedInvoicePlan,
+  issueRevisedInvoice,
   carryLedgerToRevision,
   toIsoFromGerman,
   ensureLedger,

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Booking } from "@/types/aviation";
 import type { DocumentType } from "@/lib/aviationContext";
 import { creditNoteDocBooking, invoiceDocBooking } from "@/lib/financeDocs";
+import { toast } from "@/components/ui/Toaster";
 
 interface RevisionRow {
   version: number;
@@ -26,7 +27,7 @@ interface RevisionRow {
   /** This revision's own document: the full invoice for the first booking, else the change (invoice or credit note). */
   revisionInvoice?: { kind: "invoice" | "credit_note"; number: string; amount: number; currency: string; note?: any } | null;
   /** The booking's running total up to and including this revision. */
-  totalInvoice?: { kind: "invoice"; number: string; amount: number; currency: string; parts: string[] } | null;
+  totalInvoice?: { kind: "invoice"; number: string; amount: number; currency: string; parts: string[]; issued?: boolean } | null;
 }
 
 interface RevisionsData {
@@ -74,6 +75,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
   const [diffTo, setDiffTo] = useState<number | "">("");
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(
     async (from?: number, to?: number) => {
@@ -102,7 +104,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
     };
     // Reload when this trip changes or gets a new version
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip.id, trip.quoteVersion, trip.updatedAt]);
+  }, [trip.id, trip.quoteVersion, trip.updatedAt, reloadKey]);
 
   const showDifferences = async () => {
     if (!diffFrom || !diffTo) return;
@@ -187,10 +189,34 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
           amount: ti.amount,
           exact: true,
           title: "Private charter flight · total",
-          description: ti.parts.length > 1 ? `Booking total including revisions ${ti.parts.join(", ")}` : ""
+          description:
+            ti.issued === false && !row.amountIsTotal && row.amountChange !== 0
+              ? `Preview · not issued · booking total including revisions ${ti.parts.join(", ")}`
+              : ti.parts.length > 1
+                ? `Booking total including revisions ${ti.parts.join(", ")}`
+                : ""
         }),
         "invoice"
       );
+    } finally {
+      setOpening(null);
+    }
+  };
+
+  /** The booking's total after a price change is a real invoice only once issued (it replaces the earlier ones). */
+  const totalIssued = (row: RevisionRow) => row.amountIsTotal || row.amountChange === 0 || row.totalInvoice?.issued !== false;
+
+  const issueTotalInvoice = async (row: RevisionRow) => {
+    setOpening(`${row.label}-issue`);
+    try {
+      const res = await api.registry.revisedInvoice(trip.id);
+      const l: any = res?.data || {};
+      const fresh = [...(l.invoices || [])].reverse().find((i: any) => i.kind === "revised_total");
+      toast(fresh ? `Revised invoice ${fresh.number} · ${money(fresh.amount, l.currency || row.currency)} issued; it is on the Curator's trip page.` : "Revised invoice issued.");
+      setReloadKey((n) => n + 1);
+      if (fresh) openDocument(invoiceDocBooking(trip, { number: String(fresh.number), amount: Number(fresh.amount) || 0 }), "invoice");
+    } catch (err: any) {
+      toast(err?.message || "The revised invoice could not be issued.", "error");
     } finally {
       setOpening(null);
     }
@@ -213,12 +239,21 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
           `${row.revisionInvoice.number} · ${money(row.revisionInvoice.amount, row.revisionInvoice.currency)} (this revision only)`
         )}
       {row.totalInvoice &&
-        docBtn(
-          `${row.label}-total`,
-          row.amountIsTotal ? "Invoice" : "Total invoice",
-          () => openTotalInvoice(row),
-          `${row.totalInvoice.number} · ${money(row.totalInvoice.amount, row.totalInvoice.currency)} (whole booking)`
-        )}
+        (totalIssued(row) || row.state !== "current"
+          ? docBtn(
+              `${row.label}-total`,
+              row.amountIsTotal ? "Invoice" : totalIssued(row) ? "Total invoice" : "Total (preview)",
+              () => openTotalInvoice(row),
+              totalIssued(row)
+                ? `${row.totalInvoice.number} · ${money(row.totalInvoice.amount, row.totalInvoice.currency)} (whole booking)`
+                : `Not issued: preview of the whole booking at ${money(row.totalInvoice.amount, row.totalInvoice.currency)}`
+            )
+          : docBtn(
+              `${row.label}-issue`,
+              opening === `${row.label}-issue` ? "Issuing…" : "Issue total invoice",
+              () => issueTotalInvoice(row),
+              `One invoice for the revised price (${money(row.totalInvoice.amount, row.totalInvoice.currency)}); it replaces the earlier invoice(s), closed by a credit note`
+            ))}
     </>
   );
 
