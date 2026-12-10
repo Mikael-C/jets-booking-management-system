@@ -33,6 +33,13 @@ const sourcingOptionSchema = new mongoose.Schema({
   selected: { type: Boolean, default: false },
 }, { _id: true });
 
+// Website and direct-client requests come in without a Curator
+function fromCurator() {
+  const src = String(this.source || '').toLowerCase();
+  const ch = String(this.channel || '').toLowerCase();
+  return !(src === 'website' || ch === 'website' || src === 'direct' || ch === 'direct');
+}
+
 const agentRequestSchema = new mongoose.Schema(
   {
     id: { type: String, index: true },
@@ -45,8 +52,9 @@ const agentRequestSchema = new mongoose.Schema(
       required: true,
     },
     title: { type: String, required: true },
-    agentName: { type: String, required: true },
-    agentEmail: { type: String, required: true, index: true },
+    // A Curator's request names the Curator; a request from the public website (source "Website") has none
+    agentName: { type: String, default: '', required: fromCurator },
+    agentEmail: { type: String, default: '', required: fromCurator, index: true },
     clientName: { type: String, required: true },
     clientEmail: { type: String, required: true },
     clientPhone: { type: String, default: '' },
