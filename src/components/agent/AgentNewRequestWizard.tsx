@@ -8,10 +8,19 @@ import CuratorAirportInput from "./CuratorAirportInput";
 import { AddClientModal, CuratorClient } from "./AgentClientsView";
 import { GhostButton, GoldButton, announceTokens, cardCls, fieldCls, goldLinkCls, labelCls } from "./curatorUi";
 import { CURATOR_RATE_CAP } from "@/lib/curatorRate";
+import AgentPriceEstimateView, { EstimateSeed } from "./AgentPriceEstimateView";
 
 const STEPS = ["Client", "Route, passengers and dates", "Aircraft and options", "Luggage, pets and weapons", "Services", "Mark-up and send"];
 const CATEGORIES = ["Light", "Midsize", "Super midsize", "Heavy", "Ultra long range"];
 const CATEGORY_FROM_KEY: Record<string, string> = { light: "Light", midsize: "Midsize", "super-midsize": "Super midsize", large: "Heavy", "ultra-long-range": "Ultra long range" };
+const KEY_FROM_CATEGORY: Record<string, string> = Object.fromEntries(Object.entries(CATEGORY_FROM_KEY).map(([k, v]) => [v, k]));
+/** An estimate category (key or label, e.g. "large" / "Heavy jet") as a request category ("Heavy") */
+const categoryFromEstimate = (key: string, label: string): string | null => {
+  if (CATEGORY_FROM_KEY[key]) return CATEGORY_FROM_KEY[key];
+  const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, "");
+  const l = norm(label).replace(/jet$/, "");
+  return CATEGORIES.find((c) => norm(c) === l || norm(c) === norm(key)) || null;
+};
 const VEHICLES = ["Sedan", "SUV", "Van", "Luxury"];
 const FLEX = ["Fixed", "± 1 hour", "± 2 hours", "± 3 hours", "Same day"];
 const SPECIES = ["Dog", "Cat", "Bird", "Other"];
@@ -133,7 +142,9 @@ export default function AgentNewRequestWizard() {
 
   // 2 · Route & dates
   const today = todayIso();
-  const initialTrip: TripType = params?.get("trip") === "one_way" ? "one_way" : params?.get("trip") === "multi_leg" ? "multi_leg" : params?.get("from") ? "round_trip" : "one_way";
+  // One way is the default (client change, Dec 2026); the price estimate sends trip=return for a round trip
+  const tripParam = params?.get("trip") || "";
+  const initialTrip: TripType = tripParam === "multi_leg" ? "multi_leg" : tripParam === "return" || tripParam === "round_trip" ? "round_trip" : "one_way";
   const [tripType, setTripType] = useState<TripType>(initialTrip);
   const [legs, setLegs] = useState<Leg[]>(() => {
     const rawLegs = params?.get("legs");
@@ -244,6 +255,45 @@ export default function AgentNewRequestWizard() {
     if (tripType === "one_way") return [legs[0]];
     return legs;
   }, [tripType, legs, ret]);
+
+  // Price estimate in a side panel: opens over the wizard, so nothing typed so far is lost (client change, Dec 2026)
+  const [estimateOpen, setEstimateOpen] = useState(false);
+  const [estimateReset, setEstimateReset] = useState(0);
+  useEffect(() => {
+    const open = () => setEstimateOpen(true);
+    // The "Price estimate" link in the top bar opens the panel here instead of leaving the page
+    window.addEventListener("curator-open-estimate", open);
+    return () => window.removeEventListener("curator-open-estimate", open);
+  }, []);
+  useEffect(() => {
+    if (!estimateOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setEstimateOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [estimateOpen]);
+  // The estimate starts from what has been entered so far: route, dates, passengers and category
+  const estimateSeed: EstimateSeed = useMemo(() => {
+    const paxNums = flightLegs.map((_, i) => Number(paxOfLeg(i)) || 0);
+    const maxPax = Math.max(Number(passengers) || 0, ...paxNums);
+    const source = tripType === "multi_leg" ? legs : [legs[0]];
+    return {
+      trip: tripType === "round_trip" ? "return" : tripType,
+      legs: source.map((l) => ({ from: l?.from || "", to: l?.to || "", date: l?.date || "", time: l?.time || "" })),
+      pax: maxPax > 0 ? String(maxPax) : "",
+      category: KEY_FROM_CATEGORY[aircraft[0]?.category || ""] || ""
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripType, legs, flightLegs, passengers, legPax, aircraft]);
+  const estimateKey = `${JSON.stringify(estimateSeed)}#${estimateReset}`;
+  const applyEstimateCategory = (key: string, label: string) => {
+    const category = categoryFromEstimate(key, label);
+    if (!category) {
+      toast(`Pick the category in step 3 (${label} is not on the list there).`, "error");
+      return;
+    }
+    setAircraft((prev) => prev.map((a) => ({ ...a, category })));
+    toast(`${category} is now the aircraft category for this request (step 3).`);
+  };
 
   const petLegIdx = flightLegs.map((_, i) => i).filter((i) => onLeg(petLegs, i));
   const weaponLegIdx = flightLegs.map((_, i) => i).filter((i) => onLeg(weaponLegs, i));
@@ -439,16 +489,23 @@ export default function AgentNewRequestWizard() {
   );
 
   return (
-    <div>
+    <div className={estimateOpen ? "nr-est-open" : undefined}>
       <div className="ph">
         <div>
           <h1>New request</h1>
           <div className="s">{step === 1 ? "Pick an existing client; details fill in automatically." : `Step ${step} of 6${client ? ` · ${client.name}` : ""}`}</div>
         </div>
         <div className="acts">
-          <Link href="/agent/estimate" className="link">
-            Price estimate
-          </Link>
+          <button
+            type="button"
+            className="link"
+            onClick={() => setEstimateOpen((v) => !v)}
+            aria-expanded={estimateOpen}
+            aria-controls="nr-estimate-panel"
+            style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit" }}
+          >
+            {estimateOpen ? "Hide price estimate" : "Price estimate"}
+          </button>
         </div>
       </div>
 
@@ -1208,6 +1265,27 @@ export default function AgentNewRequestWizard() {
           {step < 6 && nav}
         </div>
       </div>
+
+      {estimateOpen && (
+        <>
+          <div className="nr-est-backdrop" onClick={() => setEstimateOpen(false)} aria-hidden="true" />
+          <aside id="nr-estimate-panel" className="nr-est-panel" role="dialog" aria-label="Price estimate">
+            <div className="nr-est-head">
+              <h2 style={{ margin: 0 }}>Price estimate</h2>
+              <button type="button" className="btn" onClick={() => setEstimateOpen(false)} aria-label="Close the price estimate">
+                Close
+              </button>
+            </div>
+            <p className="mu" style={{ margin: "0 0 12px" }}>
+              Worked out from the request so far and updated as you type. Trying other values here does not change your request.{" "}
+              <span className="link" role="button" tabIndex={0} onClick={() => setEstimateReset((n) => n + 1)} onKeyDown={(e) => e.key === "Enter" && setEstimateReset((n) => n + 1)}>
+                Reset to my request
+              </span>
+            </p>
+            <AgentPriceEstimateView key={estimateKey} embedded seed={estimateSeed} onUseCategory={applyEstimateCategory} />
+          </aside>
+        </>
+      )}
 
       {adding && (
         <AddClientModal

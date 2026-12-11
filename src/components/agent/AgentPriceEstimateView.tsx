@@ -13,13 +13,20 @@ interface EstimateRow {
   flyingTime: string;
   low: number;
   high: number;
-  publicRate?: number;
   estimate?: number;
   totalFlyingTime?: string;
   legTimes?: string[];
 }
 
-type TripKind = "return" | "one_way" | "multi_leg";
+export type TripKind = "return" | "one_way" | "multi_leg";
+/** What a page that embeds the estimate (the New request wizard) already knows about the trip. */
+export interface EstimateSeed {
+  trip: TripKind;
+  legs: { from: string; to: string; date: string; time: string }[];
+  pax: string;
+  /** estimate category key, e.g. "light" */
+  category?: string;
+}
 interface EstimateLeg {
   from: string;
   fromAp: Airport | null;
@@ -38,13 +45,37 @@ const todayIso = () => {
 };
 const emptyLeg = (date = ""): EstimateLeg => ({ from: "", fromAp: null, to: "", toAp: null, date, time: "" });
 
-export default function AgentPriceEstimateView() {
+export default function AgentPriceEstimateView({
+  embedded = false,
+  seed,
+  onUseCategory
+}: {
+  /** Shown in a side panel (e.g. inside New request): one column, no page title, no "Turn into a request" */
+  embedded?: boolean;
+  /** Starting values from the page that opened the estimate; the link parameters are ignored when given */
+  seed?: EstimateSeed;
+  /** Embedded only: put the chosen category into the request being written */
+  onUseCategory?: (key: string, label: string) => void;
+} = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const today = todayIso();
 
   // Independent legs: each leg has its own From, To, Date, and Time (not locked to the previous leg's arrival)
   const [legs, setLegs] = useState<EstimateLeg[]>(() => {
+    if (seed) {
+      const list: EstimateLeg[] = (seed.legs || []).slice(0, MAX_LEGS).map((l) => ({
+        from: String(l?.from || "").toUpperCase(),
+        fromAp: null,
+        to: String(l?.to || "").toUpperCase(),
+        toAp: null,
+        date: String(l?.date || ""),
+        time: String(l?.time || "")
+      }));
+      if (!list.length) list.push(emptyLeg());
+      if (seed.trip === "multi_leg" && list.length < 2) list.push(emptyLeg());
+      return seed.trip === "multi_leg" ? list : [list[0]];
+    }
     const rawLegs = params?.get("legs");
     if (rawLegs) {
       try {
@@ -85,10 +116,11 @@ export default function AgentPriceEstimateView() {
       }
     ];
   });
-  const [pax, setPax] = useState(params?.get("pax") || "");
+  const [pax, setPax] = useState(seed ? seed.pax || "" : params?.get("pax") || "");
+  // One way is the default (client change, Dec 2026); a round trip only when asked for
   const [trip, setTrip] = useState<TripKind>(() => {
-    const t = params?.get("trip");
-    return t === "one_way" ? "one_way" : t === "multi_leg" ? "multi_leg" : "return";
+    const t = seed ? seed.trip : params?.get("trip");
+    return t === "return" || t === "round_trip" ? "return" : t === "multi_leg" ? "multi_leg" : "one_way";
   });
   const multi = trip === "multi_leg";
   const from = legs[0]?.from || "";
@@ -109,7 +141,7 @@ export default function AgentPriceEstimateView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [cat, setCat] = useState<string>(params?.get("category") || "");
+  const [cat, setCat] = useState<string>(seed ? seed.category || "" : params?.get("category") || "");
   const [airports] = useAirportDirectory();
 
   // Airports given in the link (e.g. from "Request this" or a shared estimate)
@@ -213,13 +245,14 @@ export default function AgentPriceEstimateView() {
 
   const shareText = useMemo(() => {
     if (!rows || !rows.length) return "";
-    const first = rows[0];
+    // The category on screen, not simply the first one
+    const first = rows.find((r) => r.key === cat) || rows[0];
     const route = multi
       ? used.map((l) => `${cityOf(l.fromAp, l.from)}–${cityOf(l.toAp, l.to)}`).join(", ")
       : `${cityOf(fromAp, from)}–${cityOf(toAp, to)}${trip === "return" ? " return" : ""}`;
     return `${route}${pax ? `, ${pax} pax` : ""}, ${first.label.toLowerCase()} about $${usd(first.estimate ?? first.low)} (estimate, not a quote). Shall I get you a firm offer?`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, routeKey, trip, pax]);
+  }, [rows, routeKey, trip, pax, cat]);
 
   const copy = async () => {
     if (!shareText) return;
@@ -263,10 +296,12 @@ export default function AgentPriceEstimateView() {
 
   return (
     <div>
-      <div className="ph">
-        <h1>Price estimate</h1>
-      </div>
-      <div className="grid2">
+      {!embedded && (
+        <div className="ph">
+          <h1>Price estimate</h1>
+        </div>
+      )}
+      <div className={embedded ? "est-embedded" : "grid2"}>
         <div className="card">
           {!multi ? (
             <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -377,8 +412,8 @@ export default function AgentPriceEstimateView() {
             <span>Trip</span>
             <span>
               <select className="in" style={{ width: "auto" }} value={trip} onChange={(e) => changeTrip(e.target.value as TripKind)} data-plain>
-                <option value="return">Round trip · back the same day</option>
                 <option value="one_way">One way</option>
+                <option value="return">Round trip · back the same day</option>
                 <option value="multi_leg">Multi-leg</option>
               </select>
             </span>
@@ -426,13 +461,7 @@ export default function AgentPriceEstimateView() {
                   ))}
                 </div>
               )}
-              {chosen.estimate !== undefined && chosen.publicRate !== undefined && (
-                <div className="row" style={{ marginTop: 10 }}>
-                  <span className="s">Public market rate</span>
-                  <span>$ {usd(chosen.publicRate || 0)}</span>
-                </div>
-              )}
-              <div className="mu" style={{ marginTop: 8 }}>
+              <div className="mu" style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                 An estimate from public market data, not a quote. Your own mark-up is added when the desk quotes. Valid for orientation only.
                 {placeholders ? " Shown as a range until the rate table is filled in Settings." : ""}
               </div>
@@ -443,15 +472,23 @@ export default function AgentPriceEstimateView() {
                 <span className="link" onClick={copy}>
                   {copied ? "Copied" : "Copy for WhatsApp"}
                 </span>
-                <button type="button" className="btn p" onClick={() => requestThis(chosen)} disabled={dateProblemIdx !== -1}>
-                  Turn into a request
-                </button>
+                {embedded ? (
+                  onUseCategory && (
+                    <button type="button" className="btn" onClick={() => onUseCategory(chosen.key, chosen.label)}>
+                      Use {chosen.label.toLowerCase()} in this request
+                    </button>
+                  )
+                ) : (
+                  <button type="button" className="btn p" onClick={() => requestThis(chosen)} disabled={dateProblemIdx !== -1}>
+                    Turn into a request
+                  </button>
+                )}
               </div>
             </>
           )}
         </div>
       </div>
-      <p className="mu">Each estimate uses no tokens. Turning it into a request uses 1 token, as usual.</p>
+      <p className="mu">{embedded ? "Each estimate uses no tokens." : "Each estimate uses no tokens. Turning it into a request uses 1 token, as usual."}</p>
     </div>
   );
 }

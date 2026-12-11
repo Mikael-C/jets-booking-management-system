@@ -120,7 +120,18 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
             Tokens <b>{me ? me.tokens : "–"}</b>
           </Link>
           <NotificationBell theme="dark" />
-          <Link href="/agent/estimate" className="link cp-est" style={{ borderBottom: "none", padding: 0 }}>
+          <Link
+            href="/agent/estimate"
+            className="link cp-est"
+            style={{ borderBottom: "none", padding: 0 }}
+            onClick={(e) => {
+              // On New request the estimate opens beside the form, so the request being written is kept
+              if (pathname === "/agent/requests/new" && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+                e.preventDefault();
+                window.dispatchEvent(new Event("curator-open-estimate"));
+              }
+            }}
+          >
             Price estimate
           </Link>
           <Link href="/agent/requests/new" className="btn g" style={{ borderBottom: "none" }}>

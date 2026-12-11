@@ -2702,7 +2702,8 @@ router.get('/estimate', async (req, res) => {
     from,
     to,
     pax: Number(q.pax) || 0,
-    trip: legs || stops ? 'multi_leg' : q.trip === 'one_way' ? 'one_way' : 'return',
+    // One way unless a round trip is asked for (client change, Dec 2026)
+    trip: legs || stops ? 'multi_leg' : q.trip === 'return' || q.trip === 'round_trip' ? 'return' : 'one_way',
     stops,
     legs,
     date: q.date,
@@ -2710,7 +2711,9 @@ router.get('/estimate', async (req, res) => {
     rateTable,
     markupPct: Number((await getSettings().catch(() => ({}))).estimateMarkupPercent) || 15
   });
-  res.json({ success: true, data: { ...data, placeholders: !rateTable } });
+  // Curators see only their own client price: the public market rate is not sent (client change, Dec 2026)
+  const rows = (data.rows || []).map(({ publicRate, ...row }) => row);
+  res.json({ success: true, data: { ...data, rows, placeholders: !rateTable } });
 });
 
 /**
