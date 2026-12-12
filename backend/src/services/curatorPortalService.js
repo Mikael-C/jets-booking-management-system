@@ -36,6 +36,7 @@ const CATEGORY_KEYS = {
   heavy: 'large',
   'heavy jet': 'large',
   large: 'large',
+  'large jet': 'large',
   'ultra long range': 'ultra-long-range',
   'ultra-long-range': 'ultra-long-range'
 };
@@ -545,7 +546,7 @@ const DEFAULT_RATE_TABLE = [
   { key: 'light', label: 'Light jet', seats: '4–7', maxSeats: 7, cruiseKts: 400, hourly: [2600, 3600], feesPerLeg: [700, 1000] },
   { key: 'midsize', label: 'Midsize', seats: '7–8', maxSeats: 8, cruiseKts: 430, hourly: [3600, 4700], feesPerLeg: [1000, 1400] },
   { key: 'super-midsize', label: 'Super-midsize', seats: '8–9', maxSeats: 9, cruiseKts: 460, hourly: [4700, 6000], feesPerLeg: [1300, 1800] },
-  { key: 'large', label: 'Heavy jet', seats: '10–14', maxSeats: 14, cruiseKts: 470, hourly: [7000, 9000], feesPerLeg: [2000, 2700] }
+  { key: 'large', label: 'Large jet', seats: '10–14', maxSeats: 14, cruiseKts: 470, hourly: [7000, 9000], feesPerLeg: [2000, 2700] }
 ];
 
 function haversineNm(a, b) {

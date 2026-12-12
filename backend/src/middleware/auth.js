@@ -33,6 +33,8 @@ const authenticate = async (req, res, next) => {
     req.user = user;
     req.userId = user._id.toString();
     req.userRole = user.role;
+    // Desk online / away in the Curator app inbox
+    if (user.role !== 'agent') require('../services/deskPresence').touch(user);
     next();
   } catch (error) {
     logger.error(`Auth middleware error: ${error.message}`);

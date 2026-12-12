@@ -35,7 +35,7 @@ async function postToCurator(booking, { text, user = null, fromCurator = false }
   const role = fromCurator ? 'agent' : DESK_ROLES.has(user && user.role) ? user.role : 'system';
   const entry = {
     id: crypto.randomUUID(),
-    sender: (user && (user.name || user.email)) || (fromCurator ? 'Curator' : 'Orbelo desk'),
+    sender: (user && (user.name || user.email)) || (fromCurator ? 'Curator' : 'OrbAero desk'),
     senderRole: role,
     senderEmail: (user && user.email) || '',
     message: String(text || '').slice(0, 4000),

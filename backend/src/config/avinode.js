@@ -10,7 +10,7 @@ const avinodeConfig = {
     'X-API-KEY': avinodeConfig.apiKey,
     'Content-Type': 'application/json',
     Accept: 'application/json',
-    'User-Agent': 'Orbelo-Backend/1.0',
+    'User-Agent': 'OrbAero-Backend/1.0',
   }),
 
   endpoints: {

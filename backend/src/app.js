@@ -93,6 +93,21 @@ const isOriginAllowed = (origin) => {
   return false;
 };
 
+// Pages this API serves itself (password reset, document links) post back to their own host
+const isSameHost = (req) => {
+  const o = req.headers.origin;
+  if (!o) return false;
+  try {
+    return new URL(o).host === req.headers.host;
+  } catch {
+    return false;
+  }
+};
+app.use((req, res, next) => {
+  if (isSameHost(req)) delete req.headers.origin;
+  next();
+});
+
 app.use(cors({
   origin: (origin, callback) => {
     if (isOriginAllowed(origin)) {
@@ -137,7 +152,7 @@ app.use('/api/', apiLimiter);
 app.get(['/health', '/api/health'], (req, res) => {
   res.json({
     status: 'ok',
-    service: 'Orbelo Backend API',
+    service: 'OrbAero Backend API',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development'
@@ -146,7 +161,7 @@ app.get(['/health', '/api/health'], (req, res) => {
 
 app.get('/', (req, res) => {
   res.json({
-    service: 'Orbelo Private Aviation API',
+    service: 'OrbAero Private Aviation API',
     version: '1.0.0',
     docs: '/api-docs',
     health: '/health'
@@ -215,8 +230,12 @@ app.use('/api/public/trip', publicTripRoutes); // public: the link carries a lon
 app.use('/api/public/quote', publicQuoteRoutes); // public: the quote's signing key
 app.use('/api/public/request', publicRequestRoutes); // public: the website request form (D-1a)
 app.use('/api/public/scan', publicScanRoutes); // public: a Founding Curator's card code (renewed after every scan)
+app.use('/api/public/c', publicScanRoutes); // the same card code under the OrbAero landing path /c/{code}
+app.use('/api/public/doc', require('./routes/publicDocument')); // public: secure document link (long random token)
+app.use('/api/public/verify', require('./routes/publicVerify')); // public: Curator card verify code
 app.use('/api/curator', authenticate, curatorPortalRoutes);
 app.use('/api/curator-inbox', authenticate, authorize('super_admin', 'admin', 'operations', 'finance'), curatorInboxRoutes);
+app.use('/api/passport-scans', authenticate, authorize('super_admin', 'admin', 'operations'), require('./routes/passportScans'));
 app.use('/api/notifications', authenticate, notificationRoutes);
 app.use('/api/audit-log', authenticate, auditLogRoutes);
 app.use('/api/sourcing', authenticate, sourcingRoutes);

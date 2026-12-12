@@ -6,6 +6,7 @@
  *   GET  /                       threads, newest activity first (+ unread count)
  *   POST /:requestId/read        mark a thread read
  *   POST /:requestId/reply       answer the Curator (shows on their request page)
+ *   POST /:requestId/typing      the desk is writing (typing dots in the Curator app for 8 s)
  *
  * A thread key is a request number (REQ-…) or, for a trip made without a request, its trip
  * number (TRI-…); those conversations are kept on the trip (curatorMessages).
@@ -228,6 +229,12 @@ router.post('/:requestId/read', async (req, res) => {
   res.json({ success: true });
 });
 
+// The desk is writing a reply: the Curator's app shows the typing dots for a few seconds
+router.post('/:requestId/typing', async (req, res) => {
+  require('../services/deskPresence').setTyping(req.params.requestId);
+  res.json({ success: true });
+});
+
 router.post('/:requestId/reply', async (req, res) => {
   const text = String((req.body && req.body.message) || '').trim();
   if (!text) return res.status(400).json({ success: false, message: 'Write a reply first.' });
@@ -262,8 +269,9 @@ router.post('/:requestId/reply', async (req, res) => {
   const who = await curatorUser(curatorEmail).catch(() => null);
   if (who) {
     const ref = t.general ? 'General' : String(req.params.requestId);
-    notify(who, { event: 'desk_message', ref, title: `New message from the desk · ${ref}`, text: text.slice(0, 200), link: '/agent/messages', dedupe: true }).catch(() => {});
+    notify(who, { event: 'desk_message', ref, title: `New message from the desk · ${ref}`, text: text.slice(0, 200), link: `/agent/messages?about=${encodeURIComponent(t.general ? 'GEN' : ref)}`, dedupe: true }).catch(() => {});
   }
+  require('../services/deskPresence').clearTyping(req.params.requestId);
   res.status(201).json({ success: true });
 });
 

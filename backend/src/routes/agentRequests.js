@@ -283,7 +283,7 @@ router.post('/:id/messages', async (req, res) => {
     // The desk answered: its bell entries for this conversation are done for everyone (P2-15)
     require('../services/notificationService').resolveNotifications(ref, { events: ['curator_message'] }).catch(() => {});
     curatorUser(request.agentEmail)
-      .then((who) => who && notify(who, { event: 'desk_message', ref, title: `New message from the desk · ${ref}`, text: String(message).slice(0, 200), link: '/agent/messages', dedupe: true }))
+      .then((who) => who && notify(who, { event: 'desk_message', ref, title: `New message from the desk · ${ref}`, text: String(message).slice(0, 200), link: `/agent/messages?about=${encodeURIComponent(ref)}`, dedupe: true }))
       .catch(() => {});
   }
 

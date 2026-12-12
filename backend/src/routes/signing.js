@@ -300,7 +300,7 @@ publicRouter.post('/:number/sign', async (req, res) => {
   if (sourceRequestId) {
     await AgentRequest.updateOne(
       { $or: [{ id: sourceRequestId }, { requestNumber: sourceRequestId }] },
-      { $push: { messages: { id: crypto.randomUUID(), sender: 'Orbelo desk', senderRole: 'system', senderEmail: '', message: curatorText, timestamp: new Date() } } }
+      { $push: { messages: { id: crypto.randomUUID(), sender: 'OrbAero desk', senderRole: 'system', senderEmail: '', message: curatorText, timestamp: new Date() } } }
     ).catch(() => {});
   } else if (doc.agentEmail) {
     await postToCurator(doc, { text: curatorText }).catch(() => {});
@@ -514,7 +514,7 @@ async function finalizeSignature(doc, record, { pdf = '', origin = '', user = nu
     if (sourceRequestId) {
       await AgentRequest.updateOne(
         { $or: [{ id: sourceRequestId }, { requestNumber: sourceRequestId }] },
-        { $push: { messages: { id: crypto.randomUUID(), sender: 'Orbelo desk', senderRole: 'system', senderEmail: '', message: text, timestamp: new Date() } } }
+        { $push: { messages: { id: crypto.randomUUID(), sender: 'OrbAero desk', senderRole: 'system', senderEmail: '', message: text, timestamp: new Date() } } }
       ).catch(() => {});
     } else {
       // A trip made without a request keeps its conversation on the trip

@@ -7,7 +7,7 @@ const AppSetting = require('../models/AppSetting');
  */
 const DEFAULTS = {
   company: {
-    name: 'Orbelo',
+    name: 'OrbAero',
     legalEntity: 'OrbAero GmbH',
     address: 'Linz, Austria',
     seat: 'Linz, Austria',
@@ -58,9 +58,22 @@ async function applyCancellation72h(doc) {
   return { ...doc, value };
 }
 
+/** OrbAero rename: a company name still saved as the old brand becomes OrbAero (once; a later change is kept). */
+async function applyBrandRename(doc) {
+  const v = (doc && doc.value) || null;
+  if (!v || (v.migrations && v.migrations.brandOrbAero) || !v.company || typeof v.company !== 'object') return doc;
+  const company = { ...v.company };
+  ['name', 'clientName'].forEach((k) => {
+    if (typeof company[k] === 'string' && /^\s*orbelo\s*$/i.test(company[k])) company[k] = 'OrbAero';
+  });
+  const value = { ...v, company, migrations: { ...(v.migrations || {}), brandOrbAero: new Date().toISOString() } };
+  await AppSetting.updateOne({ key: 'app' }, { $set: { value } }).catch(() => {});
+  return { ...doc, value };
+}
+
 async function getSettings() {
   if (cache && Date.now() - cacheAt < 30000) return cache;
-  const doc = await applyCancellation72h(await AppSetting.findOne({ key: 'app' }).lean());
+  const doc = await applyBrandRename(await applyCancellation72h(await AppSetting.findOne({ key: 'app' }).lean()));
   cache = merge(DEFAULTS, (doc && doc.value) || {});
   cacheAt = Date.now();
   return cache;

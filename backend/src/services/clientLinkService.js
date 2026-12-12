@@ -261,7 +261,7 @@ async function publicView(b, { company = {}, curator = null } = {}) {
     payment,
     contacts: [
       ...(curator ? [{ role: 'Your Curator', name: curator.name || '', email: curator.email || '', phone: curator.phone || '' }] : []),
-      { role: '24/7 desk', name: company.name || 'Orbelo', email: company.email || company.opsEmail || '', phone: company.phone || company.opsPhone || '' }
+      { role: '24/7 desk', name: company.name || 'OrbAero', email: company.email || company.opsEmail || '', phone: company.phone || company.opsPhone || '' }
     ],
     expiresAt: linkState(b).expiresAt
   };

@@ -1,7 +1,7 @@
 {
   "name": "orbelo-backend",
   "version": "1.0.0",
-  "description": "Orbelo Private Jet Booking Management System - Backend API",
+  "description": "OrbAero Private Jet Booking Management System - Backend API",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

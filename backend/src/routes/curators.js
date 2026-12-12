@@ -222,6 +222,10 @@ function headerOf(c, staffById) {
     signed: Boolean(c.agreementSignedAt),
     active: c.isActive !== false,
     tokens: Number(c.tokens) || 0,
+    // OrbAero: Patron is a setting (older Founding Curators count until it is set)
+    isPatron: require('../services/patronService').isPatron(c, c.curatorTier),
+    patronFeePct: require('../services/patronService').feePctOf(c),
+    payoutPreference: c.payoutPreference || 'bank_transfer',
     owner: owner ? { id: idOf(owner), name: owner.name, away: isAway(owner) } : null,
     standin: standin ? { id: idOf(standin), name: standin.name } : null
   };
@@ -233,7 +237,7 @@ router.get('/', async (req, res) => {
   const { staff } = await loadPeople();
   const staffById = new Map(staff.map((s) => [idOf(s), s]));
   const curators = await User.find({ role: 'agent', ...(emails ? { email: { $in: emails } } : {}) })
-    .select('name email curatorTier curatorCity location ownerStaffId standinStaffId agreementSignedAt createdAt isActive tokens')
+    .select('name email curatorTier curatorCity location ownerStaffId standinStaffId agreementSignedAt createdAt isActive tokens isPatron patronFeePct payoutPreference')
     .sort({ name: 1 })
     .lean();
   const rows = await Promise.all(
@@ -573,7 +577,7 @@ router.get('/:id', async (req, res) => {
   const d = await curatorData(c);
   // Founding: card code and introductions (prototype introTab); new ones also wait on the desk
   let introductions = null;
-  if (String(c.curatorTier || '').toLowerCase() === 'founding') {
+  if (require('../services/patronService').isPatron(c, c.curatorTier)) {
     const I = require('../services/introService');
     const Introduction = require('../models/Introduction');
     const list = await Introduction.find({ curatorId: c._id }).sort({ createdAt: -1 }).limit(200).lean();
@@ -638,11 +642,77 @@ router.put('/:id', async (req, res) => {
     if (body.ownerStaffId !== undefined) set('ownerStaffId', body.ownerStaffId || null, 'Owner');
     if (body.standinStaffId !== undefined) set('standinStaffId', body.standinStaffId || null, 'Stand-in');
   }
+  // Patron setting, fee and payout choice (OrbAero app · build pack › Patron)
+  if (body.isPatron !== undefined) {
+    const v = body.isPatron === null ? null : Boolean(body.isPatron);
+    if (c.isPatron !== v) {
+      changes.push(`Patron: ${c.isPatron === true ? 'yes' : c.isPatron === false ? 'no' : 'not set'} → ${v === true ? 'yes' : v === false ? 'no' : 'not set'}`);
+      c.isPatron = v;
+    }
+  }
+  if (body.patronFeePct !== undefined) {
+    const n = body.patronFeePct === null || body.patronFeePct === '' ? null : Number(body.patronFeePct);
+    if (n !== null && !(n >= 0 && n <= 20)) return res.status(400).json({ success: false, message: 'The Patron fee is between 0 and 20 %.' });
+    if ((c.patronFeePct ?? null) !== n) {
+      changes.push(`Patron fee: ${c.patronFeePct ?? 'standard'} → ${n ?? 'standard'}`);
+      c.patronFeePct = n;
+    }
+  }
+  if (body.payoutPreference !== undefined) {
+    if (!['bank_transfer', 'flight_credit'].includes(body.payoutPreference)) return res.status(400).json({ success: false, message: 'Payout is bank_transfer or flight_credit.' });
+    if (c.payoutPreference !== body.payoutPreference) {
+      changes.push(`Patron payout: ${c.payoutPreference || 'bank_transfer'} → ${body.payoutPreference}`);
+      c.payoutPreference = body.payoutPreference;
+    }
+  }
   if (!changes.length) return res.json({ success: true, data: { changed: false } });
   await c.save();
   clearScopeCache();
   createAuditEntry({ user: req.user, action: 'CURATOR_UPDATED', entityType: 'Curator', entityId: String(c._id), details: `${c.name}: ${changes.join('; ')}`, req }).catch(() => {});
   res.json({ success: true, data: { changed: true, changes } });
+});
+
+// Patron summary as the Curator sees it in the app, and the fees the desk paid out or credited
+router.get('/:id/patron', async (req, res) => {
+  if (req.user.role === 'agent') return res.status(403).json({ success: false, message: 'Not available' });
+  const c = await User.findOne({ _id: req.params.id, role: 'agent' });
+  if (!c) return res.status(404).json({ success: false, message: 'Curator not found' });
+  if (!(await mayManage(req, c))) return res.status(403).json({ success: false, message: 'This Curator is not assigned to you.' });
+  const PS = require('../services/patronService');
+  if (!PS.isPatron(c, c.curatorTier)) return res.status(409).json({ success: false, message: 'This Curator is not a Patron.' });
+  res.json({ success: true, data: await PS.summary(c) });
+});
+
+router.post('/:id/patron-payouts', async (req, res) => {
+  if (!['super_admin', 'admin', 'finance'].includes(req.user.role)) return res.status(403).json({ success: false, message: 'Not allowed' });
+  const c = await User.findOne({ _id: req.params.id, role: 'agent' });
+  if (!c) return res.status(404).json({ success: false, message: 'Curator not found' });
+  const body = req.body || {};
+  const amount = Math.round((Number(body.amount) || 0) * 100) / 100;
+  if (!(amount > 0)) return res.status(400).json({ success: false, message: 'Enter the amount paid or credited.' });
+  const method = ['bank_transfer', 'flight_credit'].includes(body.method) ? body.method : c.payoutPreference || 'bank_transfer';
+  const entry = {
+    amount,
+    currency: String(body.currency || 'EUR').toUpperCase().slice(0, 3),
+    method,
+    tripRef: String(body.tripRef || '').slice(0, 40),
+    note: String(body.note || '').slice(0, 200),
+    by: req.user.name || req.user.email,
+    at: new Date()
+  };
+  c.patronPayouts = [...(c.patronPayouts || []), entry];
+  await c.save();
+  createAuditEntry({ user: req.user, action: 'PATRON_PAYOUT', entityType: 'Curator', entityId: String(c._id), details: `${c.name}: ${entry.currency} ${amount} as ${method}${entry.tripRef ? ` (${entry.tripRef})` : ''}`, req }).catch(() => {});
+  const { notify } = require('../services/notificationService');
+  notify(c, {
+    event: 'patron_payout',
+    ref: entry.tripRef || 'Patron',
+    title: method === 'flight_credit' ? 'Patron fee added as flight credit' : 'Patron fee paid',
+    text: method === 'flight_credit' ? 'Your Patron fee was added to your flight credit.' : 'Your Patron fee was sent by bank transfer.',
+    link: '/agent/referral',
+    priority: 'medium'
+  }).catch(() => {});
+  res.status(201).json({ success: true, data: c.patronPayouts[c.patronPayouts.length - 1] });
 });
 
 router.post('/:id/tokens', async (req, res) => {

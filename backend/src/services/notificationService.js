@@ -202,6 +202,10 @@ async function notify(people, { event, ref = '', title, text, link = '', priorit
           priority,
           read: false
         });
+        // Curators also get it on their phone (OrbAero Curator app); data.path opens the right screen
+        if (!p.role || p.role === 'agent') {
+          require('./pushService').sendToUser(p._id, { title, body: text || title, path: link, ref }).catch(() => {});
+        }
         if (email && p.email && p.notifyEmail !== false) {
           const { sendEmail } = require('./emailService');
           const base = process.env.FRONTEND_URL || process.env.APP_URL || '';
@@ -209,7 +213,7 @@ async function notify(people, { event, ref = '', title, text, link = '', priorit
           const sent = await sendEmail({
             to: p.email,
             subject: title,
-            html: `<p>${String(text || title).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</p>${url ? `<p><a href="${url}">Open in Orbelo</a></p>` : ''}`,
+            html: `<p>${String(text || title).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</p>${url ? `<p><a href="${url}">Open in OrbAero</a></p>` : ''}`,
             text: `${text || title}${url ? `\n\n${url}` : ''}`
           }).catch(() => null);
           if (sent && sent.success) await Notification.updateOne({ _id: n._id }, { $set: { emailedAt: new Date() } });

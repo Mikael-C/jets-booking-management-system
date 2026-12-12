@@ -136,6 +136,56 @@ const userSchema = new mongoose.Schema(
       tokenAlerts: { type: Boolean, default: true },
       marketing: { type: Boolean, default: false },
     },
+    // OrbAero Curator app (build pack › Data changes)
+    // Patron: a setting on the Curator, not a tier. null = not set yet (older "Founding" accounts count as Patrons).
+    isPatron: { type: Boolean, default: null },
+    // Patron referral fee on introduced clients' flights (percent of the charter price); null = the standard 3 %
+    patronFeePct: { type: Number, default: null, min: 0, max: 20 },
+    // How a Patron is paid: bank transfer, or kept as flight credit
+    payoutPreference: { type: String, enum: ['bank_transfer', 'flight_credit'], default: 'bank_transfer' },
+    // Patron fees the desk has paid out or credited (amounts in the trip currency)
+    patronPayouts: {
+      type: [
+        {
+          id: { type: String, default: () => `pp-${Date.now()}-${Math.floor(Math.random() * 1000)}` },
+          amount: { type: Number, required: true },
+          currency: { type: String, default: 'EUR' },
+          method: { type: String, enum: ['bank_transfer', 'flight_credit'], default: 'bank_transfer' },
+          tripRef: { type: String, default: '' },
+          note: { type: String, default: '' },
+          by: { type: String, default: '' },
+          at: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    // Flight credit spent on the Patron's own flights
+    patronCreditUsed: { type: Number, default: 0, min: 0 },
+    // App start screen: the full Curator app or the Patron referral view
+    defaultView: { type: String, enum: ['full', 'referral'], default: 'full' },
+    // App theme kept on the account (system / dark / light)
+    themePreference: { type: String, enum: ['system', 'dark', 'light'], default: 'system' },
+    // Curator card verify code (the QR on the card back opens /v/{verifyCode})
+    verifyCode: { type: String, default: undefined, index: { unique: true, sparse: true } },
+    // Phones that receive push notifications (Expo push tokens)
+    pushTokens: {
+      type: [
+        {
+          token: { type: String, required: true },
+          platform: { type: String, default: '' },
+          updatedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+      select: false,
+    },
+    // Forgot password: hash of the one-time reset token and when it stops working
+    passwordReset: {
+      tokenHash: { type: String, default: '' },
+      expiresAt: { type: Date, default: null },
+    },
+    // Staff: last request seen (desk online / away in the Curator inbox)
+    lastSeenAt: { type: Date, default: null },
     refreshTokens: {
       type: [String],
       select: false,
@@ -160,6 +210,8 @@ userSchema.methods.toSafeObject = function () {
   const obj = this.toObject();
   delete obj.passwordHash;
   delete obj.refreshTokens;
+  delete obj.pushTokens;
+  delete obj.passwordReset;
   return obj;
 };
 

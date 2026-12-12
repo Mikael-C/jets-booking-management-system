@@ -277,6 +277,41 @@ Returns binary PDF with `Content-Type: application/pdf`.
 
 ---
 
+## 📱 OrbAero Curator app (`/api/curator`, public pages)
+
+Added for the OrbAero Curator mobile app (build pack › Data and back-end changes). Everything below is live
+once this version is deployed; the app already calls it and falls back gracefully on an older server.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /api/curator/me` | Also returns `id`, `isPatron`, `patronFeePct`, `referralCode`, `verifyCode`, `defaultView`, `theme`, `agreementSignedAt`, `phone`, `payoutPreference` |
+| `PATCH /api/curator/me/preferences` | `{ theme: system\|dark\|light, defaultView: full\|referral }` kept on the account |
+| `POST /api/curator/push-token` · `DELETE` | Registers the phone's Expo push token (max 5 phones). Every bell entry for a Curator is also pushed, with `data.path` for the screen to open |
+| `GET /api/curator/patron` | Patron referral summary: code, fee %, `allocated / pending / paid / credit`, introductions with stage, flights |
+| `PUT /api/curator/patron/payout-preference` | `{ preference: bank_transfer\|flight_credit }` (the desk is told) |
+| `GET /api/curator/thread`, `GET /api/curator/messages` | Also `desk.status`: `online` when someone on the desk used the system in the last 10 min, else `away` |
+| `GET /api/curator/messages/:key` | Also `deskTyping` (the desk's reply box calls `POST /api/curator-inbox/:key/typing`) |
+| `GET /api/curator/requests` | Rows also carry `tokens, legs, passengers, category, versions[{v, amount}], tripToken` |
+| `POST /api/curator/requests` | Accepts `source`, `options[{category, categoryLabel, categoryRule, model}]`, `services[]`, `legAircraft[].categoryRule` (minimum = this category or larger, exact = only this). "Large" and "Heavy" both mean the large category; labels now say Large |
+| `GET /api/curator/estimate` | Reads `pets, weapons, services` too: each row has `flightLow/High`, `extras {low, high}` (no Curator mark-up) and `low/high` = both. Rates are overridable in Settings (`estimateExtras`) |
+| `GET /api/curator/trips/:id` | Also `client, clientEmail, clientWhatsapp, aircraft, tailNumber, flightWatch`, invoice `dueAt`, document `stage, status, supersededBy, reason, curatorOnly`, and the Curator-only commission statement |
+| `GET\|POST /api/curator/trips/:id/document-links`, `DELETE …/:linkId` | Secure link (random token, ends 7 days after the last flight, revocable) for stored files (signed agreement, certificate, signed copy). For documents the desk renders, it answers with the client trip page link when shared, else `409 NO_SECURE_FILE` |
+| `POST /api/curator/trips/:id/passengers/scan` | Passport photo `{ personKey, image (data URL), fileName }` stored for the desk (nothing is read automatically) |
+| `POST /api/auth/forgot-password` | Emails a one-time link (60 min). `GET/POST /api/auth/reset/:token` is the small reset page it opens; `POST /api/auth/reset-password` does the same as JSON |
+| `GET /api/public/doc/:token` | Opens a secure document link (PDF) |
+| `GET /api/public/verify/:code` | Curator card verify data (first name, verified) for the `/v/{code}` page |
+| `GET\|POST /api/public/c/:code` | Same as `/api/public/scan/:code`, under the OrbAero landing path `/c/{code}` |
+
+Desk side:
+
+- `PUT /api/curators/:id` accepts `isPatron` (true / false / null = follow the old Founding tier), `patronFeePct` (0–20, null = standard 3 %) and `payoutPreference`.
+- `GET /api/curators/:id/patron` shows the Curator's Patron summary; `POST /api/curators/:id/patron-payouts` `{ amount, currency, method, tripRef, note }` records a fee paid or credited (the Curator is told).
+- `GET /api/passport-scans?trip=FE1234&status=new`, `GET /api/passport-scans/:id/image`, `PUT /api/passport-scans/:id` `{ status: verified|rejected, note }`.
+
+New environment variables: `PUBLIC_API_URL`, `EXPO_ACCESS_TOKEN` (optional), `PATRON_WALLET_PASS_URL` (optional). See `.env.example`.
+
+---
+
 ## 🔒 Security Best Practices
 - **Helmet**: Secures HTTP response headers against clickjacking, MIME-type sniffing, and XSS.
 - **CORS Whitelisting**: Strict origin matching against `FRONTEND_URL`.

@@ -3,8 +3,8 @@ const PDFDocument = require('pdfkit');
 // Brand colors
 const COLORS = {
   primary: '#0F172A',      // Slate 900
-  brandOrange: '#FF6B00',  // Orbelo Signature Orange
-  gold: '#C5A880',         // Orbelo Warm Champagne/Gold
+  brandOrange: '#FF6B00',  // signature orange
+  gold: '#C5A880',         // warm champagne / gold
   legalGold: '#8D7249',    // Warm legal block gold/bronze
   gray: '#64748B',         // Slate 500
   lightGray: '#F8FAFC',    // Slate 50
@@ -22,37 +22,37 @@ const FONTS = {
 };
 
 /**
- * Create a base PDF document with standard Orbelo branding
+ * Create a base PDF document with standard OrbAero branding
  */
 const createBaseDocument = () => {
   const doc = new PDFDocument({
     size: 'A4',
     margins: { top: 40, bottom: 40, left: 45, right: 45 },
     info: {
-      Author: 'Orbelo Charter',
-      Creator: 'Orbelo Flight Management System',
-      Producer: 'Orbelo Engine',
+      Author: 'OrbAero GmbH',
+      Creator: 'OrbAero',
+      Producer: 'OrbAero',
     },
   });
   return doc;
 };
 
 /**
- * Draw Orbelo luxury header on a page (clean white background with badge, legal info & gold divider)
+ * Draw the OrbAero header on a page (clean white background with badge, legal info & gold divider)
  */
 const drawHeader = (doc, booking = {}) => {
   const leftX = 45;
   const topY = 38;
   const contentWidth = doc.page.width - 90;
 
-  // 1. Orbelo Squircle Badge
+  // 1. OrbAero badge
   doc.roundedRect(leftX, topY, 28, 28, 7).fill('#111622');
   doc.roundedRect(leftX + 7, topY + 7, 14, 14, 3.5).lineWidth(1.8).strokeColor('#D4A359').stroke();
   doc.circle(leftX + 14, topY + 14, 1.8).fill('#D4A359');
 
   // 2. Brand Name & Subtitle
   doc.font(FONTS.bold).fontSize(15).fillColor(COLORS.dark)
-    .text('ORBELO', leftX + 36, topY + 2);
+    .text('ORBAERO', leftX + 36, topY + 2);
   doc.font(FONTS.normal).fontSize(8).fillColor(COLORS.gray)
     .text('Private jet charter', leftX + 36, topY + 18);
 
@@ -81,7 +81,7 @@ const drawHeader = (doc, booking = {}) => {
 const drawFooter = (doc, leftRef, page, totalPages) => {
   const y = doc.page.height - 35;
   doc.font(FONTS.normal).fontSize(8).fillColor('#94A3B8')
-    .text(leftRef || 'Orbelo Private Jet Charter', 45, y, { width: 350, align: 'left' })
+    .text(leftRef || 'OrbAero Private Jet Charter', 45, y, { width: 350, align: 'left' })
     .text(`Page ${page} / ${totalPages}`, 0, y, { align: 'right', width: doc.page.width - 45 });
 };
 
@@ -845,7 +845,7 @@ const generateFlightBriefPDF = async (booking) => {
   doc.roundedRect(315, bY - 4, 235, 52, 4).strokeColor(COLORS.dark).stroke();
   doc.font(FONTS.bold).fontSize(7.5).fillColor(COLORS.dark).text('24/7 CONTACT', 325, bY + 4);
   doc.font(FONTS.normal).fontSize(7.5).fillColor(COLORS.dark)
-    .text('Orbelo operations: [+356 24/7 number]', 325, bY + 16)
+    .text('OrbAero operations: [+356 24/7 number]', 325, bY + 16)
     .text(`Your representative: ${booking.agentName || 'Marcus Vance'}, +44 20 7946 0912`, 325, bY + 28);
 
   drawFooter(doc, `${briefId} · from version -005`, 1, 1);

@@ -64,7 +64,7 @@ const startServer = async () => {
     }
 
     const server = app.listen(PORT, '0.0.0.0', () => {
-      logger.info(`🚀 Orbelo Backend running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
+      logger.info(`🚀 OrbAero Backend running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
       logger.info(`🔗 Health: http://localhost:${PORT}/health`);
       logger.info(`📡 API Base: http://localhost:${PORT}/api`);
       if (process.env.AVINODE_MOCK_MODE === 'true' || !process.env.AVINODE_API_KEY) {

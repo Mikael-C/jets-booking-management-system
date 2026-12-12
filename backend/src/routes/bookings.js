@@ -828,7 +828,7 @@ router.post('/:id/manifest/send', authorize('super_admin', 'admin', 'operations'
     .filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
   const to = asked.length ? asked : await MF.operatorEmails(lean);
   if (!to.length) return res.status(400).json({ success: false, message: 'No operator email on file. Add the operator\'s operations email or type one in.' });
-  let brand = 'ORBELO';
+  let brand = 'ORBAERO';
   try {
     const { getSettings } = require('../services/settingsService');
     const s = await getSettings();

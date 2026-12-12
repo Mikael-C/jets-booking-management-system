@@ -45,3 +45,7 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: EXPO_ACCESS_TOKEN
+        sync: false

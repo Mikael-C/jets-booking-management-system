@@ -21,7 +21,7 @@ const getTransporter = () => {
   return transporter;
 };
 
-const FROM = process.env.EMAIL_FROM || 'Orbelo Charter <noreply@orbelo.com>';
+const FROM = process.env.EMAIL_FROM || 'OrbAero <noreply@orbelo.com>';
 
 const baseHtmlTemplate = (content) => `
 <!DOCTYPE html>
@@ -47,13 +47,13 @@ const baseHtmlTemplate = (content) => `
 <body>
   <div class="container">
     <div class="header">
-      <h1>ORBELO</h1>
+      <h1>ORBAERO</h1>
       <p>PRIVATE JET CHARTER</p>
     </div>
     <div class="body">${content}</div>
     <div class="footer">
-      <p>Orbelo Charter | Private Jet Booking Management</p>
-      <p>This email was sent by the Orbelo system. Please do not reply to this email.</p>
+      <p>OrbAero GmbH | Private Jet Charter</p>
+      <p>This email was sent by OrbAero. Please do not reply to this email.</p>
     </div>
   </div>
 </body>
@@ -123,7 +123,7 @@ const sendQuoteEmail = async (to, bookingData, pdfBuffer = null, links = null) =
     <div class="detail-row"><span class="detail-label">Total</span><span class="detail-value amount">${esc(money(pricing?.totalFlightPrice, pricing?.currency || 'EUR'))}</span></div>
     <p style="margin-top:20px;">To book, sign the charter agreement online. The booking is confirmed as soon as it is signed.</p>
     ${linksBlock(links)}
-    <p style="margin-top:18px;">Best regards,<br>The Orbelo Charter Team</p>
+    <p style="margin-top:18px;">Best regards,<br>The OrbAero Team</p>
   `);
 
   const attachments = pdfBuffer ? [{
@@ -155,7 +155,7 @@ const sendSignedAgreementEmail = async (to, { name, number, tripNumber, links, a
     <p>Thank you. Charter agreement <strong>${esc(number)}</strong> is signed and countersigned, and your booking <strong>${esc(tripNumber)}</strong> is confirmed.</p>
     <p>The countersigned agreement and the signature certificate are attached. Your first invoice follows separately with its due date.</p>
     ${linksBlock(links)}
-    <p style="margin-top:18px;">Best regards,<br>The Orbelo Charter Team</p>
+    <p style="margin-top:18px;">Best regards,<br>The OrbAero Team</p>
   `);
   return sendEmail({ to: cc ? [to, cc].filter(Boolean).join(',') : to, subject: `Charter agreement ${number} signed · booking ${tripNumber}`, html, attachments });
 };
@@ -172,7 +172,7 @@ const sendBookingConfirmationEmail = async (to, bookingData) => {
     <div class="detail-row"><span class="detail-label">Departure</span><span class="detail-value">${leg.departureDate || ''} ${leg.departureTime || ''}</span></div>
     <div class="detail-row"><span class="detail-label">Aircraft</span><span class="detail-value">${aircraft?.name || ''} ${aircraft?.registration ? '(' + aircraft.registration + ')' : ''}</span></div>
     <p style="margin-top:20px;">Your flight crew will be in touch 24 hours before departure. Safe travels!</p>
-    <p>Best regards,<br>The Orbelo Charter Team</p>
+    <p>Best regards,<br>The OrbAero Team</p>
   `);
   return sendEmail({ to, subject: `Flight Confirmed - ${tripNumber}`, html });
 };
@@ -187,14 +187,14 @@ const sendInvoiceEmail = async (to, bookingData, pdfBuffer = null) => {
     <div class="detail-row"><span class="detail-label">Trip Reference</span><span class="detail-value">${tripNumber}</span></div>
     <div class="detail-row"><span class="detail-label">Amount Due</span><span class="detail-value amount">${money(pricing?.grandTotal || 0, pricing?.currency || 'EUR')}</span></div>
     <p>Please arrange payment as per the agreed terms. For payment details, refer to the attached invoice.</p>
-    <p>Best regards,<br>The Orbelo Finance Team</p>
+    <p>Best regards,<br>The OrbAero Finance Team</p>
   `);
   const attachments = pdfBuffer ? [{
-    filename: `Orbelo-Invoice-${invoiceNumber || tripNumber}.pdf`,
+    filename: `OrbAero-Invoice-${invoiceNumber || tripNumber}.pdf`,
     content: pdfBuffer,
     contentType: 'application/pdf',
   }] : [];
-  return sendEmail({ to, subject: `Orbelo Invoice - ${invoiceNumber || tripNumber}`, html, attachments });
+  return sendEmail({ to, subject: `OrbAero Invoice - ${invoiceNumber || tripNumber}`, html, attachments });
 };
 
 const sendPaymentReceivedEmail = async (to, paymentData) => {
@@ -207,7 +207,7 @@ const sendPaymentReceivedEmail = async (to, paymentData) => {
     <div class="detail-row"><span class="detail-label">Payment Date</span><span class="detail-value">${paymentDate || new Date().toDateString()}</span></div>
     <div class="detail-row"><span class="detail-label">Payment Method</span><span class="detail-value">${method || 'Bank Transfer'}</span></div>
     <p>Your booking is now confirmed. We look forward to serving you.</p>
-    <p>Best regards,<br>The Orbelo Finance Team</p>
+    <p>Best regards,<br>The OrbAero Finance Team</p>
   `);
   return sendEmail({ to, subject: `Payment Received - ${tripNumber}`, html });
 };
@@ -227,8 +227,8 @@ const sendStatusUpdateEmail = async (to, bookingData, oldStatus, newStatus) => {
     <div class="detail-row"><span class="detail-label">Trip Reference</span><span class="detail-value">${tripNumber}</span></div>
     <div class="detail-row"><span class="detail-label">Previous Status</span><span class="detail-value">${statusLabels[oldStatus] || oldStatus}</span></div>
     <div class="detail-row"><span class="detail-label">New Status</span><span class="detail-value" style="color:#c9a84c">${statusLabels[newStatus] || newStatus}</span></div>
-    <p>If you have any questions, please contact your Orbelo representative.</p>
-    <p>Best regards,<br>The Orbelo Team</p>
+    <p>If you have any questions, please contact your OrbAero Curator or the OrbAero Desk.</p>
+    <p>Best regards,<br>The OrbAero Team</p>
   `);
   return sendEmail({ to, subject: `Status Update: ${tripNumber} - ${statusLabels[newStatus] || newStatus}`, html });
 };
@@ -242,8 +242,8 @@ const sendAgentNotificationEmail = async (to, requestData) => {
     <div class="detail-row"><span class="detail-label">Request Number</span><span class="detail-value">${requestNumber}</span></div>
     <div class="detail-row"><span class="detail-label">Title</span><span class="detail-value">${title}</span></div>
     <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value" style="color:#c9a84c">${status}</span></div>
-    <p>Log in to the Orbelo portal to view the latest updates.</p>
-    <p>Best regards,<br>The Orbelo Team</p>
+    <p>Open the OrbAero app or portal to view the latest updates.</p>
+    <p>Best regards,<br>The OrbAero Team</p>
   `);
   return sendEmail({ to, subject: `Request Update - ${requestNumber}`, html });
 };

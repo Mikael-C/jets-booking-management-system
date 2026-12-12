@@ -44,6 +44,9 @@ const airports = require('../utils/airportData');
 const P = require('../services/curatorPortalService');
 const { postToCurator, notifyDesk } = require('../services/curatorThread');
 const ThreadMessage = require('../models/ThreadMessage');
+const FlightWatch = require('../models/FlightWatch');
+const DocumentLink = require('../models/DocumentLink');
+const PassportScan = require('../models/PassportScan');
 const O = require('../services/optionsService');
 const { getSettings } = require('../services/settingsService');
 const CL = require('../services/clientLinkService');
@@ -305,6 +308,28 @@ async function postFromCurator(req, t, text) {
 /* ─────────────────────────── top bar ─────────────────────────── */
 
 const CURATOR_RATE_CAP = 12;
+const PS = require('../services/patronService');
+const presence = require('../services/deskPresence');
+
+/** The Curator card's verify code (QR on the card back → /v/{code}); made once, never shown to clients as a login. */
+const VERIFY_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function ensureVerifyCode(user) {
+  if (user.verifyCode) return user.verifyCode;
+  for (let i = 0; i < 5; i += 1) {
+    const code = Array.from(crypto.randomBytes(8)).map((b) => VERIFY_ALPHA[b % VERIFY_ALPHA.length]).join('');
+    // eslint-disable-next-line no-await-in-loop
+    if (await User.exists({ verifyCode: code })) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const r = await User.updateOne({ _id: user._id, $or: [{ verifyCode: { $exists: false } }, { verifyCode: null }, { verifyCode: '' }] }, { $set: { verifyCode: code } });
+    if (r.modifiedCount || r.nModified) {
+      user.verifyCode = code;
+      return code;
+    }
+    const fresh = await User.findById(user._id).select('verifyCode').lean();
+    if (fresh && fresh.verifyCode) return fresh.verifyCode;
+  }
+  return '';
+}
 
 /** Credit notes the Curator sees: those the desk sent (→ Curator), older ones without the flag, and those of a confirmed trip cancellation */
 const curatorSeesCreditNote = (n, b) => {
@@ -326,9 +351,33 @@ router.get('/me', async (req, res) => {
   const isTrip = (t) => /^\/agent\/trips\//.test(t.href || '');
   const unreadTrips = threads.filter(isTrip).reduce((n, t) => n + t.unread, 0);
   const unreadRequests = unreadMessages - unreadTrips;
+  const tier = P.tierOf(user, config).tier;
+  const patron = PS.isPatron(user, user.curatorTier);
+  const verifyCode = await ensureVerifyCode(user).catch(() => '');
+  const referralCode = patron ? await I.codeFor(user).catch(() => '') : '';
   res.json({
     success: true,
-    data: { name: user.name, email: user.email, tokens: user.tokens || 0, tier: P.tierOf(user, config).tier, unreadMessages, unreadRequests, unreadTrips, agreementSigned: Boolean(user.agreementSignedAt) }
+    data: {
+      id: String(user._id),
+      name: user.name,
+      email: user.email,
+      phone: user.phone || '',
+      tokens: user.tokens || 0,
+      tier,
+      unreadMessages,
+      unreadRequests,
+      unreadTrips,
+      agreementSigned: Boolean(user.agreementSignedAt),
+      agreementSignedAt: user.agreementSignedAt || null,
+      // OrbAero Curator app (build pack › Data changes)
+      isPatron: patron,
+      patronFeePct: patron ? PS.feePctOf(user) : null,
+      referralCode,
+      verifyCode,
+      defaultView: patron && user.defaultView === 'referral' ? 'referral' : 'full',
+      theme: user.themePreference || 'system',
+      payoutPreference: user.payoutPreference || 'bank_transfer'
+    }
   });
 });
 
@@ -339,7 +388,7 @@ router.get('/messages', async (req, res) => {
   const threads = threadIndex(requests, groups, await generalOf(req)).sort(
     (a, b) => new Date(b.lastAt || 0) - new Date(a.lastAt || 0) || new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
   );
-  res.json({ success: true, data: { threads, unread: threads.reduce((n, t) => n + t.unread, 0) } });
+  res.json({ success: true, data: { threads, unread: threads.reduce((n, t) => n + t.unread, 0), desk: { status: await presence.status() } } });
 });
 
 router.get('/messages/:key', async (req, res) => {
@@ -347,7 +396,8 @@ router.get('/messages/:key', async (req, res) => {
   if (!t) return res.status(404).json({ success: false, message: 'Conversation not found' });
   // Opening the conversation reads the desk's messages
   await readThread(t);
-  res.json({ success: true, data: { key: t.key, kind: t.kind, ref: t.ref, title: t.title, messages: threadMessages(docMessages(t)) } });
+  const typingKey = t.kind === 'general' ? `GEN:${myEmail(req)}` : t.key;
+  res.json({ success: true, data: { key: t.key, kind: t.kind, ref: t.ref, title: t.title, messages: threadMessages(docMessages(t)), deskTyping: presence.isTyping(typingKey) } });
 });
 
 router.post('/messages/:key', async (req, res) => {
@@ -387,7 +437,7 @@ router.get('/thread', async (req, res) => {
   const topics = index
     .map((t) => ({ key: t.key, tag: t.kind === 'general' ? 'General' : `${t.ref.prefix}-${t.ref.token}`, label: [t.client, t.route].filter(Boolean).join(' · '), href: t.href || '', lastAt: t.lastAt }))
     .sort((a, b) => (a.key === 'GEN' ? -1 : b.key === 'GEN' ? 1 : new Date(b.lastAt || 0) - new Date(a.lastAt || 0)));
-  res.json({ success: true, data: { messages, unread, topics } });
+  res.json({ success: true, data: { messages, unread, topics, desk: { status: await presence.status() } } });
 });
 
 /* ─────────────────────────── requests ─────────────────────────── */
@@ -521,9 +571,39 @@ function requestRows(requests, groups) {
   return rows;
 }
 
+/** Extra card details for the app (build pack › Requests): tokens, legs, passengers, category, quote versions. */
+function enrichRows(rows, requests, groups) {
+  const byNumber = new Map(requests.map((r) => [String(r.requestNumber || r.id), r]));
+  const groupByToken = new Map(groups.map((g) => [g.token, g]));
+  const reqLegs = (r) => (Array.isArray(r.multiLegs) && r.multiLegs.length ? r.multiLegs.length : 1 + (Array.isArray(r.additionalLegs) ? r.additionalLegs.length : 0));
+  return rows.map((row) => {
+    const r = row.requestId ? byNumber.get(String(row.requestId)) : null;
+    const token = (row.ref && row.ref.token) || '';
+    const g = groupByToken.get(token) || null;
+    const q = g ? g.latest : null;
+    const legs = q ? P.liveLegs(q).length || null : r ? reqLegs(r) : null;
+    const versions = g
+      ? g.versions
+          .filter((v) => v && !v.isDraft && !v.isDeleted)
+          .map((v) => ({ v: P.versionOf(v), amount: P.round2(v.pricing && v.pricing.totalFlightPrice) || null }))
+          .sort((a, b) => String(a.v).localeCompare(String(b.v)))
+      : [];
+    const cats = r && Array.isArray(r.optionCategories) && r.optionCategories.length ? r.optionCategories.map((c) => c.label).filter(Boolean) : [];
+    return {
+      ...row,
+      tokens: r ? Number(r.tokensUsed) || reqLegs(r) : null,
+      legs,
+      passengers: q ? P.paxOf(q) || (r && r.paxCount) || null : r ? r.paxCount || null : null,
+      category: cats.length ? cats.join(' / ') : (r && (r.categoryLabel || CATEGORY_LABELS[r.aircraftCategory])) || '',
+      versions,
+      tripToken: g && g.booked ? g.token : row.status === 'confirmed' && token ? token : null
+    };
+  });
+}
+
 router.get('/requests', async (req, res) => {
   const { requests, groups } = await loadMine(req);
-  const rows = requestRows(requests, groups);
+  const rows = enrichRows(requestRows(requests, groups), requests, groups);
   const counts = {
     all: rows.length,
     waiting: rows.filter((r) => r.status === 'waiting').length,
@@ -693,7 +773,7 @@ const versionSigned = (x) =>
 /** The latest version still needs the client's signature: a quote not yet booked, or a booking revision (P2-6). */
 const awaitingSignature = (g) => Boolean(g && g.latest && !versionSigned(g.latest) && (!g.booked || P.isBooked(g.latest)));
 
-const CATEGORY_LABELS = { light: 'Light', midsize: 'Midsize', 'super-midsize': 'Super midsize', large: 'Heavy', 'ultra-long-range': 'Ultra long range' };
+const CATEGORY_LABELS = { light: 'Light', midsize: 'Midsize', 'super-midsize': 'Super midsize', large: 'Large', 'ultra-long-range': 'Ultra long range' };
 
 router.post('/requests', async (req, res) => {
   // Curator mark-up is capped (decided by Obi); above it only a super admin on the desk can override
@@ -767,9 +847,25 @@ router.post('/requests', async (req, res) => {
     leg: i + 1,
     category: P.categoryKey(a.category),
     categoryLabel: CATEGORY_LABELS[P.categoryKey(a.category)] || a.category || '',
+    // "minimum": this category or larger · "exact": this category only (build pack › New request)
+    categoryRule: a.categoryRule === 'exact' ? 'exact' : 'minimum',
     model: String(a.model || ''),
     why: String(a.why || '')
   }));
+  // The aircraft options the Curator asked for, each with its own category rule (app sends options[])
+  const optionList = (Array.isArray(body.options) ? body.options : []).slice(0, 4).map((o, i) => {
+    const key = P.categoryKey(o && (o.categoryLabel || o.category));
+    return {
+      letter: 'ABCD'[i],
+      key,
+      label: CATEGORY_LABELS[key] || String((o && (o.categoryLabel || o.category)) || ''),
+      categoryRule: o && o.categoryRule === 'exact' ? 'exact' : 'minimum',
+      model: String((o && o.model) || '').slice(0, 120)
+    };
+  });
+  const SERVICE_NAMES = ['Catering', 'Ground transport', 'Helicopter transfer', 'De-icing', 'Meet and assist'];
+  const services = (Array.isArray(body.services) ? body.services : []).map((x) => String(x || '').trim()).filter((x) => SERVICE_NAMES.includes(x));
+  const source = ['app', 'curator', 'portal'].includes(String(body.source || '')) ? String(body.source) : 'portal';
   const firstAircraft = legAircraft[0] || {};
   const pets = (Array.isArray(body.pets) ? body.pets : [])
     .filter((p) => p && (p.species || p.breed || p.name))
@@ -796,10 +892,12 @@ router.post('/requests', async (req, res) => {
     }));
   const hasWeapons = Boolean(body.hasWeapons) && weapons.length > 0;
   // One category per option (P2-2)
-  const optionCategories = (Array.isArray(body.optionCategories) ? body.optionCategories : []).slice(0, 4).map((c) => ({
-    key: P.categoryKey(c),
-    label: CATEGORY_LABELS[P.categoryKey(c)] || String(c || '')
-  }));
+  const optionCategories = optionList.length > 1
+    ? optionList.map((o) => ({ key: o.key, label: o.label, categoryRule: o.categoryRule, model: o.model }))
+    : (Array.isArray(body.optionCategories) ? body.optionCategories : []).slice(0, 4).map((c) => ({
+        key: P.categoryKey(c),
+        label: CATEGORY_LABELS[P.categoryKey(c)] || String(c || '')
+      }));
   const ground = body.ground && body.ground.enabled ? body.ground : null;
   const heli = body.helicopter && body.helicopter.enabled ? body.helicopter : null;
   const legLabel = (i) => `Leg ${i + 1}`;
@@ -868,7 +966,7 @@ router.post('/requests', async (req, res) => {
       aircraftCategory: firstAircraft.category || 'any',
       categoryLabel: firstAircraft.categoryLabel || '',
       preferredAircraft: firstAircraft.model || '',
-      aircraftPreference: [firstAircraft.categoryLabel, firstAircraft.model].filter(Boolean).join(' · '),
+      aircraftPreference: [firstAircraft.categoryLabel ? `${firstAircraft.categoryLabel}${firstAircraft.categoryRule === 'exact' ? ' only' : ' or larger'}` : '', firstAircraft.model].filter(Boolean).join(' · '),
       legAircraft,
       luggageCount: suitcases,
       luggage: {
@@ -941,6 +1039,10 @@ router.post('/requests', async (req, res) => {
       // How many options the desk should offer (build pack §6 F1)
       optionsWanted: Math.max(1, Math.min(4, Number(body.optionsWanted) || 1)),
       optionCategories,
+      aircraftOptions: optionList,
+      categoryRule: firstAircraft.categoryRule || (optionList[0] && optionList[0].categoryRule) || 'minimum',
+      services,
+      channel: source === 'app' || source === 'curator' ? 'curator_app' : 'curator_portal',
       tokensUsed: tokenCost,
       tokenSpend: split
     });
@@ -1628,6 +1730,7 @@ router.get('/trips/:id', async (req, res) => {
         label: i.kind === 'charter' ? 'charter' : `${what} ${P.money(i.amount, currency)}`,
         amount: i.amount,
         open: i.open,
+        dueAt: i.dueDate || null,
         status: INVOICE_STATUS(i)
       };
     });
@@ -1717,6 +1820,52 @@ router.get('/trips/:id', async (req, res) => {
 
   const ac = b.aircraft || {};
   const st = String(b.status || '').toLowerCase();
+  // Document timeline (OrbAero app screen 12): stage, state, and older versions marked as replaced
+  const STAGE_OF = { quotation: 'quote', charter_agreement: 'agreement', invoice: 'payment', credit_note: 'payment', credit_note_summary: 'payment', balance_statement: 'payment', flight_brief: 'before-flight' };
+  const baseRef = (d) => (d.ref ? `${d.ref.prefix}-${d.ref.token}` : '');
+  documents.forEach((d) => {
+    d.stage = d.file ? 'agreement' : STAGE_OF[d.docType] || 'after-flight';
+    if (d.docType === 'invoice' && d.invoice) {
+      const li = ledger.invoices.find((x) => x.number === d.invoice.number);
+      if (li && li.replacedBy) {
+        d.status = 'replaced';
+        d.supersededBy = li.replacedBy;
+        d.reason = 'Replaced after a revision';
+      } else d.status = li && li.open > 0.005 ? 'open' : 'paid';
+    } else if (d.file === 'certificate') d.status = 'signed';
+    else d.status = /to sign/.test(d.label) ? 'to_sign' : /signed/.test(d.label) ? 'signed' : 'current';
+  });
+  // Older agreement versions: the newest one is current, the others are replaced by it
+  const agreements = documents.filter((d) => d.stage === 'agreement' && d.ref && d.ref.prefix === 'CA');
+  const newestSigned = agreements.filter((d) => d.status === 'signed').slice(-1)[0];
+  agreements.forEach((d) => {
+    const newer = newestSigned;
+    if (!d.supersededBy && newer && newer !== d && agreements.indexOf(d) < agreements.indexOf(newer)) {
+      d.supersededBy = `${baseRef(newer)}${newer.ref.suffix || ''}`;
+      d.reason = d.reason || 'Revised agreement';
+      if (d.status === 'signed') d.status = 'signed_replaced';
+    }
+  });
+  // Commission statement: the Curator's own document, never shared with the client
+  if (P.isBooked(b) && c && c.amount) {
+    documents.push({ label: 'Commission statement', ref: docRef('CS', g.token, v), bookingId: idOf(b), docType: 'commission_statement', ready: true, stage: 'curator', status: 'current', curatorOnly: true });
+  }
+  // Client contact for WhatsApp-first sharing (the client record has the WhatsApp number)
+  const clientRec = await Client.findOne(
+    b.accountNumber || (b.client && b.client.accountNumber)
+      ? { accountNumber: b.accountNumber || b.client.accountNumber }
+      : { email: String((b.client && b.client.email) || '__none__').toLowerCase() }
+  )
+    .select('whatsapp phone email fullName companyName')
+    .lean()
+    .catch(() => null);
+  const tail = ac.registration || ac.aircraftRegistration || (P.liveLegs(b).map((l) => l.aircraft && l.aircraft.registration).find(Boolean)) || '';
+  const tripNo = b.tripNumber || '';
+  const watch = tail
+    ? await FlightWatch.findOne({ $or: [{ tripNumber: tripNo }, { tripNumber: tripNo.replace(/^TRI-/i, '') }, { tripNumber: { $regex: `^${g.token}` } }, { bookingId: b.id || '' }] })
+        .lean()
+        .catch(() => null)
+    : null;
   res.json({
     success: true,
     data: {
@@ -1765,7 +1914,18 @@ router.get('/trips/:id', async (req, res) => {
         arrives: l.arrivalTimeLocal || ''
       })),
       // Client trip page card (build pack §7 F12): the Curator authorises it
-      clientLink: P.isBooked(b) ? CL.linkState(b) : null
+      clientLink: P.isBooked(b) ? CL.linkState(b) : null,
+      // OrbAero app: ticket card, WhatsApp-first sharing, flight watch
+      client: P.clientName(b),
+      clientEmail: (b.client && b.client.email) || (clientRec && clientRec.email) || '',
+      clientWhatsapp: (clientRec && (clientRec.whatsapp || clientRec.phone)) || (b.client && (b.client.whatsapp || b.client.phone)) || '',
+      aircraft: ac.model || ac.name || ac.type || P.aircraftText(P.optionLegsView(b, null)) || '',
+      tailNumber: tail,
+      flightWatch: watch
+        ? { status: watch.status, label: watch.statusLabel || '', remaining: watch.status === 'landed' ? '' : watch.nowDescription || '', delayMinutes: watch.delayMinutes || 0 }
+        : tail
+          ? { status: 'scheduled', label: 'Watching from 24 h before departure', remaining: '' }
+          : null
     }
   });
 });
@@ -2641,6 +2801,38 @@ router.post('/tokens/purchases/:id/check', async (req, res) => {
 
 /* ─────────────────────────── estimate ─────────────────────────── */
 
+/**
+ * Estimated cost of what the Curator adds to a request beyond the flight (desk cost, before any mark-up).
+ * Defaults below; the desk can override them in Settings (estimateExtras: { petsPerLeg: [low, high], … }).
+ */
+const EXTRA_DEFAULTS = {
+  petsPerLeg: [250, 450],
+  weaponsPerLeg: [300, 600],
+  cateringPerPaxLeg: [45, 90],
+  groundPerLeg: [250, 500],
+  helicopterPerLeg: [2500, 4500],
+  deicingPerTrip: [0, 6000],
+  meetAssistPerLeg: [150, 300]
+};
+function estimateExtras(q, legCount, pax, overrides) {
+  const rates = { ...EXTRA_DEFAULTS, ...(overrides && typeof overrides === 'object' ? overrides : {}) };
+  const pair = (k) => (Array.isArray(rates[k]) && rates[k].length === 2 ? rates[k].map((n) => Number(n) || 0) : EXTRA_DEFAULTS[k]);
+  const legs = Math.max(1, Number(legCount) || 1);
+  const people = Math.max(1, Number(pax) || 1);
+  const services = String(q.services || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const items = [];
+  const add = (label, [lo, hi], times) => items.push({ label, low: Math.round(lo * times), high: Math.round(hi * times) });
+  if (String(q.pets || '') === '1' || q.pets === 'true') add('Pets on board', pair('petsPerLeg'), legs);
+  if (String(q.weapons || '') === '1' || q.weapons === 'true') add('Weapons declaration', pair('weaponsPerLeg'), legs);
+  if (services.includes('Catering')) add('Catering', pair('cateringPerPaxLeg'), legs * people);
+  if (services.includes('Ground transport')) add('Ground transport', pair('groundPerLeg'), legs);
+  if (services.includes('Helicopter transfer')) add('Helicopter transfer', pair('helicopterPerLeg'), legs);
+  if (services.includes('De-icing')) add('De-icing (if needed)', pair('deicingPerTrip'), 1);
+  if (services.includes('Meet and assist')) add('Meet and assist', pair('meetAssistPerLeg'), legs);
+  const round = (n) => Math.round(n / 50) * 50;
+  return { items, low: round(items.reduce((a, b) => a + b.low, 0)), high: round(items.reduce((a, b) => a + b.high, 0)) };
+}
+
 router.get('/estimate', async (req, res) => {
   const q = req.query || {};
   const point = (codeParam, lat, lng) => {
@@ -2711,9 +2903,20 @@ router.get('/estimate', async (req, res) => {
     rateTable,
     markupPct: Number((await getSettings().catch(() => ({}))).estimateMarkupPercent) || 15
   });
+  // Everything else in the request moves the price too (OrbAero app step 4): pets, weapons and services.
+  // Services carry no Curator mark-up, so they come back apart (extras) for the app to add after the mark-up.
+  const extras = estimateExtras(q, data.legs, Number(q.pax) || 0, (await getSettings().catch(() => ({}))).estimateExtras);
   // Curators see only their own client price: the public market rate is not sent (client change, Dec 2026)
-  const rows = (data.rows || []).map(({ publicRate, ...row }) => row);
-  res.json({ success: true, data: { ...data, rows, placeholders: !rateTable } });
+  const rows = (data.rows || []).map(({ publicRate, ...row }) => ({
+    ...row,
+    label: row.key === 'large' ? 'Large jet' : row.label,
+    flightLow: row.low,
+    flightHigh: row.high,
+    low: row.low + extras.low,
+    high: row.high + extras.high,
+    extras: { low: extras.low, high: extras.high }
+  }));
+  res.json({ success: true, data: { ...data, rows, extras, placeholders: !rateTable } });
 });
 
 /**
@@ -2722,12 +2925,13 @@ router.get('/estimate', async (req, res) => {
  */
 const I = require('../services/introService');
 const IntroductionModel = require('../models/Introduction');
-const isFounding = async (user) => String(P.tierOf(user, await getConfig()).tier || '').toLowerCase() === 'founding';
+// Patrons (the setting; older Founding accounts count until the desk sets it) have the card and introductions
+const isFounding = async (user) => PS.isPatron(user, user.curatorTier);
 
 router.get('/introductions', async (req, res) => {
   const user = await User.findById(req.userId);
   if (!user) return res.status(404).json({ success: false, message: 'User not found' });
-  if (!(await isFounding(user))) return res.status(403).json({ success: false, code: 'NOT_FOUNDING', message: 'Introductions are for Founding Curators.' });
+  if (!(await isFounding(user))) return res.status(403).json({ success: false, code: 'NOT_FOUNDING', message: 'Introductions are for Patrons.' });
   const code = await I.codeFor(user);
   const list = await IntroductionModel.find({ curatorId: user._id }).sort({ createdAt: -1 }).limit(200).lean();
   res.json({
@@ -2735,6 +2939,7 @@ router.get('/introductions', async (req, res) => {
     data: {
       code,
       scanPath: `/scan/${code}`,
+      landingPath: `/c/${code}`,
       rule: { window: 3, rescan: 'Starts a fresh 3', goesTo: 'The desk (Founding)' },
       scans: await I.viewAll(list)
     }
@@ -2744,7 +2949,7 @@ router.get('/introductions', async (req, res) => {
 router.post('/introductions', async (req, res) => {
   const user = await User.findById(req.userId);
   if (!user) return res.status(404).json({ success: false, message: 'User not found' });
-  if (!(await isFounding(user))) return res.status(403).json({ success: false, code: 'NOT_FOUNDING', message: 'Introductions are for Founding Curators.' });
+  if (!(await isFounding(user))) return res.status(403).json({ success: false, code: 'NOT_FOUNDING', message: 'Introductions are for Patrons.' });
   if (!user.agreementSignedAt) return res.status(409).json({ success: false, code: 'PRACTICE_ACCOUNT', message: 'Sign your Curator agreement first. Until then this is a practice account and nothing is sent.' });
   try {
     await I.codeFor(user);
@@ -2754,6 +2959,212 @@ router.post('/introductions', async (req, res) => {
   } catch (err) {
     res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'Could not send. Try again.' });
   }
+});
+
+/* ─────────────────────────── OrbAero Curator app additions ───────────────────────────
+ *   PATCH  /me/preferences                     { theme, defaultView } kept on the account
+ *   POST   /push-token  DELETE /push-token     { token, platform } (Expo push token of this phone)
+ *   GET    /patron                             Patron referral summary (code, fee, totals, introductions, flights)
+ *   PUT    /patron/payout-preference           { preference: bank_transfer | flight_credit }
+ *   GET    /trips/:id/document-links           secure links made for this trip
+ *   POST   /trips/:id/document-links           { docType, ref, file } → { id, url, expiresAt }
+ *   DELETE /trips/:id/document-links/:linkId   revoke
+ *   POST   /trips/:id/passengers/scan          { personKey, image, fileName } passport photo for the desk
+ */
+
+router.patch('/me/preferences', async (req, res) => {
+  const body = req.body || {};
+  const set = {};
+  if (body.theme !== undefined) {
+    if (!['system', 'dark', 'light'].includes(body.theme)) return res.status(400).json({ success: false, message: 'Theme is system, dark or light.' });
+    set.themePreference = body.theme;
+  }
+  if (body.defaultView !== undefined) {
+    if (!['full', 'referral'].includes(body.defaultView)) return res.status(400).json({ success: false, message: 'Open the app in full or referral.' });
+    set.defaultView = body.defaultView;
+  }
+  if (!Object.keys(set).length) return res.status(400).json({ success: false, message: 'Nothing to save.' });
+  const user = await User.findByIdAndUpdate(req.userId, { $set: set }, { new: true }).lean();
+  if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+  res.json({ success: true, data: { theme: user.themePreference || 'system', defaultView: user.defaultView || 'full' } });
+});
+
+router.post('/push-token', async (req, res) => {
+  const body = req.body || {};
+  try {
+    await require('../services/pushService').register(req.userId, body.token, body.platform);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'Could not register this phone.' });
+  }
+});
+
+router.delete('/push-token', async (req, res) => {
+  const token = (req.body && req.body.token) || req.query.token;
+  await require('../services/pushService').unregister(req.userId, token);
+  res.json({ success: true });
+});
+
+router.get('/patron', async (req, res) => {
+  const user = await User.findById(req.userId);
+  if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+  if (!PS.isPatron(user, user.curatorTier)) return res.status(403).json({ success: false, code: 'NOT_PATRON', message: 'The referral view is for Patrons.' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await PS.summary(user) });
+});
+
+router.put('/patron/payout-preference', async (req, res) => {
+  const preference = req.body && req.body.preference;
+  if (!['bank_transfer', 'flight_credit'].includes(preference)) return res.status(400).json({ success: false, message: 'Choose bank transfer or flight credit.' });
+  const user = await User.findById(req.userId);
+  if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+  if (!PS.isPatron(user, user.curatorTier)) return res.status(403).json({ success: false, code: 'NOT_PATRON', message: 'Only Patrons choose how their fee is paid.' });
+  const before = user.payoutPreference || 'bank_transfer';
+  user.payoutPreference = preference;
+  await user.save();
+  if (before !== preference) {
+    audit(req, 'patron_payout_preference', 'Curator', user._id, { from: before, to: preference });
+    notifyDesk({
+      curatorEmail: myEmail(req),
+      event: 'patron_payout_preference',
+      entityId: `CUR-${String(user._id).slice(-6).toUpperCase()}`,
+      title: `${user.name || user.email} · Patron fee as ${preference === 'flight_credit' ? 'flight credit' : 'bank transfer'}`,
+      message: `From now on the Patron fee is ${preference === 'flight_credit' ? 'kept as flight credit' : 'paid by bank transfer'}.`,
+      link: `/curators/${user._id}`,
+      priority: 'low'
+    }).catch(() => {});
+  }
+  res.json({ success: true, data: { payoutPreference: preference } });
+});
+
+/* Secure document links */
+const DOC_FILES = ['agreement', 'certificate', 'signed_upload'];
+const apiBase = (req) => String(process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '').replace(/\/api$/, '');
+function tripEnd(b) {
+  const dates = P.liveLegs(b)
+    .map((l) => l && l.flightDate && new Date(`${String(l.flightDate).slice(0, 10)}T23:59:00Z`).getTime())
+    .filter((t) => Number.isFinite(t));
+  return dates.length ? new Date(Math.max(...dates) + 7 * P.DAY) : new Date(Date.now() + 30 * P.DAY);
+}
+const linkView = (l, req) => ({
+  id: String(l._id),
+  docType: l.docType,
+  ref: l.ref,
+  file: l.file,
+  url: l.revokedAt ? '' : `${apiBase(req)}/api/public/doc/${l.token}`,
+  expiresAt: l.expiresAt,
+  revokedAt: l.revokedAt,
+  views: l.views || 0,
+  createdAt: l.createdAt
+});
+
+router.get('/trips/:id/document-links', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const list = await DocumentLink.find({ bookingId: { $in: found.g.versions.map((v) => v._id) } }).sort({ createdAt: -1 }).lean();
+  res.json({ success: true, data: list.map((l) => linkView(l, req)) });
+});
+
+router.post('/trips/:id/document-links', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { g, doc } = found;
+  if (!P.isBooked(doc)) return res.status(409).json({ success: false, message: 'Secure links exist once the trip is booked.' });
+  const body = req.body || {};
+  const file = DOC_FILES.includes(body.file) ? body.file : '';
+  const ref = String(body.ref || '').slice(0, 60);
+  const docType = String(body.docType || (file ? 'charter_agreement' : '')).slice(0, 40);
+  const b = doc.toObject();
+  if (!file) {
+    // Documents the desk renders (quote, invoice, brief…) travel inside the client trip page while it is shared
+    const st = CL.linkState(b, body.origin);
+    if (st.state === 'shared' && st.url) return res.json({ success: true, data: { kind: 'trip_page', url: st.url, expiresAt: st.expiresAt } });
+    return res.status(409).json({
+      success: false,
+      code: 'NO_SECURE_FILE',
+      message: 'This document goes as a PDF file, or share the client trip page first: it carries the documents.'
+    });
+  }
+  // The version the reference names (CA-FE1234-002 → version 002), else the trip's main version
+  const ver = (ref.match(/-(\d{3})$/) || [])[1];
+  const version = (ver && g.versions.find((x) => P.versionOf(x) === ver)) || g.booked || g.latest;
+  const src = await Booking.findById(version._id).select('signedDocuments wetSignature').lean();
+  const has = file === 'signed_upload' ? Boolean(src && src.wetSignature && src.wetSignature.file) : Boolean(src && (src.signedDocuments || []).some((f) => f && f.kind === file));
+  if (!has) return res.status(404).json({ success: false, message: 'This file is not ready yet.' });
+  const link = await DocumentLink.create({
+    token: crypto.randomBytes(24).toString('base64url'),
+    bookingId: version._id,
+    tripToken: g.token,
+    docType,
+    ref,
+    file,
+    createdBy: req.user.name || req.user.email,
+    createdByEmail: myEmail(req),
+    expiresAt: tripEnd(b)
+  });
+  audit(req, 'document_link_created', 'Booking', `TRI-${g.token}`, { ref, file });
+  res.status(201).json({ success: true, data: { kind: 'file', ...linkView(link.toObject(), req) } });
+});
+
+router.delete('/trips/:id/document-links/:linkId', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const id = String(req.params.linkId);
+  const q = /^[a-f0-9]{24}$/i.test(id) ? { _id: id } : { token: id };
+  const link = await DocumentLink.findOne({ ...q, bookingId: { $in: found.g.versions.map((v) => v._id) } });
+  if (!link) return res.status(404).json({ success: false, message: 'Link not found' });
+  if (!link.revokedAt) {
+    link.revokedAt = new Date();
+    link.revokedBy = req.user.name || req.user.email;
+    await link.save();
+    audit(req, 'document_link_revoked', 'Booking', `TRI-${found.g.token}`, { ref: link.ref });
+  }
+  res.json({ success: true, data: linkView(link.toObject(), req) });
+});
+
+/* Passport scan: the photo goes to the passenger record; the desk reads and verifies it */
+const IMAGE_HEAD = /^data:(image\/(?:jpeg|jpg|png|heic|heif|webp)|application\/pdf);base64,/;
+const isImageData = (v) => {
+  const m = String(v || '').match(IMAGE_HEAD);
+  return Boolean(m) && v.length > m[0].length + 100 && /^[A-Za-z0-9+/=\r\n]+$/.test(v.slice(m[0].length));
+};
+router.post('/trips/:id/passengers/scan', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { g, doc, request } = found;
+  if (!P.isBooked(doc) || doc.isCancelled) return res.status(409).json({ success: false, message: 'Passports are added once the trip is booked.' });
+  const body = req.body || {};
+  const image = typeof body.image === 'string' ? body.image : '';
+  if (!image || image.length > 9 * 1024 * 1024 || !isImageData(image)) {
+    return res.status(400).json({ success: false, message: 'Take a clear photo of the passport page (JPEG, PNG or PDF, up to 6 MB).' });
+  }
+  const people = LP.view(doc.toObject(), []).people || [];
+  const key = String(body.personKey || '').slice(0, 80);
+  const person = key ? people.find((p) => p.key === key) : null;
+  const scan = await PassportScan.create({
+    bookingId: doc._id,
+    tripToken: g.token,
+    personKey: person ? person.key : key,
+    personName: person ? person.name : '',
+    fileName: String(body.fileName || 'passport.jpg').replace(/[^\w. -]/g, '').slice(0, 80) || 'passport.jpg',
+    image,
+    bytes: Math.round((image.length * 3) / 4),
+    uploadedBy: req.user.name || req.user.email,
+    uploadedByEmail: myEmail(req)
+  });
+  const who = person && person.name ? person.name : 'a passenger';
+  await tellDesk(req, request, `Passport photo sent for ${who} on TRI-${g.token}. Please read and verify the details.`);
+  notifyDesk({
+    curatorEmail: myEmail(req),
+    event: 'passport_scan',
+    entityId: `TRI-${g.token}`,
+    title: `Passport photo · ${who} · TRI-${g.token}`,
+    message: `${req.user.name || req.user.email} sent a passport photo. Read it and fill in the passenger's details.`,
+    link: `/trips/${g.token}/passengers`,
+    priority: 'medium'
+  }).catch(() => {});
+  audit(req, 'curator_passport_scan', 'Booking', doc.id || doc._id, { trip: `TRI-${g.token}`, person: person ? person.key : '' });
+  res.status(201).json({ success: true, data: { id: String(scan._id), status: 'new', person: person ? person.name : '' } });
 });
 
 module.exports = router;
