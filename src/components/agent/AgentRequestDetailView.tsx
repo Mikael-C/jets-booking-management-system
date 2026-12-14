@@ -1,6 +1,7 @@
 "use client";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
 import type { DocumentType } from "@/lib/aviationContext";
@@ -76,6 +77,20 @@ export default function AgentRequestDetailView({ requestId }: { requestId: strin
   const bottom = useRef<HTMLDivElement>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const { open, busy } = useOpenTripDocument();
+  const router = useRouter();
+
+  // Once the desk has quoted, the request lives inside its quote (client change, Dec 2026): links to the request
+  // (Inbox, search, older bookmarks) open the latest quote, or the trip once booked, where the original request is shown
+  const quotedHref = useMemo(() => {
+    if (!r || !r.quotes || r.quotes.length === 0) return null;
+    if (r.deal?.state === "booked" && r.deal.tripHref) return r.deal.tripHref;
+    if (r.deal?.quoteId) return `/agent/quotes/${encodeURIComponent(r.deal.quoteId)}`;
+    const open = [...r.quotes].reverse().find((q) => !q.booked);
+    return (open || r.quotes[r.quotes.length - 1]).href || null;
+  }, [r]);
+  useEffect(() => {
+    if (quotedHref) router.replace(quotedHref);
+  }, [quotedHref, router]);
 
   // New desk replies show up without reloading the page
   useEffect(() => {
@@ -97,6 +112,22 @@ export default function AgentRequestDetailView({ requestId }: { requestId: strin
           ← My requests
         </Link>
         <LoadState loading={loading} error={error} onRetry={reload} />
+      </div>
+    );
+  }
+
+  if (quotedHref) {
+    return (
+      <div className="space-y-4">
+        <Link href="/agent/requests" className={goldLinkCls}>
+          ← My requests
+        </Link>
+        <p className="text-[15px] text-[#93A1B5]">
+          This request has been quoted. Opening the quote…{" "}
+          <Link href={quotedHref} className={goldLinkCls}>
+            Open it now
+          </Link>
+        </p>
       </div>
     );
   }

@@ -195,7 +195,12 @@ function threadIndex(requests, groups, general = []) {
       tripRef: g ? docRef(g.booked ? 'TRI' : 'QUO', g.token, '') : null,
       client: r.companyName || r.clientName || '',
       route: r.route || [r.originIcao, r.destIcao].filter(Boolean).join(' → '),
-      href: g && g.booked ? `/agent/trips/${g.token}` : `/agent/requests/${encodeURIComponent(requestKey(r))}`,
+      // Once quoted, the request lives inside its quote (client change, Dec 2026): the thread opens the latest quote
+      href: g && g.booked
+        ? `/agent/trips/${g.token}`
+        : g && g.latest
+        ? `/agent/quotes/${encodeURIComponent(g.latest.id || String(g.latest._id))}`
+        : `/agent/requests/${encodeURIComponent(requestKey(r))}`,
       raw: r.messages || [],
       createdAt: r.createdAt
     });
@@ -554,14 +559,11 @@ function requestRows(requests, groups) {
     }
     // A request whose trip is booked has moved to My trips
     if (gs.some((g) => g.booked)) return;
+    // A quoted request becomes its quote (client change, Dec 2026): one row per quote, the request is shown inside it
     gs.forEach((g) => {
       const row = groupRow(g, r);
       if (row) rows.push(row);
     });
-    const open = gs.find((g) => !g.booked);
-    if (open) {
-      rows.push({ ...base, status: 'quoted', statusLabel: 'Quoted', statusRef: docRef('QUO', open.token, ''), action: null });
-    }
   });
   orphanGroups.forEach((g) => {
     const row = groupRow(g, null);
@@ -614,6 +616,50 @@ router.get('/requests', async (req, res) => {
   res.json({ success: true, data: { rows, counts } });
 });
 
+/** The request exactly as the Curator sent it: legs, passengers, luggage, pets, services, note and margin. */
+function requestAsSent(r) {
+  const legs = Array.isArray(r.multiLegs) && r.multiLegs.length
+    ? r.multiLegs
+    : [
+        { originIcao: r.originIcao, destIcao: r.destIcao, flightDate: r.flightDate, departureTime: r.departureTime },
+        ...(r.tripType === 'round_trip' ? [{ originIcao: r.destIcao, destIcao: r.originIcao, flightDate: r.returnFlightDate || r.returnDate, departureTime: r.returnDepartureTime || '' }] : [])
+      ];
+  return {
+    id: r.requestNumber || r.id,
+    ref: docRef('REQ', P.tripToken(r), ''),
+    createdAt: r.createdAt,
+    tripType: r.tripType,
+    route: r.route,
+    legs: legs.map((l, i) => ({
+      n: i + 1,
+      from: l.originIcao,
+      to: l.destIcao,
+      date: l.flightDate,
+      time: l.departureTime || '',
+      aircraft: (r.legAircraft || [])[r.aircraftMode === 'per_leg' ? i : 0] || null,
+      pax: Number(l.paxCount) || r.paxCount,
+      pets: Boolean(l.pets),
+      weapons: Boolean(l.weapons)
+    })),
+    pax: r.paxCount,
+    weapons: Array.isArray(r.weapons) ? r.weapons : [],
+    optionsWanted: r.optionsWanted || 1,
+    optionCategories: Array.isArray(r.optionCategories) ? r.optionCategories : [],
+    luggage: r.luggageDetailsText || '',
+    pets: Array.isArray(r.petList) ? r.petList : [],
+    services: [
+      r.groundTransportation && r.groundTransportation.enabled ? `Ground transport · ${(r.groundTransportation.flightLeg || []).join(', ')}` : '',
+      r.helicopterTransfer && r.helicopterTransfer.enabled ? `Helicopter · ${(r.helicopterTransfer.flightLeg || []).join(', ')}` : '',
+      r.cateringRequested ? 'Catering' : '',
+      r.deicingInsurance && r.deicingInsurance !== 'none' ? 'De-icing protection' : '',
+      r.meetAndAssist ? 'Meet & assist' : ''
+    ].filter(Boolean),
+    notes: r.deskNote !== undefined ? r.deskNote : r.specialRequests || '',
+    marginPct: r.agentMarginPct,
+    tokensUsed: r.tokensUsed || 0
+  };
+}
+
 /** One request as the Curator sent it, the quotes made from it and the thread with the desk. */
 router.get('/requests/:id', async (req, res) => {
   const id = String(req.params.id);
@@ -635,51 +681,16 @@ router.get('/requests/:id', async (req, res) => {
   const r = doc.toObject();
   const { groups } = await loadMine(req);
   const mine = groups.filter((g) => P.requestForGroup(g, [r]) === r || P.requestForGroup(g, [r]));
-  const legs = Array.isArray(r.multiLegs) && r.multiLegs.length
-    ? r.multiLegs
-    : [
-        { originIcao: r.originIcao, destIcao: r.destIcao, flightDate: r.flightDate, departureTime: r.departureTime },
-        ...(r.tripType === 'round_trip' ? [{ originIcao: r.destIcao, destIcao: r.originIcao, flightDate: r.returnFlightDate || r.returnDate, departureTime: r.returnDepartureTime || '' }] : [])
-      ];
   const statusLabel = { pending: 'Waiting for quote', in_sourcing: 'Sourcing', processing: 'Being quoted', completed: 'Quoted', declined: 'Declined' }[r.status] || r.status;
   res.json({
     success: true,
     data: {
-      id: r.requestNumber || r.id,
-      ref: docRef('REQ', P.tripToken(r), ''),
+      ...requestAsSent(r),
       status: r.status,
       statusLabel,
-      createdAt: r.createdAt,
       client: r.companyName || r.clientName || '',
       owner: r.clientName || '',
       clientEmail: r.clientEmail || '',
-      tripType: r.tripType,
-      route: r.route,
-      legs: legs.map((l, i) => ({
-        n: i + 1,
-        from: l.originIcao,
-        to: l.destIcao,
-        date: l.flightDate,
-        time: l.departureTime || '',
-        aircraft: (r.legAircraft || [])[r.aircraftMode === 'per_leg' ? i : 0] || null,
-        pax: Number(l.paxCount) || r.paxCount,
-        pets: Boolean(l.pets),
-        weapons: Boolean(l.weapons)
-      })),
-      pax: r.paxCount,
-      weapons: Array.isArray(r.weapons) ? r.weapons : [],
-      optionsWanted: r.optionsWanted || 1,
-      optionCategories: Array.isArray(r.optionCategories) ? r.optionCategories : [],
-      luggage: r.luggageDetailsText || '',
-      pets: Array.isArray(r.petList) ? r.petList : [],
-      services: [
-        r.groundTransportation && r.groundTransportation.enabled ? `Ground transport · ${(r.groundTransportation.flightLeg || []).join(', ')}` : '',
-        r.helicopterTransfer && r.helicopterTransfer.enabled ? `Helicopter · ${(r.helicopterTransfer.flightLeg || []).join(', ')}` : '',
-        r.cateringRequested ? 'Catering' : '',
-        r.deicingInsurance && r.deicingInsurance !== 'none' ? 'De-icing protection' : '',
-        r.meetAndAssist ? 'Meet & assist' : ''
-      ].filter(Boolean),
-      notes: r.deskNote !== undefined ? r.deskNote : r.specialRequests || '',
       // Where the open quote stands (Confirm → agreement → signed copy → booked)
       deal: (() => {
         const open = mine.find((g) => !g.booked);
@@ -723,8 +734,6 @@ router.get('/requests/:id', async (req, res) => {
         });
         return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
       })(),
-      marginPct: r.agentMarginPct,
-      tokensUsed: r.tokensUsed || 0,
       quotes: mine.flatMap((g) =>
         g.versions.map((v) => ({
           ref: docRef(P.isBooked(v) ? 'TRI' : 'QUO', g.token, P.versionOf(v)),
@@ -1242,7 +1251,9 @@ router.get('/quotes/:id', async (req, res) => {
         signPath: agreementView && agreementView.signPath
       },
       // The charter agreement the desk sent (client change: shown on the Curator quote page)
-      agreement: agreementView
+      agreement: agreementView,
+      // The request as the Curator first sent it, shown inside the quote (client change, Dec 2026)
+      request: r ? requestAsSent(r) : null
     }
   });
 });

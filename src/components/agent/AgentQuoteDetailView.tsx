@@ -25,6 +25,100 @@ import { DeskThreadModal, MessageDeskButton, announceMessagesChanged } from "./D
 import CuratorAgreementCard, { type CuratorAgreement } from "./CuratorAgreementCard";
 import CuratorBreakdownTable, { type BreakdownRow } from "./CuratorBreakdownTable";
 import { DECLINE_REASONS } from "@/lib/cancelReasons";
+import type { DocumentType } from "@/lib/aviationContext";
+
+/** The request as the Curator first sent it (shown inside the quote once quoted) */
+interface SentRequest {
+  id: string;
+  ref: Ref;
+  createdAt: string;
+  tripType: string;
+  legs: { n: number; from: string; to: string; date: string; time: string; pax?: number; aircraft: { categoryLabel?: string; category?: string; model?: string; why?: string } | null }[];
+  pax: number;
+  luggage: string;
+  pets: { name?: string; species?: string; breed?: string; weightKg?: number; travels?: string }[];
+  services: string[];
+  notes: string;
+  marginPct?: number | null;
+}
+
+const sentDay = (v?: string) => {
+  if (!v) return "";
+  const d = new Date(v.length === 10 ? `${v}T12:00:00` : v);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
+};
+const sentStamp = (v?: string) => {
+  if (!v) return "";
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+};
+
+/** "Your original request": folded by default, so the quote stays the one thing to read */
+function OriginalRequestCard({ request }: { request: SentRequest }) {
+  const [openCard, setOpenCard] = useState(false);
+  const route = request.legs.map((l) => `${l.from} → ${l.to}`).join(", ");
+  const item = (label: string, value: React.ReactNode) => (
+    <div>
+      <div className="text-[12px] font-bold tracking-[0.08em] text-[#93A1B5] uppercase mb-1">{label}</div>
+      <div className="text-[15px] text-white">{value || "—"}</div>
+    </div>
+  );
+  return (
+    <Card title="Your original request">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <span className="text-[15px] text-white">
+          <span className="font-mono">{refText(request.ref)}</span>
+          <span className="text-[#93A1B5]"> · sent {sentStamp(request.createdAt)} · {route} · {request.pax} pax</span>
+        </span>
+        <button
+          type="button"
+          className={goldLinkCls}
+          onClick={() => setOpenCard((v) => !v)}
+          aria-expanded={openCard}
+          style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit" }}
+        >
+          {openCard ? "Hide" : "Show what you sent"}
+        </button>
+      </div>
+      {openCard && (
+        <div className="mt-4 space-y-4">
+          <p className="text-[14px] text-[#93A1B5] m-0">
+            This is the request as you first sent it. The quote above shows the trip as quoted now, including any changes agreed with the desk.
+          </p>
+          <div className="space-y-2">
+            {request.legs.map((l) => (
+              <div key={l.n} className="border border-[#263345] rounded-xl px-4 py-3">
+                <div className="font-mono font-bold text-white text-[14px]">
+                  Leg {l.n} · {l.from} → {l.to} · {sentDay(l.date)}
+                  {l.time ? ` ${l.time} LT` : ""}
+                </div>
+                {l.aircraft && (
+                  <div className="text-[14px] text-[#C7D0DC] mt-1">
+                    {[l.aircraft.categoryLabel || l.aircraft.category, l.aircraft.model].filter(Boolean).join(" · ") || "Any aircraft"}
+                    {l.aircraft.why ? <span className="text-[#93A1B5]"> — {l.aircraft.why}</span> : null}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {item("Passengers", request.pax)}
+            {item("Luggage", request.luggage)}
+            {item(
+              "Pets",
+              request.pets.length
+                ? request.pets.map((p) => [p.name, p.species, p.breed, p.weightKg ? `${p.weightKg} kg` : "", p.travels].filter(Boolean).join(" · ")).join("; ")
+                : "None"
+            )}
+            {item("Services", request.services.length ? request.services.join(", ") : "None")}
+            {item("Margin set in the request", request.marginPct != null ? `${request.marginPct} %` : "—")}
+            {item("Note to the desk", request.notes)}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 interface QuoteData {
   id: string;
@@ -88,6 +182,7 @@ interface QuoteData {
   };
   agreement?: CuratorAgreement | null;
   breakdown?: BreakdownRow[] | null;
+  request?: SentRequest | null;
 }
 
 /** One leg of an option as quoted: route, times, flying time and the aircraft flying it */
@@ -211,6 +306,13 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
   };
 
   const locked = q.state.booked || Boolean(q.state.confirmedAt) || q.isExpired || !q.state.isLatest || Boolean(q.state.declined);
+
+  // "Download client PDF" follows the stage (client change, Dec 2026): the charter agreement once the desk has sent it,
+  // the quotation before that. An older version of the quote always gives its own quotation.
+  const clientDoc: { bookingId: string; docType: DocumentType; name: string; ref: string } =
+    q.state.isLatest && (q.agreement || q.state.agreementSent)
+      ? { bookingId: q.agreement?.bookingId || q.id, docType: "charter_agreement", name: "Charter agreement", ref: q.agreement?.ref || "" }
+      : { bookingId: q.id, docType: "quotation", name: "Quotation", ref: refText(q.ref) };
   const isOptions = q.kind === "options" && (q.options || []).length > 1;
   // The option whose details show: the one clicked, else the chosen, recommended or first open one
   const optList = q.options || [];
@@ -537,6 +639,8 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
           </Card>
           )}
 
+          {q.request && <OriginalRequestCard request={q.request} />}
+
           <Card title="Versions">
             <div className="space-y-2.5">
               {q.versions.map((v) => (
@@ -561,8 +665,12 @@ export default function AgentQuoteDetailView({ quoteId }: { quoteId: string }) {
               onChanged={reload}
             />
           )}
-          <GhostButton className="w-full" disabled={busy !== null} onClick={() => open("pdf", q.id, "quotation")}>
-            {busy ? "Opening…" : "Download client PDF"}
+          <GhostButton
+            className="w-full"
+            disabled={busy !== null}
+            onClick={() => open("pdf", clientDoc.bookingId, clientDoc.docType)}
+          >
+            {busy === "pdf" ? "Opening…" : `Download client PDF · ${clientDoc.name}`}
           </GhostButton>
           <GhostButton className="w-full" disabled={locked || asking} onClick={() => setAsking(true)}>
             Ask for a change
