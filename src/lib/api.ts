@@ -1234,6 +1234,19 @@ export const api = {
     choose: (token: string, option: string) =>
       request<{ success: boolean; data: { option: string; ref: string } }>(`/public/quote/${encodeURIComponent(token)}/choose`, { method: "POST", body: JSON.stringify({ option }) })
   },
+  /** Desk: passport photos a Curator sent from the app (Scan passport), to read and verify. */
+  passportScans: {
+    list: (tripToken: string, status?: "new" | "verified" | "rejected") =>
+      request<{ success: boolean; data: any[] }>(
+        `/passport-scans?trip=${encodeURIComponent(String(tripToken || "").replace(/^TRI-/i, ""))}${status ? `&status=${status}` : ""}`
+      ),
+    image: (id: string) => request<{ success: boolean; data: { fileName: string; dataUrl: string } }>(`/passport-scans/${encodeURIComponent(id)}/image`),
+    check: (id: string, status: "verified" | "rejected" | "new", note?: string) =>
+      request<{ success: boolean; data: { id: string; status: string } }>(`/passport-scans/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ status, note: note || "" })
+      })
+  },
   /** Desk: the client trip page card (read-only for a Curator's trip; share for direct clients). */
   clientLinks: {
     get: (tripToken: string) => request<{ success: boolean; data: ClientLinkState | null }>(`/client-links/${encodeURIComponent(tripToken)}`),

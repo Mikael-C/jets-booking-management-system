@@ -20,6 +20,13 @@ function optionOf(b, letter) {
   return (Array.isArray(b && b.options) ? b.options : []).find((o) => o && String(o.letter).toUpperCase() === L) || null;
 }
 
+/** Photo addresses that load everywhere: https, and Wikimedia's real host (the catalogue names thumb.wikimedia.org). */
+function fixPhoto(u) {
+  const v = String(u || '').trim();
+  if (!v || v.startsWith('__')) return '';
+  return v.replace(/^http:\/\//i, 'https://').replace(/^https:\/\/thumb\.wikimedia\.org\//i, 'https://upload.wikimedia.org/');
+}
+
 /** What the Curator may see of an option: never buying price, company margin or operator. */
 function curatorView(o, { recommended } = {}) {
   return {
@@ -29,7 +36,7 @@ function curatorView(o, { recommended } = {}) {
     year: o.year || null,
     seats: o.seats || null,
     lavatory: o.lavatory !== false,
-    image: o.image || '',
+    image: fixPhoto(o.image),
     sameAircraft: o.sameAircraft !== false,
     legs: o.sameAircraft === false ? (o.legs || []).map((l) => ({ legNo: l.legNo, aircraft: l.aircraftName || '', category: l.category || '' })) : [],
     clientTotal: r2(o.clientTotal),
@@ -226,4 +233,4 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
   return patch;
 }
 
-module.exports = { LETTERS, isOptionsQuote, optionOf, curatorView, chosenVersionPatch };
+module.exports = { fixPhoto, LETTERS, isOptionsQuote, optionOf, curatorView, chosenVersionPatch };

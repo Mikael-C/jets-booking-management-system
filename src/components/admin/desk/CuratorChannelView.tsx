@@ -115,6 +115,13 @@ export default function CuratorChannelView({ id }: { id: string }) {
     .join("");
   const since = c.since ? new Date(c.since).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "";
   const active = tabs.some((t) => t.key === tab) ? tab : "waiting";
+  // A request that has been quoted leaves Requests and is followed on Quotes (or Trips once booked),
+  // so Requests only lists what still needs work. A quoted request whose quote is not listed (older data)
+  // stays reachable from the Quotes tab.
+  const tokenOfRef = (ref: string) => String(ref || "").split("-")[1] || "";
+  const openRequests = data.requests.filter((r) => r.status !== "Quoted");
+  const listedTokens = new Set([...data.quotes.map((q) => tokenOfRef(q.ref)), ...data.trips.map((t) => t.token)]);
+  const quotedNotListed = data.requests.filter((r) => r.status === "Quoted" && !listedTokens.has(tokenOfRef(r.ref)));
 
   return (
     <div className="card">
@@ -193,7 +200,7 @@ export default function CuratorChannelView({ id }: { id: string }) {
         ))}
 
       {active === "requests" &&
-        (data.requests.length ? (
+        (openRequests.length ? (
           <table>
             <thead>
               <tr>
@@ -205,7 +212,7 @@ export default function CuratorChannelView({ id }: { id: string }) {
               </tr>
             </thead>
             <tbody>
-              {data.requests.map((r) => (
+              {openRequests.map((r) => (
                 <tr key={r.ref + r.id} className="cl" onClick={() => router.push(inChannel(r.href, c.id))}>
                   <td><Ref value={r.ref} /></td>
                   <td>{r.route}</td>
@@ -219,11 +226,11 @@ export default function CuratorChannelView({ id }: { id: string }) {
             </tbody>
           </table>
         ) : (
-          <p className="s">No open requests.</p>
+          <p className="s">No open requests. Quoted requests are on the Quotes tab.</p>
         ))}
 
       {active === "quotes" &&
-        (data.quotes.length ? (
+        (data.quotes.length || quotedNotListed.length ? (
           <table>
             <thead>
               <tr>
@@ -244,6 +251,17 @@ export default function CuratorChannelView({ id }: { id: string }) {
                     <span className={`pill ${quoteTone(q.state)}`}>{q.state === "Sent" ? (q.kind && q.kind !== "Single" ? "Sent · awaiting choice" : "Sent") : q.state}</span>
                   </td>
                   <td style={{ textAlign: "right" }}>{eur(q.from ?? q.total, q.currency)}</td>
+                </tr>
+              ))}
+              {quotedNotListed.map((r) => (
+                <tr key={`rq-${r.ref}${r.id}`} className="cl" onClick={() => router.push(inChannel(r.href, c.id))}>
+                  <td><Ref value={r.ref} /></td>
+                  <td>{r.route}</td>
+                  <td>—</td>
+                  <td>
+                    <span className="pill gr">Quoted</span>
+                  </td>
+                  <td style={{ textAlign: "right" }}>—</td>
                 </tr>
               ))}
             </tbody>

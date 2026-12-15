@@ -11,6 +11,7 @@ const PassportScan = require('../models/PassportScan');
 const Booking = require('../models/Booking');
 const { canSee } = require('../services/scopeService');
 const { createAuditEntry } = require('../services/auditService');
+const { postToCurator } = require('../services/curatorThread');
 
 async function visible(req, scan) {
   const b = await Booking.findById(scan.bookingId).select('agentEmail tripId').lean();
@@ -46,11 +47,28 @@ router.put('/:id', async (req, res) => {
   if (!status) return res.status(400).json({ success: false, message: 'Choose verified or rejected.' });
   const s = await PassportScan.findById(req.params.id);
   if (!s || !(await visible(req, s))) return res.status(404).json({ success: false, message: 'Not found' });
+  const before = s.status;
   s.status = status;
   s.note = String((req.body && req.body.note) || '').slice(0, 300);
   s.verifiedBy = req.user.name || req.user.email;
   s.verifiedAt = new Date();
   await s.save();
+  // The Curator sees the outcome in the trip's conversation (and on the passenger in the app)
+  if (before !== status && status !== 'new') {
+    try {
+      const booking = await Booking.findById(s.bookingId);
+      if (booking) {
+        const who = s.personName || 'the new passenger';
+        const text =
+          status === 'verified'
+            ? `Passport photo for ${who} on TRI-${s.tripToken} checked: the details are now on the passenger.`
+            : `Passport photo for ${who} on TRI-${s.tripToken} could not be used${s.note ? `: ${s.note}` : ''}. Please scan it again or type the details.`;
+        await postToCurator(booking, { text, user: req.user });
+      }
+    } catch {
+      // the check is saved; the message is best effort
+    }
+  }
   createAuditEntry({ user: req.user, action: 'PASSPORT_SCAN_CHECKED', entityType: 'PassportScan', entityId: String(s._id), details: `TRI-${s.tripToken}: ${status}`, req }).catch(() => {});
   res.json({ success: true, data: { id: String(s._id), status } });
 });

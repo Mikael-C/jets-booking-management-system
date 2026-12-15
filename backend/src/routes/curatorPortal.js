@@ -598,7 +598,8 @@ function enrichRows(rows, requests, groups) {
       passengers: q ? P.paxOf(q) || (r && r.paxCount) || null : r ? r.paxCount || null : null,
       category: cats.length ? cats.join(' / ') : (r && (r.categoryLabel || CATEGORY_LABELS[r.aircraftCategory])) || '',
       versions,
-      tripToken: g && g.booked ? g.token : row.status === 'confirmed' && token ? token : null
+      // A trip exists only once the signed agreement is confirmed; until then everything stays on the quote
+      tripToken: g && g.booked ? g.token : null
     };
   });
 }
@@ -712,13 +713,14 @@ router.get('/requests/:id', async (req, res) => {
               label: P.isBooked(v) ? 'Booking' : 'Quote',
               ref: docRef(P.isBooked(v) ? 'TRI' : 'QUO', g.token, P.versionOf(v)),
               bookingId: vid,
+              quoteId: vid,
+              tripToken: P.isBooked(v) ? g.token : null,
               docType: 'quotation',
               at: (sent.find((x) => x.kind === 'quotation') || {}).at || v.quoteSentAt || v.createdAt
             });
-            sent
-              .filter((x) => x.kind === 'charter_agreement')
-              .slice(-1)
-              .forEach((x) => out.push({ label: 'Charter agreement', ref: docRef('CA', g.token, P.versionOf(v)), bookingId: vid, docType: 'charter_agreement', at: x.at }));
+            // The charter agreement once the desk sent it (recorded as sent, or flagged on the version)
+            const caSent = sent.filter((x) => x.kind === 'charter_agreement').slice(-1)[0] || (v.agreementSentAt ? { at: v.agreementSentAt } : null);
+            if (caSent) out.push({ label: 'Charter agreement', ref: docRef('CA', g.token, P.versionOf(v)), bookingId: vid, quoteId: vid, docType: 'charter_agreement', at: caSent.at });
             const wet = v.wetSignature || {};
             if (wet.uploadedAt) {
               out.push({
@@ -910,7 +912,42 @@ router.post('/requests', async (req, res) => {
   const ground = body.ground && body.ground.enabled ? body.ground : null;
   const heli = body.helicopter && body.helicopter.enabled ? body.helicopter : null;
   const legLabel = (i) => `Leg ${i + 1}`;
-  const groundLegs = ground ? (ground.legs || []).filter((g) => g && g.selected) : [];
+  // Ground transport per leg: the Curator says on which leg, whether it is a drop-off on arrival, a pick-up
+  // for departure or both, and where. Accepts the portal shape ({ arrival: { enabled, location, vehicle },
+  // departure: {…} }) and the simpler app shape ({ leg, kind: 'dropoff' | 'pickup' | 'both', dropoffLocation,
+  // pickupLocation, location, vehicle }). A leg with neither chosen is not a transfer and is left out.
+  const cleanText = (v, n = 300) => String(v || '').trim().slice(0, n);
+  const normalizeGroundLeg = (g, idx) => {
+    if (!g || g.selected === false) return null;
+    const legNo = Math.max(1, Math.min(legs.length, Math.floor(Number(g.leg) || idx + 1)));
+    let arrival = g.arrival && typeof g.arrival === 'object' ? g.arrival : null;
+    let departure = g.departure && typeof g.departure === 'object' ? g.departure : null;
+    if (!arrival && !departure) {
+      const kind = String(g.kind || g.type || '').toLowerCase().replace(/[^a-z]/g, '');
+      const drop = ['dropoff', 'arrival', 'both'].includes(kind);
+      const pick = ['pickup', 'departure', 'both'].includes(kind);
+      arrival = { enabled: drop, location: g.dropoffLocation || (drop && !pick ? g.location : ''), vehicle: g.dropoffVehicle || g.vehicle };
+      departure = { enabled: pick, location: g.pickupLocation || (pick && !drop ? g.location : ''), vehicle: g.pickupVehicle || g.vehicle };
+    }
+    const side = (x) => ({ enabled: Boolean(x && x.enabled), location: cleanText(x && x.location), vehicle: cleanText(x && x.vehicle, 40) || 'Sedan' });
+    const a = side(arrival);
+    const d = side(departure);
+    if (!a.enabled && !d.enabled) return null;
+    return { selected: true, leg: legNo, arrival: a, departure: d, passengers: Number(g.passengers) || pax, special: cleanText(g.special || g.specialRequests, 500) };
+  };
+  const groundLegs = ground
+    ? (Array.isArray(ground.legs) ? ground.legs : [])
+        .map(normalizeGroundLeg)
+        .filter(Boolean)
+        .filter((g, i, all) => all.findIndex((x) => x.leg === g.leg) === i)
+    : [];
+  const groundExtra = ground && Array.isArray(ground.extra)
+    ? ground.extra
+        .filter((x) => x && (x.pickup || x.dropoff))
+        .slice(0, 10)
+        .map((x) => ({ pickup: cleanText(x.pickup), dropoff: cleanText(x.dropoff), when: cleanText(x.when, 80), vehicle: cleanText(x.vehicle, 40) || 'Sedan' }))
+    : [];
+  const hasGround = groundLegs.length > 0 || groundExtra.length > 0;
   const heliLegs = heli ? (heli.legs || []).filter((h) => h && h.selected) : [];
   const firstGround = groundLegs[0] || {};
   const firstHeli = heliLegs[0] || {};
@@ -1002,9 +1039,9 @@ router.post('/requests', async (req, res) => {
         : {},
       hasWeapons,
       weapons: hasWeapons ? weapons : [],
-      limousineService: Boolean(ground),
+      limousineService: hasGround || services.includes('Ground transport'),
       helicopterService: Boolean(heli),
-      groundTransportation: ground
+      groundTransportation: hasGround
         ? {
             enabled: true,
             flightLeg: groundLegs.map((g) => legLabel(Number(g.leg) - 1)),
@@ -1020,9 +1057,12 @@ router.post('/requests', async (req, res) => {
             },
             additionalRequirements: { passengers: Number(firstGround.passengers) || pax, specialInstructions: firstGround.special || '' },
             perLeg: groundLegs,
-            extraTransfers: Array.isArray(ground.extra) ? ground.extra : []
+            extraTransfers: groundExtra
           }
-        : {},
+        : services.includes('Ground transport')
+          ? // Ticked without leg details (older app versions): the desk reads the note and adds the transfers
+            { enabled: true, flightLeg: [], perLeg: [], extraTransfers: [], detailsInNote: true }
+          : {},
       helicopterTransfer: heli
         ? {
             enabled: true,
@@ -1770,6 +1810,10 @@ router.get('/trips/:id', async (req, res) => {
         : { label: `Charter agreement · ${how}`, ref: docRef('CA', g.token, P.versionOf(x)), bookingId: idOf(x), docType: 'charter_agreement', ready: true }
     );
   });
+  if (!P.isBooked(b) && b.agreementSentAt && !isSignedVersion(b)) {
+    // Opened before the desk confirmed the signed copy: the agreement waiting for signature still shows
+    documents.push({ label: 'Charter agreement · to sign', ref: docRef('CA', g.token, v), bookingId: idOf(b), docType: 'charter_agreement', ready: true });
+  }
   if (P.isBooked(b) && !isSignedVersion(b)) {
     documents.push({
       label: signedVersions.length ? 'Charter agreement · revised · to sign' : 'Charter agreement',
@@ -1872,6 +1916,24 @@ router.get('/trips/:id', async (req, res) => {
     .catch(() => null);
   const tail = ac.registration || ac.aircraftRegistration || (P.liveLegs(b).map((l) => l.aircraft && l.aircraft.registration).find(Boolean)) || '';
   const tripNo = b.tripNumber || '';
+  // Passport photos sent from the app (Scan passport) and what the desk made of them; never the image itself
+  const passportScans = await PassportScan.find({ $or: [{ tripToken: g.token }, { bookingId: { $in: versionsAll.map((x) => x._id).filter(Boolean) } }] })
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean()
+    .then((list) =>
+      list.map((x) => ({
+        id: String(x._id),
+        personKey: x.personKey || '',
+        personName: x.personName || '',
+        fileName: x.fileName || 'passport.jpg',
+        status: x.status || 'new',
+        note: x.note || '',
+        verifiedAt: x.verifiedAt || null,
+        createdAt: x.createdAt
+      }))
+    )
+    .catch(() => []);
   const watch = tail
     ? await FlightWatch.findOne({ $or: [{ tripNumber: tripNo }, { tripNumber: tripNo.replace(/^TRI-/i, '') }, { tripNumber: { $regex: `^${g.token}` } }, { bookingId: b.id || '' }] })
         .lean()
@@ -1914,6 +1976,7 @@ router.get('/trips/:id', async (req, res) => {
       commission: { pct: c.pct, amount: c.amount, currency, note: 'Paid 1 week after the flight', breakdown: c.breakdown || null },
       // Passengers per leg (client change 8): booked seats, who flies which leg, what is missing
       paxLegs: LP.view(b, contacts),
+      passportScans,
       // Passengers known under the client's account, to pick when adding a passenger
       knownPassengers: await knownPassengersFor(b, groups),
       // Flights card (prototype): one row per live leg, local times
@@ -3139,6 +3202,19 @@ const isImageData = (v) => {
   const m = String(v || '').match(IMAGE_HEAD);
   return Boolean(m) && v.length > m[0].length + 100 && /^[A-Za-z0-9+/=\r\n]+$/.test(v.slice(m[0].length));
 };
+/** A passport photo sent for this trip, so the Curator can look at what went to the desk. */
+router.get('/trips/:id/passengers/scans/:scanId/image', async (req, res) => {
+  const found = await tripDoc(req, res);
+  if (!found) return;
+  const { g } = found;
+  if (!/^[a-f0-9]{24}$/i.test(String(req.params.scanId || ''))) return res.status(404).json({ success: false, message: 'Photo not found' });
+  const versionIds = (g.versions || []).map((x) => String(x._id));
+  const scan = await PassportScan.findById(req.params.scanId).select('+image').lean();
+  if (!scan || (scan.tripToken !== g.token && !versionIds.includes(String(scan.bookingId)))) return res.status(404).json({ success: false, message: 'Photo not found' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: { fileName: scan.fileName || 'passport.jpg', dataUrl: scan.image } });
+});
+
 router.post('/trips/:id/passengers/scan', async (req, res) => {
   const found = await tripDoc(req, res);
   if (!found) return;

@@ -20,6 +20,13 @@ const {
 } = require('./ledgerService');
 const { versionNumber, differences } = require('./revisionService');
 
+/** Photo addresses that load everywhere: https, and Wikimedia's real host (the catalogue names thumb.wikimedia.org). */
+function fixPhoto(u) {
+  const v = String(u || '').trim();
+  if (!v || v.startsWith('__')) return '';
+  return v.replace(/^http:\/\//i, 'https://').replace(/^https:\/\/thumb\.wikimedia\.org\//i, 'https://upload.wikimedia.org/');
+}
+
 const pad3 = (n) => String(n || 1).padStart(3, '0');
 const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const emailFilter = (email) => ({ $regex: `^${escapeRegex(String(email || '').trim())}$`, $options: 'i' });
@@ -491,7 +498,7 @@ function optionLegsView(q, o) {
         year: Number(spec.yearOfMake) || Number(ol.year) || (o && Number(o.year)) || null,
         seats: Number(spec.seats) || Number(ol.seats) || (o && Number(o.seats)) || null,
         lavatory: spec.lavatoryOnBoard !== undefined ? spec.lavatoryOnBoard !== false : !(o && o.lavatory === false),
-        image: spec.exteriorPhoto && !String(spec.exteriorPhoto).startsWith('__') ? spec.exteriorPhoto : (i === 0 && o && o.image) || ''
+        image: fixPhoto(spec.exteriorPhoto && !String(spec.exteriorPhoto).startsWith('__') ? spec.exteriorPhoto : (i === 0 && o && o.image) || '')
       };
     }
     const p = plan.find((x) => Number(x.legNo) === i + 1) || null;
@@ -525,7 +532,7 @@ function optionLegsView(q, o) {
       year: (p && Number(p.year)) || Number(o.sameAircraft === false ? ol.year : o.year) || null,
       seats: (p && Number(p.seats)) || Number(o.sameAircraft === false ? ol.seats : o.seats) || null,
       lavatory: o.lavatory !== false,
-      image: (p && p.image) || (o.sameAircraft === false ? ol.image : o.image) || ''
+      image: fixPhoto((p && p.image) || (o.sameAircraft === false ? ol.image : o.image) || '')
     };
   });
 }

@@ -17,6 +17,7 @@ import TripCancellationPanel from "./TripCancellationPanel";
 import { toast } from "@/components/ui/Toaster";
 import TripItineraryTab from "./TripItineraryTab";
 import TripPassengersTab from "./TripPassengersTab";
+import PassportScansCard from "./PassportScansCard";
 import TripSourcingTab from "./TripSourcingTab";
 import TripServicesTab from "./TripServicesTab";
 import TripAccountingTab from "./TripAccountingTab";
@@ -995,7 +996,10 @@ export default function TripPageShell({ tripId, initialTab = "itinerary" }: Trip
 
           {/* TAB 2: PASSENGERS · manifest from Contacts, weapons on board, totals */}
           {activeTab === "passengers" && (
-            <TripPassengersTab trip={currentTrip} contacts={contacts as any[]} onSave={saveTrip} userName={actorName} />
+            <div className="space-y-5">
+              <PassportScansCard tripToken={tripToken} />
+              <TripPassengersTab trip={currentTrip} contacts={contacts as any[]} onSave={saveTrip} userName={actorName} />
+            </div>
           )}
 
           {/* TAB 3: SOURCING · request for the marketplace and operator offers */}

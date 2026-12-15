@@ -1416,7 +1416,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       const transfers: Record<string, any> = {};
       gLegs.forEach((g) => {
         const k = `leg-${Number(g.leg) || 1}`;
-        enabled[k] = true;
+        enabled[k] = Boolean(g.arrival?.enabled || g.departure?.enabled);
         transfers[k] = {
           arrivalRequired: Boolean(g.arrival?.enabled),
           arrivalDropoff: String(g.arrival?.location || ""),
@@ -1430,7 +1430,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           specialRequests: String(g.special || "")
         };
       });
-      setHasGroundTransport(true);
+      setHasGroundTransport(Object.values(enabled).some(Boolean));
       setGroundLegsEnabled(enabled);
       setGroundTransfers(transfers);
     } else {
@@ -1475,7 +1475,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     // Other services
     setServiceOptions((prev) => ({
       ...prev,
-      limousine: Boolean(r.groundTransportation?.enabled && gLegs.length),
+      limousine: Boolean(r.groundTransportation?.enabled && gLegs.some((g) => g.arrival?.enabled || g.departure?.enabled)),
       helicopter: Boolean(r.helicopterTransfer?.enabled && hLegs.length),
       catering: Boolean(r.cateringRequested),
       deicing: r.deicingInsurance === "at_reservation" || r.deicingInsurance === "within_48h",
@@ -4206,6 +4206,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   if (hasWeapons && weapons.some((w) => !w.type.trim())) quoteWarnings.push({ stage: 2, text: "A weapon has no type" });
   if (feeRows.some((r) => r.leg > displayLegs.length)) quoteWarnings.push({ stage: 5, text: "A passenger fee points to a leg that was removed" });
   if (groundCount > 0 && groundServicesTotal === 0) quoteWarnings.push({ stage: 4, text: "Ground transfers have no price (they print as Included)." });
+  if (hasGroundTransport) {
+    const noLocation: string[] = [];
+    displayLegs.forEach((_l: any, i) => {
+      const k = `leg-${i + 1}`;
+      const g: any = groundTransfers[k];
+      if (!groundLegsEnabled[k] || !g) return;
+      if (g.arrivalRequired && !String(g.arrivalDropoff || "").trim()) noLocation.push(`drop-off leg ${i + 1}`);
+      if (g.departureRequired && !String(g.departurePickup || "").trim()) noLocation.push(`pick-up leg ${i + 1}`);
+    });
+    if (noLocation.length) quoteWarnings.push({ stage: 4, text: `Ground transfer without a location (${noLocation.join(", ")}). Check the Curator's note and fill it in.` });
+  }
   if (!documentsAddUp) quoteWarnings.push({ stage: 6, text: "The document lines do not add up to the total." });
   if (taxRulesState === "error") quoteWarnings.push({ stage: 6, text: "The tax table could not be loaded." });
   Array.from(new Set(taxPending.flatMap((t) => t.pending))).forEach((code) =>
@@ -5700,11 +5711,19 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     const city = (a: any) => a?.city || a?.name || a?.icao || "";
     if (key.startsWith("ground-arr-")) {
       const g = groundTransfers[`leg-${n}`];
-      return { what: `Ground transfer · arrival ${city(leg.destination)}`, det: [g?.arrivalVehicle, g?.passengers ? `${g.passengers} pax` : "", g?.arrivalDropoff ? `to ${g.arrivalDropoff}` : ""].filter(Boolean).join(" · "), editable: true };
+      return {
+        what: `Ground transfer · drop-off on arrival ${city(leg.destination)}`,
+        det: [g?.arrivalVehicle, g?.passengers ? `${g.passengers} pax` : "", g?.arrivalDropoff ? `to ${g.arrivalDropoff}` : "drop-off location not given"].filter(Boolean).join(" · "),
+        editable: true
+      };
     }
     if (key.startsWith("ground-dep-")) {
       const g = groundTransfers[`leg-${n}`];
-      return { what: `Ground transfer · departure ${city(leg.origin)}`, det: [g?.departureVehicle, g?.passengers ? `${g.passengers} pax` : "", g?.departurePickup ? `from ${g.departurePickup}` : ""].filter(Boolean).join(" · "), editable: true };
+      return {
+        what: `Ground transfer · pick-up for departure ${city(leg.origin)}`,
+        det: [g?.departureVehicle, g?.passengers ? `${g.passengers} pax` : "", g?.departurePickup ? `from ${g.departurePickup}` : "pick-up location not given"].filter(Boolean).join(" · "),
+        editable: true
+      };
     }
     if (key.startsWith("heli-leg-")) {
       const h = heliTransfers[`leg-${n}`];
@@ -5825,6 +5844,65 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     }
     setAddSvcOpen(false);
   };
+  // Move a ground transfer to the other side (drop-off on arrival ⇄ pick-up for departure) and/or to another
+  // leg. Location, vehicle, prices, buying price and margin overrides travel with it.
+  const moveGround = (key: string, toSide: "arr" | "dep", toLeg: number) => {
+    const fromSide: "arr" | "dep" = key.startsWith("ground-arr-") ? "arr" : "dep";
+    const fromLeg = Number(legKeyOf(key) || 1);
+    if (fromSide === toSide && fromLeg === toLeg) return;
+    const fk = `leg-${fromLeg}`;
+    const tk = `leg-${toLeg}`;
+    const src: any = groundTransfers[fk] || {};
+    const sameLeg = fk === tk;
+    const dstBase: any = sameLeg
+      ? { ...src }
+      : groundTransfers[tk] || {
+          arrivalRequired: false,
+          arrivalDropoff: "",
+          arrivalVehicle: "Sedan",
+          arrivalPrice: 0,
+          departureRequired: false,
+          departurePickup: "",
+          departureVehicle: "Sedan",
+          departurePrice: 0,
+          passengers: Number(src.passengers) || legPaxOf(toLeg - 1),
+          specialRequests: ""
+        };
+    if (toSide === "arr" ? dstBase.arrivalRequired : dstBase.departureRequired) {
+      toast(`Leg ${toLeg} already has a ${toSide === "arr" ? "drop-off on arrival" : "pick-up for departure"}. Change or remove that one first.`, "error");
+      return;
+    }
+    const loc = fromSide === "arr" ? src.arrivalDropoff : src.departurePickup;
+    const veh = fromSide === "arr" ? src.arrivalVehicle : src.departureVehicle;
+    const price = fromSide === "arr" ? src.arrivalPrice : src.departurePrice;
+    const cleared: any = sameLeg ? dstBase : { ...src };
+    if (fromSide === "arr") Object.assign(cleared, { arrivalRequired: false, arrivalDropoff: "", arrivalPrice: 0 });
+    else Object.assign(cleared, { departureRequired: false, departurePickup: "", departurePrice: 0 });
+    const target: any = sameLeg ? cleared : { ...dstBase };
+    if (toSide === "arr") Object.assign(target, { arrivalRequired: true, arrivalDropoff: loc || "", arrivalVehicle: veh || "Sedan", arrivalPrice: Number(price) || 0 });
+    else Object.assign(target, { departureRequired: true, departurePickup: loc || "", departureVehicle: veh || "Sedan", departurePrice: Number(price) || 0 });
+    const nextT = sameLeg ? { ...groundTransfers, [tk]: target } : { ...groundTransfers, [fk]: cleared, [tk]: target };
+    const nextE = {
+      ...groundLegsEnabled,
+      [fk]: Boolean(nextT[fk]?.arrivalRequired || nextT[fk]?.departureRequired),
+      [tk]: true
+    };
+    setGroundTransfers(nextT);
+    setGroundLegsEnabled(nextE);
+    const newKey = `ground-${toSide}-${tk}`;
+    setServiceBuying((m) => {
+      if (m[key] === undefined) return m;
+      const { [key]: v, ...rest } = m;
+      return { ...rest, [newKey]: v };
+    });
+    setLineOverrides((m) => {
+      if (!m[key]) return m;
+      const { [key]: v, ...rest } = m;
+      return { ...rest, [newKey]: v };
+    });
+    setOpenSvc(newKey);
+  };
+
   const svcEditor = (key: string) => {
     const k = `leg-${legKeyOf(key)}`;
     const g: any = groundTransfers[k] || {};
@@ -5832,10 +5910,29 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     const vehicles = ["Sedan", "SUV", "Van", "Luxury"];
     if (key.startsWith("ground-arr-") || key.startsWith("ground-dep-")) {
       const arr = key.startsWith("ground-arr-");
+      const legNo = Number(legKeyOf(key) || 1);
+      const legHere: any = displayLegs[legNo - 1] || {};
       return (
         <div className="grid3">
           <div>
-            <label className="f">{arr ? "Drop-off" : "Pick-up"}</label>
+            <label className="f">Transfer</label>
+            <select className="in" value={arr ? "arr" : "dep"} onChange={(e) => moveGround(key, e.target.value as "arr" | "dep", legNo)}>
+              <option value="arr">Drop-off on arrival · {legHere.destination?.icao || "?"}</option>
+              <option value="dep">Pick-up for departure · {legHere.origin?.icao || "?"}</option>
+            </select>
+          </div>
+          <div>
+            <label className="f">Leg</label>
+            <select className="in" value={legNo} onChange={(e) => moveGround(key, arr ? "arr" : "dep", Number(e.target.value) || 1)}>
+              {displayLegs.map((l: any, j) => (
+                <option key={j} value={j + 1}>
+                  Leg {j + 1} · {l.origin?.icao || "?"} → {l.destination?.icao || "?"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="f">{arr ? "Drop-off location" : "Pick-up location"}</label>
             <input
               className="in"
               value={arr ? g.arrivalDropoff || "" : g.departurePickup || ""}
@@ -6938,11 +7035,17 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
   };
 
   // ---- step 4 · services ----
+  // The Curator's note to the desk sits beside the services (pick-up and drop-off details are often in it)
+  const curatorNote = String((sourceRequest as any)?.deskNote || (sourceRequest as any)?.notes || "").trim();
+  const groundAskedNoDetails = Boolean(
+    (sourceRequest as any)?.groundTransportation?.enabled &&
+      !((sourceRequest as any)?.groundTransportation?.perLeg || []).some((g: any) => g && g.selected !== false && (g.arrival?.enabled || g.departure?.enabled))
+  );
   const renderP4 = () => {
     const showMargins = servicesApplyMargins && canSeeMargins;
     const addKinds: [string, string][] = [
-      ["ground-arr", "Ground transfer · arrival"],
-      ["ground-dep", "Ground transfer · departure"],
+      ["ground-arr", "Ground transfer · drop-off on arrival"],
+      ["ground-dep", "Ground transfer · pick-up for departure"],
       ["heli", "Helicopter transfer"],
       ["catering", "Catering"],
       ["deicing", "De-icing protection"],
@@ -6975,6 +7078,21 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             </div>
           )}
         </div>
+        {curatorNote || groundAskedNoDetails ? (
+          <div style={{ marginTop: 12, padding: "10px 12px", border: "1px solid #e6d9b4", background: "#fbf7ec", borderRadius: 8 }}>
+            {groundAskedNoDetails && (
+              <div style={{ marginBottom: curatorNote ? 8 : 0 }}>
+                <b>Ground transport requested without leg details.</b> Add the pick-up or drop-off with + Add service.
+              </div>
+            )}
+            {curatorNote ? (
+              <>
+                <div className="mu" style={{ marginBottom: 2 }}>Note from the Curator</div>
+                <div style={{ whiteSpace: "pre-wrap" }}>{curatorNote}</div>
+              </>
+            ) : null}
+          </div>
+        ) : null}
         <div className="qbp-tg" style={{ marginTop: 12 }} role="switch" aria-checked={servicesApplyMargins} onClick={() => setServicesApplyMargins(!servicesApplyMargins)}>
           <span className={`qbp-sw ${servicesApplyMargins ? "on" : ""}`} />
           <div>

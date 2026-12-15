@@ -99,8 +99,8 @@ const bagsText = (b: Bags) =>
     .join(" · ");
 const emptyGround = (): GroundLeg => ({
   selected: false,
-  arrival: { enabled: true, location: "", vehicle: "Sedan" },
-  departure: { enabled: false, location: "", vehicle: "SUV" },
+  arrival: { enabled: false, location: "", vehicle: "Sedan" },
+  departure: { enabled: false, location: "", vehicle: "Sedan" },
   passengers: "",
   special: ""
 });
@@ -368,6 +368,19 @@ export default function AgentNewRequestWizard() {
       if (hasPets && !pets.some((p) => p.species || p.breed)) return "Add the pet details, or untick Pets on the legs (step 2).";
       if (hasWeapons && !weapons.some((w) => w.type.trim())) return "Add the weapon type, or untick Weapons on the legs (step 2).";
     }
+    if (s === 5) {
+      for (let i = 0; i < flightLegs.length; i++) {
+        const g = ground[i];
+        if (!g?.selected) continue;
+        if (!g.arrival.enabled && !g.departure.enabled) return `Ground transport, leg ${i + 1}: choose drop-off on arrival, pick-up on departure, or both.`;
+        if (g.arrival.enabled && !g.arrival.location.trim()) return `Ground transport, leg ${i + 1}: add the drop-off location.`;
+        if (g.departure.enabled && !g.departure.location.trim()) return `Ground transport, leg ${i + 1}: add the pick-up location.`;
+      }
+      for (let i = 0; i < groundExtra.length; i++) {
+        const x = groundExtra[i];
+        if (!x.pickup.trim() || !x.dropoff.trim()) return `Extra transfer ${i + 1}: add both the pick-up and the drop-off.`;
+      }
+    }
     return null;
   };
 
@@ -468,6 +481,19 @@ export default function AgentNewRequestWizard() {
   const updateAircraft = (i: number, patch: Partial<LegAircraft>) => setAircraft((prev) => prev.map((a, j) => (j === i ? { ...a, ...patch } : a)));
   const updateGround = (i: number, patch: Partial<GroundLeg>) => setGround((prev) => prev.map((g, j) => (j === i ? { ...g, ...patch } : g)));
   const updateHeli = (i: number, patch: Partial<HeliLeg>) => setHeli((prev) => prev.map((h, j) => (j === i ? { ...h, ...patch } : h)));
+  // On phones the keyboard covers the lower half of the screen: bring the focused field up into what stays visible
+  const keepInView = (e: React.FocusEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    if (typeof window === "undefined") return;
+    const lift = () => {
+      const vv = window.visualViewport;
+      const r = el.getBoundingClientRect();
+      const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      if (r.bottom > visibleBottom - 16 || r.top < 0) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    };
+    window.setTimeout(lift, 300);
+    window.visualViewport?.addEventListener("resize", lift, { once: true });
+  };
   const legHead = (i: number) => `Leg ${i + 1} · ${flightLegs[i]?.from || "—"} → ${flightLegs[i]?.to || "—"}`;
 
   const nextLabel = step < 6 ? `Continue to ${step + 1}` : "";
@@ -998,19 +1024,26 @@ export default function AgentNewRequestWizard() {
                   {ground.map((g, i) =>
                     !g.selected ? null : groundOpen !== i ? (
                       <button key={i} type="button" onClick={() => setGroundOpen(i)} className="block text-left text-[15px] text-[#A8B3C2] hover:text-white">
-                        {legHead(i)} — {g.arrival.enabled || g.departure.enabled ? "same checklist" : "no transfer chosen"} (collapsed)
+                        {legHead(i)} —{" "}
+                        {[g.departure.enabled ? `pick-up${g.departure.location ? ` from ${g.departure.location}` : ""}` : "", g.arrival.enabled ? `drop-off${g.arrival.location ? ` at ${g.arrival.location}` : ""}` : ""]
+                          .filter(Boolean)
+                          .join(" · ") || "no transfer chosen yet"}{" "}
+                        (tap to edit)
                       </button>
                     ) : (
                       <div key={i} className={boxCls}>
                         <div className={legTitleCls}>{legHead(i)}</div>
-                        {(["arrival", "departure"] as const).map((k, n) => (
+                        <p className="text-[14px] text-[#A8B3C2] mt-0 mb-3">Choose what the client needs on this leg, then add where.</p>
+                        {(["departure", "arrival"] as const).map((k) => (
                           <div key={k} className="mb-4">
                             <Check checked={g[k].enabled} onChange={(v) => updateGround(i, { [k]: { ...g[k], enabled: v } } as Partial<GroundLeg>)}>
-                              {n + 1} · {k === "arrival" ? "On arrival · drop-off" : "On departure · pick-up"}
+                              {k === "arrival"
+                                ? `Drop-off on arrival at ${flightLegs[i]?.to || "the destination"}`
+                                : `Pick-up to the departure at ${flightLegs[i]?.from || "the airport"}`}
                             </Check>
                             {g[k].enabled && (
                               <div className="mt-3">
-                                <label className={labelCls}>{k === "arrival" ? "Drop-off location" : "Pick-up location"}</label>
+                                <label className={labelCls}>{k === "arrival" ? "Drop-off location (hotel or address)" : "Pick-up location (hotel or address)"}</label>
                                 <div className="flex flex-col md:flex-row gap-3">
                                   <input
                                     value={g[k].location}
@@ -1226,7 +1259,14 @@ export default function AgentNewRequestWizard() {
               </div>
               <div className="mt-5">
                 <label className={labelCls}>Note to the desk (optional)</label>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={`${fieldCls} resize-none`} />
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  onFocus={keepInView}
+                  rows={3}
+                  className={`${fieldCls} resize-none`}
+                  style={{ scrollMarginBottom: 120 }}
+                />
               </div>
               <p className="text-[15px] text-[#A8B3C2] mt-5 mb-0">
                 This request uses <strong className="text-white">{tokenCost} token{tokenCost === 1 ? "" : "s"}</strong> (1 per leg).
