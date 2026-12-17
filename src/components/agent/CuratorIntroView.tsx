@@ -7,13 +7,13 @@ import { LoadState, Modal, useLoad } from "./curatorUi";
 import type { CuratorIntroductions } from "@/lib/api";
 import { toast } from "@/components/ui/Toaster";
 
-/** Curator portal · Introductions (Founding Curators, prototype cIntro). */
+/** Curator portal · Introductions (Patrons, prototype cIntro). */
 export default function CuratorIntroView() {
   const { data, error, loading, reload } = useLoad<CuratorIntroductions>(() => api.curator.introductions(), []);
   const [open, setOpen] = useState(false);
 
   if (!data) {
-    if (error && /Founding/i.test(error)) return <div className="card">Introductions are for Founding Curators.</div>;
+    if (error && /Founding|Patron/i.test(error)) return <div className="card">Introductions are for Patrons.</div>;
     return <LoadState loading={loading} error={error} onRetry={reload} />;
   }
   return (
@@ -29,7 +29,22 @@ export default function CuratorIntroView() {
           </button>
         </div>
       </div>
-      <IntroCards code={data.code} scans={data.scans} />
+      <IntroCards
+        code={data.code}
+        scans={data.scans}
+        rules={
+          data.rule
+            ? {
+                window: Number(data.rule.window) || 3,
+                rescan: /continue/i.test(String(data.rule.rescan || "")) ? "continue" : "fresh",
+                goesTo: /patron|curator/i.test(String(data.rule.goesTo || "")) ? "curator" : "desk",
+                windowText: data.rule.windowText,
+                rescanText: data.rule.rescan,
+                goesToText: data.rule.goesTo
+              }
+            : null
+        }
+      />
       {open && (
         <IntroduceModal
           onClose={() => setOpen(false)}

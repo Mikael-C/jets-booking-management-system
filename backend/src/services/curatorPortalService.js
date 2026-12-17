@@ -178,6 +178,36 @@ function passengersOf(b, contacts = []) {
   });
 }
 
+/**
+ * What a Curator sees of the mark-up breakdown: the charter and its passenger fees as one "Charter" line (desk
+ * price and mark-up added up, so the % shown is the combined one). The split by fees stays on the desk's side.
+ */
+function curatorBreakdownRows(rows) {
+  if (!Array.isArray(rows)) return rows;
+  const isFees = (r) => r && /^passenger fees?$/i.test(String(r.item || '').trim());
+  const isCharter = (r) => r && /^charter$/i.test(String(r.item || '').trim());
+  const fees = rows.filter(isFees);
+  if (!fees.length) return rows.map((r) => ({ ...r }));
+  const charter = rows.find(isCharter);
+  const add = (a, b) => (a === null || a === undefined) && (b === null || b === undefined) ? null : round2((Number(a) || 0) + (Number(b) || 0));
+  const merged = fees.reduce(
+    (acc, f) => ({ ...acc, desk: round2((Number(acc.desk) || 0) + (Number(f.desk) || 0)), markup: add(acc.markup, f.markup) }),
+    charter ? { ...charter } : { item: 'Charter', desk: 0, markup: null }
+  );
+  merged.item = 'Charter';
+  const out = [];
+  let placed = false;
+  rows.forEach((r) => {
+    if (isFees(r)) return;
+    if (isCharter(r)) {
+      out.push(merged);
+      placed = true;
+    } else out.push({ ...r });
+  });
+  if (!placed) out.unshift(merged);
+  return out;
+}
+
 /** Commission on a version: the Curator margin inside the client price. */
 function commissionOf(b) {
   const pricing = b.pricing || {};
@@ -206,7 +236,7 @@ function commissionOf(b) {
     else if (svcNow > 0) breakdown.push({ item: 'Services', desk: svcNow, markup: null });
     breakdown = breakdown.filter((r) => r && !(r.item === 'Services' && !(r.desk > 0) && !(Number(r.markup) > 0)));
   }
-  return { pct, amount, clientPrice, net: round2(clientPrice - amount), currency: pricing.currency || 'EUR', breakdown };
+  return { pct, amount, clientPrice, net: round2(clientPrice - amount), currency: pricing.currency || 'EUR', breakdown: curatorBreakdownRows(breakdown) };
 }
 
 function servicesText(b) {
@@ -251,10 +281,18 @@ function parseBundles(rules) {
 const monthKey = (d = new Date()) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 const monthEnd = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 23, 59, 59));
 
+// Two tiers: Patron (the setting, or an old Founding/Patron account) and Curator. A settings record from before
+// the change still has Founding / Associate rows: Patron falls back to Founding, Curator to Associate.
 function tierOf(user, config) {
   const tiers = (config && config.tiers) || [];
-  const want = String(user.curatorTier || 'Patron').toLowerCase();
-  return tiers.find((t) => String(t.tier).toLowerCase() === want) || tiers.find((t) => t.tier === 'Patron') || tiers[0] || { tier: 'Patron', monthlyTokens: 0 };
+  const patron = require('./patronService').isPatron(user, user && user.curatorTier);
+  const find = (...names) => names.map((n) => tiers.find((t) => String(t.tier).toLowerCase() === n)).find(Boolean);
+  const row = patron ? find('patron', 'founding') : find('curator', 'associate');
+  if (row) {
+    const plain = typeof row.toObject === 'function' ? row.toObject() : { ...row };
+    return { ...plain, tier: patron ? 'Patron' : 'Curator' };
+  }
+  return tiers[0] || { tier: patron ? 'Patron' : 'Curator', monthlyTokens: 0 };
 }
 
 function pushTx(user, { type, amount, bucket, movement, tripRef = '', action, pricePaid = 0, currency = 'EUR', at }) {
@@ -632,6 +670,7 @@ function estimate({ from, to, pax, trip, date, marginPct = 8, feePct = 5, rateTa
 }
 
 module.exports = {
+  curatorBreakdownRows,
   emailFilter,
   categoryKey,
   groupTrips,

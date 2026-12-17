@@ -8,19 +8,9 @@ const initialConfig = {
   singletonKey: 'default_config',
   tiers: [
     {
-      tier: 'Founding',
-      handlesTrips: 'No',
-      requestsRoutedTo: 'Desk (default) or chosen Associate',
-      monthlyTokens: 10,
-      startupTokens: 0,
-      expiry: 'Month end',
-      markupRange: '5–12 %',
-      handlingShare: '20 % of mark-up',
-    },
-    {
       tier: 'Patron',
       handlesTrips: 'By choice',
-      requestsRoutedTo: 'Desk, chosen Associate, or self',
+      requestsRoutedTo: 'Desk, or self',
       monthlyTokens: 5,
       startupTokens: 0,
       expiry: 'Month end',
@@ -28,7 +18,7 @@ const initialConfig = {
       handlingShare: '20 % of mark-up',
     },
     {
-      tier: 'Associate',
+      tier: 'Curator',
       handlesTrips: 'Yes',
       requestsRoutedTo: 'Self; receives assigned leads',
       monthlyTokens: 0,
@@ -67,10 +57,24 @@ const initialConfig = {
   ],
 };
 
+// Two tiers (Dec 2026): Patron and Curator. A record with the old Founding / Patron / Associate rows is moved
+// over once: Patron keeps the Patron row (or Founding when there is none), Curator takes the Associate row.
 async function getConfig() {
   let config = await CuratorTierConfig.findOne({ singletonKey: 'default_config' });
   if (!config) {
     config = await CuratorTierConfig.create(initialConfig);
+  }
+  const rows = (config.tiers || []).map((t) => (typeof t.toObject === 'function' ? t.toObject() : { ...t }));
+  const has = (n) => rows.find((t) => String(t.tier).toLowerCase() === n);
+  if (!has('curator') || has('founding') || has('associate')) {
+    const patron = has('patron') || has('founding') || initialConfig.tiers[0];
+    const curator = has('curator') || has('associate') || initialConfig.tiers[1];
+    config.tiers = [
+      { ...patron, tier: 'Patron', requestsRoutedTo: String(patron.requestsRoutedTo || '').replace(/,? ?chosen Associate,?/i, '').replace(/\s+or\s*$/i, '').trim() || 'Desk' },
+      { ...curator, tier: 'Curator', requestsRoutedTo: String(curator.requestsRoutedTo || 'Self').replace(/Associate/gi, 'Curator') }
+    ];
+    config.markModified('tiers');
+    await config.save().catch(() => undefined);
   }
   return config;
 }

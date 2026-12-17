@@ -179,6 +179,10 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
     subtotal: r2(o.charterPrice + extras),
     vatAmount: r2(o.taxes),
     totalFlightPrice: r2(o.clientTotal),
+    // The chosen option's own payment prices: left as they were, the agreement and the signing page showed
+    // option A's bank transfer price for option B (CA-FE1015-004 asked for 18,546.40 on a 20,834.40 booking)
+    bankTransferPrice: r2(o.clientTotal),
+    charterPriceTotal: p.cardSurchargeMode ? r2(o.clientTotal) : Math.ceil(r2(r2(o.clientTotal) * 1.03) / 100) * 100,
     // Price engine (§11): the option's own totals and the Curator's breakdown
     ...(o.curatorTotal !== undefined && o.curatorTotal !== null ? { curatorTotal: r2(o.curatorTotal) } : {}),
     ...(o.companyTotal !== undefined && o.companyTotal !== null ? { companyTotal: r2(o.companyTotal) } : {}),
@@ -228,6 +232,12 @@ function chosenVersionPatch(original, letter, { by = '' } = {}) {
     bs.companyMarginOverrideAmount = r2(o.companyMargin);
     bs.agentMarginOverride = true;
     bs.agentMarginOverrideAmount = r2(o.curatorMarkup);
+    // The rate the client accepted with this option. A booking revision recomputes the Curator's mark-up as
+    // rate × (buying + company margin): left at the quote's first rate, a revision would silently move the
+    // price (a 4 % option revised at 5 % charged the client 1 % of the charter extra).
+    const base = r2(Number(o.buying) || 0) + r2(Number(o.companyMargin) || 0);
+    if (base > 0 && Number(o.curatorMarkup) > 0) bs.agentMarginTierPct = Math.round((r2(o.curatorMarkup) / base) * 100 * 1e6) / 1e6;
+    else if (Number(o.curatorMarkupPct) >= 0 && o.curatorMarkupPct !== undefined && o.curatorMarkupPct !== null) bs.agentMarginTierPct = Number(o.curatorMarkupPct);
     patch.builderState = bs;
   }
   return patch;

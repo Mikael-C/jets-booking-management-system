@@ -64,7 +64,11 @@ async function create(curator, body, { source }) {
   if (!phone && !email) throw Object.assign(new Error('Enter a phone number or an email.'), { status: 400 });
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('Check the email address.'), { status: 400 });
   const code = curator.introCode || '';
+  const rules = require('./introRules').introRulesOf(curator);
   const intro = await Introduction.create({
+    windowBookings: rules.window,
+    rescanFresh: rules.rescan !== 'continue',
+    goesTo: rules.goesTo,
     curatorId: curator._id,
     curatorEmail: String(curator.email || '').toLowerCase(),
     curatorName: curator.name || '',
@@ -78,7 +82,7 @@ async function create(curator, body, { source }) {
   if (source === 'scan') await rotate(curator).catch(() => undefined);
   const what = source === 'scan' ? 'Card scan' : 'Introduction';
   await notifyDesk({
-    title: `${what} · ${clientName} · from ${curator.name || 'a Founding Curator'}`,
+    title: `${what} · ${clientName} · from ${curator.name || 'a Patron'}`,
     message: `${clientName}${phone ? ` · ${phone}` : ''}${need ? ` · “${need.slice(0, 120)}”` : ''}. Contact the client within the hour.`,
     entityId: `INTRO-${String(intro._id).slice(-6).toUpperCase()}`,
     link: `/curators/${curator._id}#introductions`,
@@ -87,7 +91,7 @@ async function create(curator, body, { source }) {
     email: true
   });
   if (source === 'scan') {
-    notify(curator, { event: 'card_scan', ref: code, title: `${clientName} scanned your card`, text: 'The desk contacts them within the hour. You are credited for their next 3 bookings.', link: '/agent/introductions', priority: 'medium' }).catch(() => {});
+    notify(curator, { event: 'card_scan', ref: code, title: `${clientName} scanned your card`, text: `The desk contacts them within the hour. You are credited for their next ${rules.window} booking${rules.window === 1 ? '' : 's'}.`, link: '/agent/introductions', priority: 'medium' }).catch(() => {});
   }
   return intro;
 }
@@ -104,10 +108,13 @@ async function viewAll(intros) {
   const ordered = [...intros].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   return ordered
     .map((i, idx) => {
-      // A rescan of the same client starts a fresh window: count only up to the next introduction of that client
-      const next = ordered.slice(idx + 1).find((j) => j.curatorEmail === i.curatorEmail && (norm(j.phone) && norm(j.phone) === norm(i.phone) || norm(j.clientName) === norm(i.clientName)));
+      // A rescan of the same client starts a fresh window (count only up to that rescan), unless the Patron's rule
+      // was "continues": then the first window keeps running and the rescan adds none
+      const same = (j) => j.curatorEmail === i.curatorEmail && ((norm(j.phone) && norm(j.phone) === norm(i.phone)) || norm(j.clientName) === norm(i.clientName));
+      const continuation = i.rescanFresh === false && ordered.slice(0, idx).some(same);
+      const next = ordered.slice(idx + 1).find((j) => same(j) && j.rescanFresh !== false);
       const from = new Date(i.createdAt).getTime();
-      const to = next ? new Date(next.createdAt).getTime() : Infinity;
+      const to = continuation ? from : next ? new Date(next.createdAt).getTime() : Infinity;
       const trips = new Set(
         booked
           .filter((b) => String(b.agentEmail || '').toLowerCase() === i.curatorEmail)
@@ -119,7 +126,8 @@ async function viewAll(intros) {
           })
           .map((b) => String(b.tripId || b._id))
       );
-      const used = Math.min(trips.size, i.windowBookings || 3);
+      const windowN = continuation ? 0 : i.windowBookings || 3;
+      const used = Math.min(trips.size, windowN);
       return {
         id: String(i._id),
         at: i.createdAt,
@@ -134,8 +142,9 @@ async function viewAll(intros) {
         handledBy: i.handledBy,
         curatorId: String(i.curatorId),
         curatorName: i.curatorName,
-        bookingsLeft: Math.max(0, (i.windowBookings || 3) - used),
-        bookingsUsed: used
+        bookingsLeft: Math.max(0, windowN - used),
+        bookingsUsed: used,
+        windowBookings: windowN
       };
     })
     .sort((a, b) => new Date(b.at) - new Date(a.at));

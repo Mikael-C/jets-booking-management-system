@@ -64,7 +64,7 @@ export default function ScanPage({ params }: { params: { cardId: string } }) {
             <>
               <div className="mu">INTRODUCED BY</div>
               <div style={{ fontSize: 20, fontWeight: 600, margin: "4px 0" }}>{curator.name}</div>
-              <div className="s">{curator.tier || "Founding"} Curator · OrbAero private aviation</div>
+              <div className="s">Patron · OrbAero private aviation</div>
               <div style={{ margin: "16px 0", display: "flex", flexDirection: "column", gap: 10, textAlign: "left" }}>
                 <NameFields value={name} onChange={(full) => setName(full)} labels={["Your first name", "Middle name", "Last name"]} />
                 <div>

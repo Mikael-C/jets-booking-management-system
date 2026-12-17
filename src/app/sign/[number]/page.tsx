@@ -248,18 +248,19 @@ export default function SignAgreementPage({ params }: { params: { number: string
               CHARTER AGREEMENT {info.number} · {company}
             </div>
             <h1 style={{ margin: "6px 0" }}>{[route, dates].filter(Boolean).join(" · ") || info.number}</h1>
-            <div className="grid3" style={{ margin: "12px 0" }}>
-              <div className="stat">
+            {/* Wraps on a phone: the total takes a full row rather than spilling out of its box */}
+            <div style={{ margin: "12px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(150px, 100%), 1fr))", gap: 10 }}>
+              <div className="stat" style={{ minWidth: 0 }}>
                 <span className="s">Aircraft</span>
-                <b style={{ fontSize: 16, whiteSpace: "normal" }}>{aircraft || "—"}</b>
+                <b style={{ fontSize: 16, whiteSpace: "normal", overflowWrap: "anywhere" }}>{aircraft || "—"}</b>
               </div>
-              <div className="stat">
+              <div className="stat" style={{ minWidth: 0 }}>
                 <span className="s">Passengers</span>
                 <b style={{ fontSize: 16 }}>{pax || "—"}</b>
               </div>
-              <div className="stat">
+              <div className="stat" style={{ minWidth: 0 }}>
                 <span className="s">Total</span>
-                <b style={{ fontSize: 16 }}>{pricing ? docMoney(pricing.total, pricing.currency) : "—"}</b>
+                <b style={{ fontSize: 16, whiteSpace: "nowrap" }}>{pricing ? docMoney(pricing.total, pricing.currency) : "—"}</b>
               </div>
             </div>
             <div className="row" style={{ borderTop: 0, paddingTop: 0 }}>

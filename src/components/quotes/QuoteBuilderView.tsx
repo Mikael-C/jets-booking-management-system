@@ -49,6 +49,7 @@ import {
   X
 } from "lucide-react";
 import { newAccountNumber, personFullName } from "@/lib/personName";
+import { findRequestAccount } from "@/lib/accountMatch";
 import { CURATOR_RATE_CAP } from "@/lib/curatorRate";
 import NameFields from "@/components/ui/NameFields";
 
@@ -518,14 +519,10 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     // Revising: never start on another account; the version's own client is used until it is matched
     if (effectiveReviseId) return "";
     if (sourceRequest) {
-      const match = accounts.find(
-        (a) =>
-          (sourceRequest.accountId && (a.accountNumber === sourceRequest.accountId || a.id === sourceRequest.accountId)) ||
-          (sourceRequest.clientName && a.name.toLowerCase().includes(sourceRequest.clientName.toLowerCase())) ||
-          (sourceRequest.companyName && a.name.toLowerCase().includes(sourceRequest.companyName.toLowerCase()))
-      );
+      // The client as the Curator named it (name or email); an account number alone is not trusted, and with no
+      // match the desk adds the client to Accounts on step 1
+      const match: any = findRequestAccount(accounts as any[], sourceRequest);
       if (match) return match.accountNumber || match.id;
-      if (sourceRequest.accountId) return sourceRequest.accountId;
     }
     return "";
   });
@@ -903,6 +900,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revisionEffect]);
   const [saving, setSaving] = useState(false);
+  // Booking revision: a new charter agreement only when the desk asks for one; otherwise the signed agreement
+  // stays in force and the change is settled by the revision invoice or credit note
+  const [newAgreement, setNewAgreement] = useState(false);
 
   // Step 7 · what the documents print (saved on the quote, read by the quote and the agreement)
   const savedDocOptions: any = (sourceTrip as any)?.docOptions || {};
@@ -1909,11 +1909,25 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
       setCompanyMarginOverride(Boolean(s.companyMarginOverride));
       setCompanyMarginOverrideAmount(Number(s.companyMarginOverrideAmount) || 0);
       setCompanyMarginText(String(s.companyMarginText ?? ""));
-      setAgentMarginTierPct(Number(s.agentMarginTierPct) || 0);
       // The Curator's mark-up is the quote's rate × (buying + company margin): a revision recomputes it from the
       // rate, so a changed buying price never leaves an old amount (and a different %) behind. A stored euro
       // amount is kept only when the quote had no rate.
-      const keepAmount = Boolean(s.agentMarginOverride) && !(Number(s.agentMarginTierPct) > 0);
+      // A version booked from an options quote stores the chosen option's mark-up as a fixed amount next to the
+      // quote's first rate, which can differ (option B at 4 % on a 5 % request). The rate the client accepted is
+      // that amount over its base: recomputing at the first rate moved the price on every revision.
+      let ratePct = Number(s.agentMarginTierPct) || 0;
+      if (Boolean(s.agentMarginOverride) && ratePct > 0 && Boolean(s.companyMarginOverride)) {
+        const legsBuy = Array.isArray(s.multiLegs) ? s.multiLegs.reduce((a: number, m: any) => a + (Number(m?.buyingPrice) || 0), 0) : 0;
+        const buying = legsBuy > 0 ? legsBuy : Number(s.operatorFlightCost) || 0;
+        const base = buying + (Number(s.companyMarginOverrideAmount) || 0);
+        const amount = Number(s.agentMarginOverrideAmount) || 0;
+        if (base > 0 && amount > 0) {
+          const accepted = Math.round((amount / base) * 100 * 1e6) / 1e6;
+          if (Math.abs(accepted - ratePct) > 0.0001) ratePct = accepted;
+        }
+      }
+      setAgentMarginTierPct(ratePct);
+      const keepAmount = Boolean(s.agentMarginOverride) && !(ratePct > 0);
       setAgentMarginOverride(keepAmount);
       setAgentMarginOverrideAmount(Number(s.agentMarginOverrideAmount) || 0);
       setAgentMarginText(keepAmount ? String(s.agentMarginText ?? "") : "");
@@ -3769,6 +3783,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
     (newBooking as any).docOptions = { ...docOptionsValue };
     (newBooking as any).sendTo = { client: sendToClient, curator: sendToCurator, whatsapp: sendWhatsApp };
     (newBooking as any).isDraft = mode === "draft" && !isBookingRevision;
+    if (isBookingRevision) (newBooking as any).newAgreement = newAgreement;
     // Options quote: every option with its amounts frozen (build pack §3 QuoteOption)
     if (optionsActive && !isBookingRevision) {
       const { taxLines: _tlA, taxSummary: _tsA, ...a } = optionA as any;
@@ -6060,7 +6075,9 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
           </select>
           {!accountPicked && sourceRequest && (
             <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <span className="mu">Not in your accounts yet · entered by the Curator.</span>
+              <span className="mu">
+                {(sourceRequest as any)?.companyName || (sourceRequest as any)?.clientName || "This client"} is not in your accounts yet · entered by the Curator.
+              </span>
               <button type="button" className="btn sm" onClick={addRequestClientToAccounts} disabled={addingAccount}>
                 {addingAccount ? "Adding…" : "+ Add to accounts"}
               </button>
@@ -7036,7 +7053,11 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
 
   // ---- step 4 · services ----
   // The Curator's note to the desk sits beside the services (pick-up and drop-off details are often in it)
-  const curatorNote = String((sourceRequest as any)?.deskNote || (sourceRequest as any)?.notes || "").trim();
+  const curatorNote = String((sourceRequest as any)?.deskNote || (sourceRequest as any)?.notes || "")
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*Option [A-D]: /.test(line) && !/^\s*Leg \d+ flexibility: /.test(line))
+    .join("\n")
+    .trim();
   const groundAskedNoDetails = Boolean(
     (sourceRequest as any)?.groundTransportation?.enabled &&
       !((sourceRequest as any)?.groundTransportation?.perLeg || []).some((g: any) => g && g.selected !== false && (g.arrival?.enabled || g.departure?.enabled))
@@ -7760,6 +7781,29 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             The document lines do not add up to the total. Check the price step before sending.
           </div>
         )}
+        {isBookingRevision && (
+          <div className="card" style={{ marginTop: 12, padding: "12px 14px" }}>
+            <div className="mu" style={{ marginBottom: 6 }}>CHARTER AGREEMENT</div>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: "pointer", marginBottom: 6 }}>
+              <input type="radio" name="qb-new-agreement" checked={!newAgreement} onChange={() => setNewAgreement(false)} style={{ marginTop: 3 }} />
+              <span>
+                <b>No new agreement</b> · the signed agreement stays in force; the change goes out as{" "}
+                {grandTotal > Number((sourceTrip as any)?.pricing?.totalFlightPrice || 0) + 0.005
+                  ? "a revision invoice"
+                  : grandTotal < Number((sourceTrip as any)?.pricing?.totalFlightPrice || 0) - 0.005
+                    ? "a credit note"
+                    : "a revision with no price change"}
+                .
+              </span>
+            </label>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: "pointer" }}>
+              <input type="radio" name="qb-new-agreement" checked={newAgreement} onChange={() => setNewAgreement(true)} style={{ marginTop: 3 }} />
+              <span>
+                <b>Create a new charter agreement</b> · the Curator receives the signing link for the client.
+              </span>
+            </label>
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
           <button
             type="button"
@@ -7768,7 +7812,7 @@ export default function QuoteBuilderView({ reviseTripId, fromRequestId, mode, re
             title={documentsAddUp ? undefined : "The document lines do not add up to the total"}
             onClick={() => handleCompleteQuotation("send")}
           >
-            {saving ? "Saving…" : isBookingRevision ? "Save booking revision" : "Send quote"}
+            {saving ? "Saving…" : isBookingRevision ? (newAgreement ? "Save and create new agreement" : "Save booking revision") : "Send quote"}
           </button>
         </div>
 

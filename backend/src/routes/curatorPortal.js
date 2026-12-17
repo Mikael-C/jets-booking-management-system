@@ -1257,7 +1257,7 @@ router.get('/quotes/:id', async (req, res) => {
         const chosen = q.chosenOption || q.chosenOptionLetter || null;
         if (opts.length > 1 && !chosen) return null;
         const o = chosen ? opts.find((x) => x && x.letter === chosen) : null;
-        return (o && Array.isArray(o.breakdown) && o.breakdown) || (Array.isArray(pricing.curatorBreakdown) ? pricing.curatorBreakdown : null);
+        return P.curatorBreakdownRows((o && Array.isArray(o.breakdown) && o.breakdown) || (Array.isArray(pricing.curatorBreakdown) ? pricing.curatorBreakdown : null));
       })(),
       // Options quote (build pack §6 F6): cards A–D with the client price and the Curator's own mark-up only
       kind: O.isOptionsQuote(q) ? 'options' : 'single',
@@ -2551,7 +2551,8 @@ router.delete('/clients/:id/notes/:nid', async (req, res) => {
 
 const curatorAccess = (doc, tierName) => {
   const m = doc.accessMatrix || {};
-  const v = String((String(tierName).toLowerCase() === 'founding' ? m.curatorFounding : m.curatorStandard) || m.curatorStandard || '—').trim();
+  // Library access: Patrons read the Patron (old "Founding") column, Curators the standard one
+  const v = String((['founding', 'patron'].includes(String(tierName).toLowerCase()) ? m.curatorFounding : m.curatorStandard) || m.curatorStandard || '—').trim();
   return v && v !== '—' && v !== '-' ? v : '';
 };
 const updatedDay = (d) => {
@@ -3014,7 +3015,11 @@ router.get('/introductions', async (req, res) => {
       code,
       scanPath: `/scan/${code}`,
       landingPath: `/c/${code}`,
-      rule: { window: 3, rescan: 'Starts a fresh 3', goesTo: 'The desk (Founding)' },
+      rule: (() => {
+        const R = require('../services/introRules');
+        const t = R.introRulesText(R.introRulesOf(user));
+        return { window: t.window, rescan: t.rescanText, goesTo: t.goesToText, windowText: t.windowText };
+      })(),
       scans: await I.viewAll(list)
     }
   });

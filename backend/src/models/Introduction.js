@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 /**
- * A client introduced by a Founding Curator (build pack §7, prototype "Introductions"): either a card scan
+ * A client introduced by a Patron (build pack §7, prototype "Introductions"): either a card scan
  * ("send me to the desk") or "Introduce a client" from the Curator portal. The desk contacts the client and builds
  * the request; the Curator is credited for the client's first 3 bookings, and a rescan starts a fresh 3.
  */
@@ -20,7 +20,10 @@ const introductionSchema = new mongoose.Schema(
     requestRef: { type: String, default: '' },
     handledBy: { type: String, default: '' },
     handledAt: { type: Date, default: null },
-    windowBookings: { type: Number, default: 3 }
+    windowBookings: { type: Number, default: 3 },
+    // The Patron's rules when the introduction was made (services/introRules.js)
+    rescanFresh: { type: Boolean, default: true },
+    goesTo: { type: String, enum: ['desk', 'curator'], default: 'desk' }
   },
   { timestamps: true }
 );

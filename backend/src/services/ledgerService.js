@@ -350,8 +350,10 @@ function computeLedger(b, siblings = []) {
   const pPricing = b.pricing || {};
   const snapPricing = (b.documentSnapshot && b.documentSnapshot.pricing) || {};
   const cardSurchargeMode = Boolean(pPricing.cardSurchargeMode ?? snapPricing.cardSurchargeMode);
-  const bankTransferPrice = round2(pPricing.bankTransferPrice ?? pPricing.totalFlightPrice);
-  const charterPriceTotal = cardSurchargeMode ? bankTransferPrice : round2(pPricing.charterPriceTotal || charterPriceFromTransfer(bankTransferPrice));
+  // The total wins over a stale bank transfer price (option B chosen while option A's stayed on the record)
+  const bankTransferPrice = round2(Number(pPricing.totalFlightPrice) > 0 ? pPricing.totalFlightPrice : pPricing.bankTransferPrice);
+  const storedCard = round2(pPricing.charterPriceTotal);
+  const charterPriceTotal = cardSurchargeMode ? bankTransferPrice : storedCard > 0 && storedCard >= bankTransferPrice ? storedCard : round2(charterPriceFromTransfer(bankTransferPrice));
   const transferDiff = round2(Math.max(0, charterPriceTotal - bankTransferPrice));
   const signedAtRaw =
     (b.contractSignature && b.contractSignature.signedAt) ||

@@ -11,6 +11,9 @@ import { AgentRequest } from "@/types/aviation";
 import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
 import { extractFeToken, quotePathFromRef } from "@/lib/idGenerator";
+import { accountMatchesRequest, findRequestAccount } from "@/lib/accountMatch";
+import { splitFullName } from "@/lib/personName";
+import NewAccountModal from "./NewAccountModal";
 
 interface AgentRequestsQueueViewProps {
   selectedRequestId?: string;
@@ -70,6 +73,8 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
   };
 
   const [activeReqId, setActiveReqId] = useState<string | null>(selectedRequestId || null);
+  // "Add account": the Curator's client is not in Accounts yet
+  const [addingAccount, setAddingAccount] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPill, setFilterPill] = useState<"new" | "sourcing" | "quoted" | "declined" | "all">("new");
   const [agentFilter, setAgentFilter] = useState("all");
@@ -106,18 +111,14 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     const cId = String(r.clientId || "");
     const mail = String(r.clientEmail || "").toLowerCase();
     const lower = (v: any) => String(v || "").toLowerCase().trim();
-    const fromAccounts =
-      accounts.find((a: any) => (accNo && (a.accountNumber === accNo || a.id === accNo)) || (cId && (String(a.id) === cId || String(a._id || "") === cId))) ||
-      accounts.find((a: any) =>
-        Boolean(mail) &&
-        [a.email, a.preferredContactEmail, ...((a.authorizedPersons || []) as any[]).map((p: any) => p && p.email)].some((x) => lower(x) === mail)
-      ) ||
-      accounts.find((a: any) => (r.companyName && lower(a.name) === lower(r.companyName)) || (r.clientName && lower(a.name) === lower(r.clientName)));
+    // The client as the Curator named it decides (name or email); an account number alone is not trusted
+    const fromAccounts: any = findRequestAccount(accounts as any[], r);
     if (fromAccounts) return fromAccounts;
     const clientMatch: any =
-      clients.find((c: any) => (cId && (String(c.id || c._id) === cId || c.accountNumber === cId)) || (accNo && c.accountNumber === accNo)) ||
       clients.find((c: any) => mail && lower(c.email) === mail) ||
-      clients.find((c: any) => (r.companyName && lower(c.companyName) === lower(r.companyName)) || (r.clientName && lower(c.fullName) === lower(r.clientName)));
+      clients.find((c: any) => (r.companyName && lower(c.companyName) === lower(r.companyName)) || (r.clientName && lower(c.fullName) === lower(r.clientName))) ||
+      clients.find((c: any) => cId && String(c.id || c._id) === cId && accountMatchesRequest(c, r)) ||
+      clients.find((c: any) => accNo && c.accountNumber === accNo && accountMatchesRequest(c, r));
     if (!clientMatch) return null;
     return {
       id: clientMatch.id || clientMatch._id || clientMatch.accountNumber,
@@ -226,6 +227,29 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
   // ==========================================
   // VIEW: DETAILS SCREEN (SCREEN 3)
   // ==========================================
+  const ra: any = activeRequest || {};
+  const personParts = splitFullName(String(ra.clientName || ""));
+  const accountModal = (
+    <NewAccountModal
+      open={addingAccount}
+      onClose={() => setAddingAccount(false)}
+      onCreated={() => {
+        setAddingAccount(false);
+        toast("Account added. The request now shows it, and the quote is made for it.");
+      }}
+      initial={{
+        type: ra.companyName ? "entity" : "individual",
+        company: String(ra.companyName || ""),
+        first: personParts.first,
+        middle: personParts.middle,
+        last: personParts.last,
+        email: String(ra.clientEmail || ""),
+        phone: String(ra.clientPhone || ""),
+        agentName: String(ra.agentName || "")
+      }}
+    />
+  );
+
   if (activeRequest) {
     // Every leg of the request, the first one included (multiLegs is normalised to the full list)
     const allLegs: { originIcao?: string; destIcao?: string; flightDate?: string; departureTime?: string; paxCount?: number }[] =
@@ -248,17 +272,23 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
       const d = new Date(v.length === 10 ? `${v}T12:00:00` : v);
       return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
     };
-    const legText = (from?: string, to?: string, date?: string, time?: string, pax?: number) =>
+    // Each leg's own flexibility as the Curator chose it (± 1 hour, same day…); "flexible" for older requests
+    const flexText = (flex?: string) => {
+      const f = String(flex || "").trim();
+      if (f && !/^fixed$/i.test(f)) return `flexible ${f}`;
+      return !f && activeRequest.isFlexibleTime ? "flexible" : "";
+    };
+    const legText = (from?: string, to?: string, date?: string, time?: string, pax?: number, flex?: string) =>
       [
         `${from || "—"} → ${to || "—"}`,
-        [day(date), time ? `${time} LT` : "", activeRequest.isFlexibleTime ? "flexible" : ""].filter(Boolean).join(" "),
+        [day(date), time ? `${time} LT` : "", flexText(flex)].filter(Boolean).join(" "),
         `${pax || activeRequest.paxCount} pax`
       ]
         .filter(Boolean)
         .join(" · ");
     const reqLegsRaw: any[] = Array.isArray((activeRequest as any).multiLegs) ? (activeRequest as any).multiLegs : [];
     const legStrs = allLegs.map((l, i) =>
-      [legText(l.originIcao, l.destIcao, l.flightDate, l.departureTime, l.paxCount), reqLegsRaw[i]?.pets ? "pets" : "", reqLegsRaw[i]?.weapons ? "weapons" : ""].filter(Boolean).join(" · ")
+      [legText(l.originIcao, l.destIcao, l.flightDate, l.departureTime, l.paxCount, reqLegsRaw[i]?.flexibility ?? (l as any).flexibility), reqLegsRaw[i]?.pets ? "pets" : "", reqLegsRaw[i]?.weapons ? "weapons" : ""].filter(Boolean).join(" · ")
     );
     const leg1Str = legStrs[0];
     const laterLegs = legStrs.slice(1);
@@ -324,7 +354,17 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
     const weaponsText = Array.isArray(ar.weapons) && ar.weapons.length
       ? ar.weapons.map((w: any) => [`${Number(w.count) > 1 ? `${w.count} × ` : ""}${w.type}`, w.permit ? `permit ${w.permit}` : ""].filter(Boolean).join(" · ") + legsOf(w)).join("; ")
       : "";
-    const optionCats: string[] = Array.isArray(ar.optionCategories) ? ar.optionCategories.map((x: any) => String((x && (x.label || x.key)) || x || "")).filter(Boolean) : [];
+    // Each option as the Curator asked: category, "or larger" / "only", preferred model
+    const optionCats: string[] = Array.isArray(ar.optionCategories)
+      ? ar.optionCategories
+          .map((x: any) => {
+            const label = String((x && (x.label || x.key)) || x || "");
+            if (!label || typeof x !== "object") return label;
+            const rule = x.categoryRule === "exact" ? " only" : x.categoryRule === "minimum" ? " or larger" : "";
+            return `${label}${rule}${x.model ? ` · ${x.model}` : ""}`;
+          })
+          .filter(Boolean)
+      : [];
     // Ground transfers with where they go, as the Curator entered them
     const groundPerLeg: any[] = Array.isArray(ar.groundTransportation?.perLeg) ? ar.groundTransportation.perLeg : [];
     const groundText = groundPerLeg.length
@@ -349,7 +389,13 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
         ? "requested"
         : "";
     // The note to the desk is its own field (older requests kept it inside specialRequests)
-    const deskNote = String(ar.deskNote || ar.notes || ar.note || "");
+    // Only what the Curator wrote: older app versions also copied the option rules and leg flexibility into the
+    // note, which now show in Options wanted and on each leg
+    const deskNote = String(ar.deskNote || ar.notes || ar.note || "")
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*Option [A-D]: /.test(line) && !/^\s*Leg \d+ flexibility: /.test(line))
+      .join("\n")
+      .trim();
     const servicesText = [
       groundText ? `Ground transfer: ${groundText}` : "",
       heliText ? `Helicopter: ${heliText}` : "",
@@ -382,6 +428,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
     return (
       <>
+        {accountModal}
         {!inChan && activeRequest.agentName && (
           <div className="s" style={{ marginBottom: 6 }}>
             Curator:{" "}
@@ -462,7 +509,12 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
                   {linkedAccount.name}
                 </Link>
               ) : (
-                "No account linked"
+                <>
+                  <span>Not in Accounts yet</span>{" "}
+                  <button type="button" className="link" onClick={() => setAddingAccount(true)}>
+                    Add account
+                  </button>
+                </>
               )}
               <span className="mu"> · {activeRequest.accountEarlierTrips ?? linkedAccount?.totalBookings ?? 0} earlier trips</span>
             </KV>
@@ -506,6 +558,7 @@ export default function AgentRequestsQueueView({ selectedRequestId }: AgentReque
 
   return (
     <>
+      {accountModal}
       <div className="ph">
         <h1>Requests</h1>
         <div className="acts">

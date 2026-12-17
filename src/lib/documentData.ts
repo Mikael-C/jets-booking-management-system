@@ -323,7 +323,9 @@ export function documentPricing(b: Booking, cardFeePercent = 3.5, cardSurchargeM
   const snapPricing: any = (b as any).documentSnapshot?.pricing || {};
   const cardSurchargeMode = Boolean(cardSurchargeModeArg ?? p.cardSurchargeMode ?? snapPricing.cardSurchargeMode ?? false);
   const currency = p.currency || "EUR";
-  const total = round2(p.bankTransferPrice ?? p.totalFlightPrice);
+  // The client total. The builder saves the bank transfer price equal to it; a booking made from an options quote
+  // before the fix kept option A's bank transfer price next to option B's total, so the total wins when set.
+  const total = round2(Number(p.totalFlightPrice) > 0 ? p.totalFlightPrice : p.bankTransferPrice);
   const vat = round2(p.vatAmount);
   const legs = liveLegs(b);
   const opts = docOptions(b);
@@ -378,7 +380,7 @@ export function documentPricing(b: Booking, cardFeePercent = 3.5, cardSurchargeM
 
   const charterPriceTotal = cardSurchargeMode
     ? total
-    : round2(Number(p.charterPriceTotal) > 0 ? Number(p.charterPriceTotal) : charterPriceFromTransfer(total));
+    : round2(Number(p.charterPriceTotal) >= total && Number(p.charterPriceTotal) > 0 ? Number(p.charterPriceTotal) : charterPriceFromTransfer(total));
   const transferDiff = round2(Math.max(0, charterPriceTotal - total));
   const docTotal = charterPriceTotal;
   const docCharterTotal = round2(charterTotal + feesSum + (opts.servicesOneLine ? servicesSum : 0) + transferDiff);

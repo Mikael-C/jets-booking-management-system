@@ -24,7 +24,7 @@ router.get('/:code', async (req, res) => {
   const curator = await I.findByCode(req.params.code);
   res.set('Cache-Control', 'no-store');
   if (!curator || curator.isActive === false) return res.status(404).json({ success: false, message: 'This card code is not valid any more. Ask for a fresh scan.' });
-  res.json({ success: true, data: { curator: { name: curator.name, firstName: String(curator.name || '').trim().split(/\s+/)[0], tier: curator.curatorTier || 'Founding', patron: true }, code: curator.introCode } });
+  res.json({ success: true, data: { curator: { name: curator.name, firstName: String(curator.name || '').trim().split(/\s+/)[0], tier: 'Patron', patron: true }, code: curator.introCode } });
 });
 
 router.post('/:code', async (req, res) => {

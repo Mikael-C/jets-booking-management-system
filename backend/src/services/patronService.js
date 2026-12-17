@@ -16,9 +16,12 @@ const DAY = 24 * 60 * 60 * 1000;
 
 function isPatron(user, tier) {
   if (user && typeof user.isPatron === 'boolean') return user.isPatron;
-  // Before the setting existed, Founding Curators were the ones with a card and introductions
-  return String(tier || (user && user.curatorTier) || '').toLowerCase() === 'founding';
+  // Two tiers, Patron and Curator: before the setting existed, Founding (and the Patron tier) were Patrons
+  return ['founding', 'patron'].includes(String(tier || (user && user.curatorTier) || '').toLowerCase());
 }
+
+/** The one tier name shown everywhere: Patron or Curator. */
+const tierLabel = (user) => (isPatron(user, user && user.curatorTier) ? 'Patron' : 'Curator');
 
 const feePctOf = (user) => {
   const n = Number(user && user.patronFeePct);
@@ -48,9 +51,12 @@ const tokenOf = (b) => String(b.tripId || b.tripNumber || '').replace(/^TRI-/i, 
 function matchTrips(intros, booked) {
   const ordered = [...intros].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   return ordered.map((i, idx) => {
-    const next = ordered.slice(idx + 1).find((j) => (norm(j.phone) && norm(j.phone) === norm(i.phone)) || norm(j.clientName) === norm(i.clientName));
+    const same = (j) => (norm(j.phone) && norm(j.phone) === norm(i.phone)) || norm(j.clientName) === norm(i.clientName);
+    // A rescan starts a fresh window unless the Patron's rule was "continues" (then it adds none)
+    const continuation = i.rescanFresh === false && ordered.slice(0, idx).some(same);
+    const next = ordered.slice(idx + 1).find((j) => same(j) && j.rescanFresh !== false);
     const from = new Date(i.createdAt).getTime();
-    const to = next ? new Date(next.createdAt).getTime() : Infinity;
+    const to = continuation ? from : next ? new Date(next.createdAt).getTime() : Infinity;
     const seen = new Set();
     const trips = booked
       .filter((b) => {
@@ -66,8 +72,8 @@ function matchTrips(intros, booked) {
         seen.add(k);
         return true;
       })
-      .slice(0, i.windowBookings || 3);
-    return { intro: i, trips };
+      .slice(0, continuation ? 0 : i.windowBookings || 3);
+    return { intro: i, trips, windowN: continuation ? 0 : i.windowBookings || 3 };
   });
 }
 
@@ -113,7 +119,7 @@ async function summary(user) {
   const paid = payouts.filter((p) => p.method !== 'flight_credit').reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const credited = payouts.filter((p) => p.method === 'flight_credit').reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const introductions = matched
-    .map(({ intro, trips }) => {
+    .map(({ intro, trips, windowN }) => {
       const stage = trips.some((b) => {
         const last = lastFlightOf(b);
         return ['completed', 'flown'].includes(String(b.status || '').toLowerCase()) || (last !== null && last < now);
@@ -124,7 +130,7 @@ async function summary(user) {
           : intro.status === 'closed'
             ? 'Closed'
             : 'With the desk';
-      return { id: String(intro._id), client: intro.clientName, at: intro.createdAt, stage, source: intro.source, requestRef: intro.requestRef || '', bookings: trips.length, bookingsLeft: Math.max(0, (intro.windowBookings || 3) - trips.length) };
+      return { id: String(intro._id), client: intro.clientName, at: intro.createdAt, stage, source: intro.source, requestRef: intro.requestRef || '', bookings: trips.length, bookingsLeft: Math.max(0, windowN - trips.length) };
     })
     .sort((a, b) => new Date(b.at) - new Date(a.at));
   return {
@@ -143,9 +149,17 @@ async function summary(user) {
     // Apple / Google Wallet passes need the pass certificate and issuer account (not set up yet)
     walletPassUrl: process.env.PATRON_WALLET_PASS_URL ? `${process.env.PATRON_WALLET_PASS_URL.replace(/\/$/, '')}/${encodeURIComponent(code)}` : '',
     agreement: user.agreementSignedAt ? `Patron terms accepted ${new Date(user.agreementSignedAt).toISOString().slice(0, 10)}` : 'Sign your Curator agreement to activate your code',
-    window: { bookings: 3, rescan: 'A new introduction of the same client starts a fresh 3' },
+    window: (() => {
+      const R = require('./introRules');
+      const r = R.introRulesOf(user);
+      return {
+        bookings: r.window,
+        rescan: r.rescan === 'continue' ? 'A new introduction of the same client continues the same window' : `A new introduction of the same client starts a fresh ${r.window}`,
+        goesTo: R.introRulesText(r).goesToText
+      };
+    })(),
     landingPath: `/c/${code}`
   };
 }
 
-module.exports = { isPatron, feePctOf, summary, DEFAULT_FEE_PCT, DAY };
+module.exports = { isPatron, tierLabel, feePctOf, summary, DEFAULT_FEE_PCT, DAY };

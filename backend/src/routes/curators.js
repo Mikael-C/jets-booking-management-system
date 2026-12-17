@@ -25,12 +25,10 @@ const { getSettings, saveSettings } = require('../services/settingsService');
 
 const HEAVY = '-signedDocuments -wetSignature.file -signOtp -contractSignature.signatureImage -documentSnapshot';
 const DESK = new Set(['super_admin', 'admin', 'finance', 'operations', 'system']);
-const TIERS = ['Founding', 'Patron', 'Associate'];
+// Two tiers (client decision, Dec 2026): Patron and Curator. The old Founding is a Patron, the old Associate a Curator.
+const TIERS = ['Patron', 'Curator'];
 
-const tierName = (t) => {
-  const s = String(t || '').toLowerCase();
-  return TIERS.find((x) => x.toLowerCase() === s) || (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Associate');
-};
+const tierName = (t) => (['founding', 'patron'].includes(String(t || '').toLowerCase()) ? 'Patron' : 'Curator');
 const idOf = (u) => String(u && (u._id || u.id));
 const pad3 = (n) => String(Number(n) || 1).padStart(3, '0');
 const dayText = (d) => {
@@ -216,7 +214,8 @@ function headerOf(c, staffById) {
     id: idOf(c),
     name: c.name,
     email: c.email,
-    tier: tierName(c.curatorTier),
+    // The one tier shown: Patron (the setting, or an old Founding/Patron account) or Curator
+    tier: require('../services/patronService').tierLabel(c),
     city: c.curatorCity || c.location || '',
     since: c.agreementSignedAt || c.createdAt || null,
     signed: Boolean(c.agreementSignedAt),
@@ -237,7 +236,7 @@ router.get('/', async (req, res) => {
   const { staff } = await loadPeople();
   const staffById = new Map(staff.map((s) => [idOf(s), s]));
   const curators = await User.find({ role: 'agent', ...(emails ? { email: { $in: emails } } : {}) })
-    .select('name email curatorTier curatorCity location ownerStaffId standinStaffId agreementSignedAt createdAt isActive tokens isPatron patronFeePct payoutPreference')
+    .select('name email curatorTier curatorCity location ownerStaffId standinStaffId agreementSignedAt createdAt isActive tokens isPatron patronFeePct payoutPreference introRules')
     .sort({ name: 1 })
     .lean();
   const rows = await Promise.all(
@@ -581,7 +580,7 @@ router.get('/:id', async (req, res) => {
     const I = require('../services/introService');
     const Introduction = require('../models/Introduction');
     const list = await Introduction.find({ curatorId: c._id }).sort({ createdAt: -1 }).limit(200).lean();
-    introductions = { code: c.introCode || '', scans: await I.viewAll(list) };
+    introductions = { code: c.introCode || '', scans: await I.viewAll(list), rules: require('../services/introRules').introRulesText(require('../services/introRules').introRulesOf(c)) };
     introductions.scans
       .filter((x) => x.status === 'new')
       .forEach((x) =>
@@ -626,7 +625,29 @@ router.put('/:id', async (req, res) => {
       c[field] = value || (field.endsWith('StaffId') ? null : '');
     }
   };
-  if (body.tier !== undefined) set('curatorTier', tierName(body.tier), 'Tier');
+  if (body.tier !== undefined) {
+    // The tier is the Patron setting: Patron has the card and introductions, Curator does not
+    const t = tierName(body.tier);
+    set('curatorTier', t, 'Tier');
+    const v = t === 'Patron';
+    if (c.isPatron !== v && body.isPatron === undefined) {
+      changes.push(`Patron: ${c.isPatron === true ? 'yes' : c.isPatron === false ? 'no' : 'not set'} → ${v ? 'yes' : 'no'}`);
+      c.isPatron = v;
+    }
+  }
+  // Introduction rules agreed with this Patron (window, rescan, where requests go)
+  if (body.introRules !== undefined && body.introRules !== null) {
+    const R = require('../services/introRules');
+    const before = R.introRulesOf(c);
+    const after = R.parseIntroRules(body.introRules);
+    if (after && (before.window !== after.window || before.rescan !== after.rescan || before.goesTo !== after.goesTo)) {
+      const t0 = R.introRulesText(before);
+      const t1 = R.introRulesText(after);
+      changes.push(`Introduction rules: ${t0.windowText}, ${t0.rescanText}, ${t0.goesToText} → ${t1.windowText}, ${t1.rescanText}, ${t1.goesToText}`);
+      c.introRules = after;
+      c.markModified('introRules');
+    }
+  }
   if (body.city !== undefined) set('curatorCity', String(body.city).slice(0, 80), 'City');
   // Owner and stand-in: only the Super admin reassigns (open work moves with the Curator; history keeps names)
   if (body.ownerStaffId !== undefined || body.standinStaffId !== undefined) {

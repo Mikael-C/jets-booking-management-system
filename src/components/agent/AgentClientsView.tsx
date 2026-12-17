@@ -5,6 +5,7 @@ import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
 import { Badge, GoldButton, LoadState, Modal, PageTitle, cardCls, fieldCls, goldLinkCls, labelCls, tdCls, thCls, useLoad } from "./curatorUi";
 import NameFields from "@/components/ui/NameFields";
+import PhoneInput from "@/components/ui/PhoneInput";
 
 export interface CuratorClient {
   id: string;
@@ -112,7 +113,7 @@ export function AddClientModal({ onClose, onSaved }: { onClose: () => void; onSa
             </div>
             <div>
               <label className={labelCls}>WhatsApp</label>
-              <input className={fieldCls} value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} placeholder="+234…" />
+              <PhoneInput className={fieldCls} value={form.whatsapp} onChange={(v) => set("whatsapp", v)} />
             </div>
           </div>
           <div>

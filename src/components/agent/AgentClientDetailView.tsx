@@ -5,6 +5,7 @@ import { toast } from "@/components/ui/Toaster";
 import { api } from "@/lib/api";
 import { LoadState, Modal, useLoad } from "./curatorUi";
 import NameFields from "@/components/ui/NameFields";
+import PhoneInput from "@/components/ui/PhoneInput";
 
 interface Person {
   id: string;
@@ -458,7 +459,7 @@ function EditClientModal({ client, onClose, onSaved }: { client: ClientCard; onC
           </div>
           <div>
             <label className="f">WhatsApp</label>
-            <input className="in" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
+            <PhoneInput value={f.whatsapp} onChange={(v) => set("whatsapp", v)} />
           </div>
           <div>
             <label className="f">Other phone</label>

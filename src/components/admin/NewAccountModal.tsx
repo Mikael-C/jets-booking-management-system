@@ -16,11 +16,14 @@ const lbCls = "block text-[12px] font-semibold text-gray-500 uppercase mb-1";
 export default function NewAccountModal({
   open,
   onClose,
-  onCreated
+  onCreated,
+  initial
 }: {
   open: boolean;
   onClose: () => void;
   onCreated?: (a: AccountRecord) => void;
+  /** Prefill, e.g. the client as a Curator named it on a request */
+  initial?: { type?: AccountRecord["accountType"]; company?: string; first?: string; middle?: string; last?: string; email?: string; phone?: string; agentName?: string };
 }) {
   const { accounts, addAccount, addContact } = useAviation();
   const blank = {
@@ -44,7 +47,8 @@ export default function NewAccountModal({
 
   useEffect(() => {
     if (open) {
-      setF(blank);
+      const pre = Object.fromEntries(Object.entries(initial || {}).filter(([, v]) => v !== undefined && v !== null)) as Partial<typeof blank>;
+      setF({ ...blank, ...pre });
       setError("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

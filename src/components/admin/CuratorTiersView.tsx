@@ -23,19 +23,9 @@ import {
 export default function CuratorTiersView() {
   const [tiers, setTiers] = useState<CuratorTierRow[]>([
     {
-      tier: "Founding",
-      handlesTrips: "No",
-      requestsRoutedTo: "Desk (default) or chosen Associate",
-      monthlyTokens: 10,
-      startupTokens: 0,
-      expiry: "Month end",
-      markupRange: "5–12 %",
-      handlingShare: "20 % of mark-up",
-    },
-    {
       tier: "Patron",
       handlesTrips: "By choice",
-      requestsRoutedTo: "Desk, chosen Associate, or self",
+      requestsRoutedTo: "Desk, or self",
       monthlyTokens: 5,
       startupTokens: 0,
       expiry: "Month end",
@@ -43,7 +33,7 @@ export default function CuratorTiersView() {
       handlingShare: "20 % of mark-up",
     },
     {
-      tier: "Associate",
+      tier: "Curator",
       handlesTrips: "Yes",
       requestsRoutedTo: "Self; receives assigned leads",
       monthlyTokens: 0,
@@ -116,7 +106,7 @@ export default function CuratorTiersView() {
         const listRes = await api.curators.list();
         const rows = Array.isArray(listRes?.data) ? listRes.data : [];
         if (rows.length > 0) {
-          setCuratorOptions(rows.map((c: any) => ({ id: c.id, name: c.name, tier: c.tier || "Associate" })));
+          setCuratorOptions(rows.map((c: any) => ({ id: c.id, name: c.name, tier: c.tier || "Curator" })));
           setTopUpCuratorId((prev) => prev || rows[0].id);
         }
       } catch {
@@ -394,7 +384,7 @@ export default function CuratorTiersView() {
               FOUNDING CURATOR TOP-UP
             </div>
             <p className="text-xs text-gray-700 leading-relaxed">
-              MD only. Adds tokens to this month's allowance for one Founding Curator.
+              MD only. Adds tokens to this month's allowance for one Curator or Patron.
             </p>
             <div className="text-xs text-gray-500 font-medium">
               Last: {topUpHistory[0]?.curatorName || "No. 07"} · +{topUpHistory[0]?.tokensAdded || 6} · {topUpHistory[0]?.date || "12 Nov"} · {topUpHistory[0]?.grantedBy || "Obi (MD)"}
@@ -405,7 +395,7 @@ export default function CuratorTiersView() {
                 className="w-full text-center py-2 px-3 text-xs font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5 text-gray-500" />
-                <span>Top up Founding Curator</span>
+                <span>Top up tokens</span>
               </button>
             </div>
           </div>
@@ -450,12 +440,12 @@ export default function CuratorTiersView() {
         </div>
       </div>
 
-      {/* MODAL: Founding Curator Top-up */}
+      {/* MODAL: token top-up */}
       {isTopUpModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-gray-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="font-bold text-gray-900 text-base">Founding Curator Top-Up</h3>
+              <h3 className="font-bold text-gray-900 text-base">Token top-up</h3>
               <button
                 onClick={() => setIsTopUpModalOpen(false)}
                 className="text-gray-400 hover:text-gray-600 p-1"

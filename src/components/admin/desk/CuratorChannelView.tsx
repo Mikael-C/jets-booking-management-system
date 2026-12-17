@@ -16,7 +16,7 @@ type Tab = "waiting" | "introductions" | "requests" | "quotes" | "trips" | "mess
 /**
  * Desk · Curator channel (build pack §8): everything of one Curator in one place.
  * Header with tier, city, owner and stand-in; tabs for what is waiting, their requests, quotes, trips,
- * messages, documents and earnings. Introductions shows for Founding Curators only.
+ * messages, documents and earnings. Introductions shows for Patrons only.
  */
 export default function CuratorChannelView({ id }: { id: string }) {
   const router = useRouter();
@@ -53,7 +53,8 @@ export default function CuratorChannelView({ id }: { id: string }) {
   };
 
   const c = data?.curator;
-  const founding = c?.tier === "Founding";
+  // Two tiers: a Patron has the card and introductions, a Curator does not
+  const founding = Boolean(c?.isPatron || c?.tier === "Patron");
 
   const tabs = useMemo(() => {
     if (!data) return [];
@@ -135,7 +136,7 @@ export default function CuratorChannelView({ id }: { id: string }) {
             {!c.active ? <span className="pill gr">Inactive</span> : c.signed ? null : <span className="pill warn">Practice account · agreement not signed</span>}
           </div>
           <div className="s">
-            {[`${c.tier} Curator`, c.city, since ? `since ${since}` : ""].filter(Boolean).join(" · ")}
+            {[founding ? "Patron" : "Curator", c.city, since ? `since ${since}` : ""].filter(Boolean).join(" · ")}
             {" · owner "}
             {c.owner ? String(c.owner.name).split(" ")[0] : "not assigned"}
             {c.owner?.away ? " (away)" : ""}
@@ -194,9 +195,20 @@ export default function CuratorChannelView({ id }: { id: string }) {
 
       {active === "introductions" &&
         (data.introductions ? (
-          <IntroCards code={data.introductions.code} scans={data.introductions.scans} onStatus={setIntroStatus} busy={introBusy} />
+          <IntroCards
+            code={data.introductions.code}
+            scans={data.introductions.scans}
+            onStatus={setIntroStatus}
+            busy={introBusy}
+            rules={data.introductions.rules || null}
+            onSaveRules={async (rules) => {
+              const res = await api.curators.update(c.id, { introRules: { window: rules.window, rescan: rules.rescan, goesTo: rules.goesTo } });
+              toast(res.data.changed ? `Introduction rules for ${c.name} saved.` : "Nothing changed.", res.data.changed ? "success" : "info");
+              load();
+            }}
+          />
         ) : (
-          <p className="s">Introductions are for Founding Curators.</p>
+          <p className="s">Introductions are for Patrons.</p>
         ))}
 
       {active === "requests" &&
@@ -440,7 +452,7 @@ function EditCuratorModal({
           <label>
             <span className={deskLabel}>Tier</span>
             <select className={deskField} value={form.tier} onChange={set("tier")}>
-              {["Founding", "Patron", "Associate"].map((t) => (
+              {["Patron", "Curator"].map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>

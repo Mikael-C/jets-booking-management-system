@@ -169,6 +169,17 @@ export interface CuratorHeader {
   tokens: number;
   owner: { id: string; name: string; away: boolean } | null;
   standin: { id: string; name: string } | null;
+  /** Patron (card and introductions) or Curator: the tier is this setting */
+  isPatron?: boolean;
+}
+/** A Patron's introduction rules, set by the desk per person */
+export interface IntroRules {
+  window: number;
+  rescan: "fresh" | "continue";
+  goesTo: "desk" | "curator";
+  windowText?: string;
+  rescanText?: string;
+  goesToText?: string;
 }
 export interface CuratorRow extends CuratorHeader {
   waiting: number;
@@ -194,7 +205,7 @@ export interface IntroScan {
   bookingsLeft: number;
   bookingsUsed: number;
 }
-export interface CuratorIntroductions { code: string; scanPath: string; rule: { window: number; rescan: string; goesTo: string }; scans: IntroScan[] }
+export interface CuratorIntroductions { code: string; scanPath: string; rule: { window: number; rescan: string; goesTo: string; windowText?: string }; scans: IntroScan[] }
 export interface DeskDocument { ref: string; type: string; date?: string; href: string; curator?: string; agentEmail?: string; client?: string }
 export interface DirectRequest {
   id: string;
@@ -228,7 +239,7 @@ export interface StaffAbsence { from: string; to: string; note?: string }
 export interface StaffRow { id: string; name: string; email: string; role: string; roleLabel: string; away: boolean; absences?: StaffAbsence[] }
 export interface CuratorWaiting { kind: string; tone: "bad" | "warn" | "info"; detail: string; href: string; action: string; at?: string }
 export interface CuratorChannel {
-  introductions?: { code: string; scans: IntroScan[] } | null;
+  introductions?: { code: string; scans: IntroScan[]; rules?: IntroRules } | null;
   curator: CuratorHeader;
   waiting: CuratorWaiting[];
   unread: number;
@@ -350,6 +361,12 @@ export const api = {
       return request<{ success: boolean; data: any[]; pagination: any }>(`/bookings${query}`);
     },
     get: (id: string) => request<{ success: boolean; data: any }>(`/bookings/${id}`),
+    /** A booking revision saved without a new charter agreement: ask the client to sign one after all */
+    requestAgreement: (id: string) =>
+      request<{ success: boolean; data: { number?: string; sign?: string } }>(`/bookings/${encodeURIComponent(id)}/request-agreement`, {
+        method: "POST",
+        body: JSON.stringify({ origin: typeof window !== "undefined" ? window.location.origin : "" })
+      }),
     manifest: (id: string) => request<{ success: boolean; data: any }>(`/bookings/${encodeURIComponent(id)}/manifest`),
     sendManifest: (id: string, to?: string[]) =>
       request<{ success: boolean; data: { number: string; at: string; to: string[] } }>(`/bookings/${encodeURIComponent(id)}/manifest/send`, {
@@ -723,7 +740,7 @@ export const api = {
     list: () => request<{ success: boolean; data: CuratorRow[] }>("/curators"),
     staff: () => request<{ success: boolean; data: StaffRow[] }>("/curators/staff"),
     get: (id: string) => request<{ success: boolean; data: CuratorChannel }>(`/curators/${encodeURIComponent(id)}`),
-    update: (id: string, patch: { tier?: string; city?: string; ownerStaffId?: string | null; standinStaffId?: string | null }) =>
+    update: (id: string, patch: { tier?: string; city?: string; ownerStaffId?: string | null; standinStaffId?: string | null; isPatron?: boolean | null; introRules?: { window: number; rescan: "fresh" | "continue"; goesTo: "desk" | "curator" } }) =>
       request<{ success: boolean; data: { changed: boolean; changes?: string[] } }>(`/curators/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }),
     topUp: (id: string, body: { tokens: number; reason?: string }) =>
       request<{ success: boolean; data: { id: string; tokens: number; added: number } }>(`/curators/${encodeURIComponent(id)}/tokens`, { method: "POST", body: JSON.stringify(body) }),

@@ -28,6 +28,8 @@ interface RevisionRow {
   revisionInvoice?: { kind: "invoice" | "credit_note"; number: string; amount: number; currency: string; note?: any } | null;
   /** The booking's running total up to and including this revision. */
   totalInvoice?: { kind: "invoice"; number: string; amount: number; currency: string; parts: string[]; issued?: boolean } | null;
+  /** Saved without a new charter agreement: the signed agreement named here (CA-…-004) stays in force */
+  agreementCarriedFrom?: string;
 }
 
 interface RevisionsData {
@@ -126,6 +128,28 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
     if (row.bookingId === trip.id) return trip;
     const res = await api.bookings.get(row.mongoId || row.bookingId);
     return normalize(res.data);
+  };
+
+  // The agreement in force for a version saved without a new one is the signed version's own agreement
+  const agreementRowOf = (row: RevisionRow): RevisionRow => {
+    const ca = String(row.agreementCarriedFrom || "");
+    const n = Number((ca.match(/-(\d{3})$/) || [])[1]);
+    return (n && (data?.rows || []).find((r) => r.version === n)) || row;
+  };
+  const [requesting, setRequesting] = useState(false);
+  const requestAgreement = async (row: RevisionRow) => {
+    if (requesting) return;
+    if (typeof window !== "undefined" && !window.confirm(`Create a new charter agreement for ${row.label}? The Curator receives the signing link for the client, and ${row.agreementCarriedFrom} stays valid until it is signed.`)) return;
+    setRequesting(true);
+    try {
+      const res = await api.bookings.requestAgreement(row.mongoId || row.bookingId);
+      toast(`New charter agreement ${res.data?.number || ""} created; the signing link is on the Curator's trip page.`);
+      setReloadKey((k) => k + 1);
+    } catch (err: any) {
+      toast(err?.message || "The new agreement could not be created.", "error");
+    } finally {
+      setRequesting(false);
+    }
   };
 
   const open = async (row: RevisionRow, type: DocumentType) => {
@@ -341,7 +365,16 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
                         {isCurrent ? (
                           <>
                             {/* A booking prints its (revised) agreement, not a quote (build pack §15 #13) */}
-                            {row.type === "Quote" ? link(row, "quotation", "Quote") : link(row, "charter_agreement", "Agreement")}
+                            {row.type === "Quote"
+                              ? link(row, "quotation", "Quote")
+                              : row.agreementCarriedFrom
+                                ? link(agreementRowOf(row), "charter_agreement", `Agreement ${row.agreementCarriedFrom.replace(/^CA-[A-Z0-9]+/i, "")} in force`)
+                                : link(row, "charter_agreement", "Agreement")}
+                            {row.type === "Booking" && row.agreementCarriedFrom && (
+                              <button type="button" disabled={requesting} onClick={() => requestAgreement(row)} className="hover:underline disabled:opacity-50">
+                                New agreement
+                              </button>
+                            )}
                             {row.totalInvoice ? invoiceLinks(row) : row.documents.invoice && link(row, "invoice", "Invoice")}
                             {row.documents.creditNote && (
                               <button type="button" onClick={onCreditNote} className="hover:underline">
@@ -353,7 +386,7 @@ export default function TripRevisionsTab({ trip, bookings, normalize, openDocume
                           link(row, "quotation", "Quote PDF")
                         ) : (
                           <>
-                            {link(row, "charter_agreement", "Agreement")}
+                            {row.agreementCarriedFrom ? link(agreementRowOf(row), "charter_agreement", "Agreement in force") : link(row, "charter_agreement", "Agreement")}
                             {row.totalInvoice ? invoiceLinks(row) : row.amountIsTotal && link(row, "invoice", "Invoice PDF")}
                             {link(row, "flight_brief", "Brief PDF")}
                           </>

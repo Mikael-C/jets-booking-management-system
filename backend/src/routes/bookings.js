@@ -411,7 +411,13 @@ router.post('/', async (req, res) => {
       .lean()
       .catch(() => []);
     const prev = prevList[0] || null;
-    const anySigned = prevList.some((x) => Boolean(x && (x.isContractSigned || (x.contractSignature && x.contractSignature.signedAt) || (x.wetSignature && x.wetSignature.confirmedAt))));
+    const signedOf = (x) => Boolean(x && (x.isContractSigned || (x.contractSignature && x.contractSignature.signedAt) || (x.wetSignature && x.wetSignature.confirmedAt)));
+    const anySigned = prevList.some(signedOf);
+    // A booking revision needs a new charter agreement only when the desk asks for one (newAgreement: true).
+    // Otherwise the signed agreement stays in force and the change is settled by the revision invoice or credit note.
+    const wantsAgreement = req.body.newAgreement === true;
+    delete bookingData.newAgreement;
+    const signedSrc = prevList.find(signedOf) || null;
     // Never carry a contract signature onto a new version; and if no version has signed a contract yet,
     // keep the revision unbooked so it goes through the normal contract signing flow.
     bookingData.signToken = require('crypto').randomBytes(12).toString('hex');
@@ -442,7 +448,22 @@ router.post('/', async (req, res) => {
       revisionAdjustment = carried.adjustment;
       bookingRevised = true;
       if (revisionAdjustment) bookingData.revisionAdjustment = { ...revisionAdjustment, at: new Date().toISOString(), fromTotal: carried.oldTotal, toTotal: carried.newTotal };
-      bookingData.agreementSentAt = new Date();
+      if (wantsAgreement || !signedSrc) {
+        bookingData.agreementRequired = true;
+        bookingData.agreementCarriedFrom = '';
+        bookingData.agreementSentAt = new Date();
+      } else {
+        // No new agreement: the version carries the signature of the agreement the client signed, which stays in force
+        const { agreementNumber } = require('../services/agreementLinks');
+        bookingData.agreementRequired = false;
+        bookingData.agreementCarriedFrom = signedSrc.agreementCarriedFrom || agreementNumber(signedSrc);
+        bookingData.isContractSigned = true;
+        bookingData.contractSignature = signedSrc.contractSignature || null;
+        bookingData.contractSignedDate = signedSrc.contractSignedDate || '';
+        bookingData.contractSignedBy = signedSrc.contractSignedBy || '';
+        bookingData.wetSignature = signedSrc.wetSignature || null;
+        bookingData.signedDocuments = Array.isArray(signedSrc.signedDocuments) ? signedSrc.signedDocuments : [];
+      }
     }
   } else {
     // A signature is never typed in: it comes from the signing page or a signed copy the desk confirms
@@ -486,7 +507,10 @@ router.post('/', async (req, res) => {
       const origin = String((req.body && req.body.origin) || req.headers.origin || process.env.FRONTEND_URL || '').replace(/\/$/, '');
       const links = agreementLinks(booking, /^https?:\/\//.test(origin) ? origin : '');
       const ca = links.number;
-      const text = `Revised booking ${tri}${booking.revisionReason ? ` · ${booking.revisionReason}` : ''}. New total ${money(booking.pricing && booking.pricing.totalFlightPrice)}. ${what} Your client must sign the revised charter agreement ${ca}: signing link ${links.sign} (or upload a copy signed by hand on the quote page). The signed agreement before it stays valid until then.`;
+      const agreementLine = booking.agreementRequired
+        ? `Your client must sign the revised charter agreement ${ca}: signing link ${links.sign} (or upload a copy signed by hand on the quote page). The signed agreement before it stays valid until then.`
+        : `No new charter agreement is needed: ${booking.agreementCarriedFrom || 'the signed agreement'} stays in force.`;
+      const text = `Revised booking ${tri}${booking.revisionReason ? ` · ${booking.revisionReason}` : ''}. New total ${money(booking.pricing && booking.pricing.totalFlightPrice)}. ${what} ${agreementLine}`;
       await postToCurator(booking, { text, user: req.user }).catch(() => {});
       const who = await curatorUser(booking.agentEmail).catch(() => null);
       if (who) await notify(who, { event: 'booking_revised', ref: tri, title: `Revised booking ${tri}`, text, link: '/agent/trips', priority: 'high' }).catch(() => {});
@@ -674,6 +698,43 @@ router.post('/:id/convert-to-confirmed', authorize('super_admin', 'admin', 'oper
 });
 
 // POST /api/bookings/:id/revise
+// POST /api/bookings/:id/request-agreement · a booking revision saved without a new charter agreement: the desk
+// decides later that the client signs one after all. The version's signature is cleared and the Curator gets the link.
+router.post('/:id/request-agreement', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
+  const booking = await Booking.findOne(getBookingFilter(req.params.id));
+  if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
+  if (!booking.agreementCarriedFrom) return res.status(400).json({ success: false, message: 'This version already has its own charter agreement.' });
+  const carried = booking.agreementCarriedFrom;
+  booking.set('agreementRequired', true);
+  booking.set('agreementCarriedFrom', '');
+  booking.set('signToken', require('crypto').randomBytes(12).toString('hex'));
+  booking.set('isContractSigned', false);
+  booking.set('contractSignature', null);
+  booking.set('contractSignedDate', '');
+  booking.set('contractSignedBy', '');
+  booking.set('wetSignature', null);
+  booking.set('signedDocuments', []);
+  booking.set('agreementSentAt', new Date());
+  await booking.save();
+  try {
+    const { agreementLinks } = require('../services/agreementLinks');
+    const origin = String((req.body && req.body.origin) || req.headers.origin || process.env.FRONTEND_URL || '').replace(/\/$/, '');
+    const links = agreementLinks(booking, /^https?:\/\//.test(origin) ? origin : '');
+    if (booking.agentEmail) {
+      const { postToCurator } = require('../services/curatorThread');
+      const tri = String(booking.tripNumber || booking.tripId || '').toUpperCase();
+      await postToCurator(booking, {
+        text: `Revised booking ${tri}: your client signs the revised charter agreement ${links.number}: signing link ${links.sign} (or upload a copy signed by hand on the quote page). ${carried} stays valid until then.`,
+        user: req.user
+      }).catch(() => {});
+    }
+    await Promise.resolve(logBookingAction(req.user, 'agreement_requested', booking, req)).catch(() => {});
+    res.json({ success: true, data: { number: links.number, sign: links.sign } });
+  } catch (err) {
+    res.json({ success: true, data: {} });
+  }
+});
+
 router.post('/:id/revise', authorize('super_admin', 'admin', 'operations'), async (req, res) => {
   const original = await Booking.findOne(getBookingFilter(req.params.id));
   if (!original) return res.status(404).json({ success: false, message: 'Booking not found' });

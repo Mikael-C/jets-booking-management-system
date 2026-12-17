@@ -438,7 +438,11 @@ export default function AgentPriceEstimateView({
             </p>
           ) : (
             <>
-              <div style={{ fontSize: 28, fontWeight: 600 }}>{chosen.estimate !== undefined ? `$ ${usd(chosen.estimate)}` : `$ ${usd(chosen.low)} – ${usd(chosen.high)}`}</div>
+              {/* Always the range; the most likely figure under it */}
+              <div style={{ fontSize: 28, fontWeight: 600 }}>
+                {chosen.low !== undefined && chosen.high !== undefined && chosen.high > chosen.low ? `$ ${usd(chosen.low)} – ${usd(chosen.high)}` : `$ ${usd(chosen.estimate ?? chosen.low)}`}
+              </div>
+              {chosen.estimate !== undefined && chosen.high > chosen.low ? <div className="mu">Most likely about $ {usd(chosen.estimate)}</div> : null}
               <div className="s">
                 {[
                   chosen.label,
@@ -463,7 +467,7 @@ export default function AgentPriceEstimateView({
               )}
               <div className="mu" style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                 An estimate from public market data, not a quote. Your own mark-up is added when the desk quotes. Valid for orientation only.
-                {placeholders ? " Shown as a range until the rate table is filled in Settings." : ""}
+                {placeholders ? " Indicative range from market rates until the desk fills in its rate table." : ""}
               </div>
               {dateProblemIdx !== -1 && (
                 <div style={{ fontSize: 13, color: "#fca5a5", marginTop: 8 }}>{legDateError(dateProblemIdx)}</div>

@@ -141,6 +141,12 @@ const userSchema = new mongoose.Schema(
     isPatron: { type: Boolean, default: null },
     // Patron referral fee on introduced clients' flights (percent of the charter price); null = the standard 3 %
     patronFeePct: { type: Number, default: null, min: 0, max: 20 },
+    // Introduction rules agreed with this Patron (services/introRules.js): window, rescan, where requests go
+    introRules: {
+      window: { type: Number, default: undefined },
+      rescan: { type: String, enum: ['fresh', 'continue'], default: undefined },
+      goesTo: { type: String, enum: ['desk', 'curator'], default: undefined }
+    },
     // How a Patron is paid: bank transfer, or kept as flight credit
     payoutPreference: { type: String, enum: ['bank_transfer', 'flight_credit'], default: 'bank_transfer' },
     // Patron fees the desk has paid out or credited (amounts in the trip currency)

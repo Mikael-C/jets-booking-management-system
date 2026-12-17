@@ -9,10 +9,11 @@ import { toast } from "@/components/ui/Toaster";
 import { DeskModal, deskBtn, deskGhostBtn, deskField, deskLabel } from "./deskUi";
 import NameFields from "@/components/ui/NameFields";
 
-const TIER_ORDER = ["Founding", "Patron", "Associate"];
+// Two tiers: Patron (card and introductions) and Curator
+const TIER_ORDER = ["Patron", "Curator"];
 
 /**
- * Desk · Curators (build pack §8): grouped Founding, Patron, Associate with owner, what is waiting,
+ * Desk · Curators (build pack §8): grouped Patron and Curator with owner, what is waiting,
  * requests, quotes, trips and agreement status. Account managers see only their own Curators (server scope).
  */
 export default function CuratorsListView() {
@@ -56,9 +57,8 @@ export default function CuratorsListView() {
       .map((w) => w[0].toUpperCase())
       .join("");
   const BLURB: Record<string, string> = {
-    Founding: "Requests go to the desk; card-scan clients sit here",
-    Patron: "Desk or self, by choice",
-    Associate: "Handle their own trips"
+    Patron: "Introduce clients with their card; requests go to the desk or to themselves",
+    Curator: "Handle their own trips"
   };
 
   return (
@@ -186,7 +186,7 @@ export default function CuratorsListView() {
 }
 
 function InviteCuratorModal({ superAdmin, onClose, onDone }: { superAdmin: boolean; onClose: () => void; onDone: (id: string) => void }) {
-  const [form, setForm] = useState({ name: "", email: "", tier: "Associate", city: "", ownerStaffId: "", standinStaffId: "" });
+  const [form, setForm] = useState({ name: "", email: "", tier: "Curator", city: "", ownerStaffId: "", standinStaffId: "" });
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

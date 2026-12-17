@@ -57,6 +57,85 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/**
+ * Boarding passes: one pass per passenger per flight (a seat with no name yet shows "Name to follow"), with the
+ * route, date, be-at-the-terminal and departure times, the FBO, aircraft and registration. Swipe between them on a phone.
+ */
+function BoardingPasses({ flights, client }: { flights: Flight[]; client: string }) {
+  const passes = flights.flatMap((f) => {
+    const named = (f.names || []).filter(Boolean);
+    const seats = Math.max(named.length, Number(f.pax) || 0, 1);
+    return Array.from({ length: seats }, (_, i) => ({ f, name: named[i] || "", seat: i + 1, seats }));
+  });
+  const [at, setAt] = useState(0);
+  if (!passes.length) return null;
+  const idx = Math.min(at, passes.length - 1);
+  const { f, name, seat, seats } = passes[idx];
+  const cell = (label: string, value: React.ReactNode, align: "left" | "right" = "left") => (
+    <div style={{ textAlign: align, minWidth: 0 }}>
+      <div style={{ fontSize: 10, letterSpacing: ".14em", opacity: 0.7 }}>{label}</div>
+      <div style={{ fontWeight: 600, fontSize: 14, marginTop: 2, overflowWrap: "anywhere" }}>{value || "—"}</div>
+    </div>
+  );
+  return (
+    <Section title="Boarding passes">
+      <div
+        role="group"
+        aria-label={`Boarding pass ${idx + 1} of ${passes.length}`}
+        style={{ borderRadius: 18, overflow: "hidden", boxShadow: "0 10px 28px rgba(22,32,43,.18)", border: "1px solid #E4DCCB" }}
+      >
+        <div style={{ background: "linear-gradient(135deg,#C9A052,#E0B76A)", color: "#16202b", padding: "16px 18px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+            <span style={{ letterSpacing: ".18em", fontSize: 11, fontWeight: 700 }}>ORBAERO · BOARDING PASS</span>
+            <span className="m" style={{ fontSize: 12 }}>
+              Flight {f.n}
+              {f.flightNumber ? ` · ${f.flightNumber}` : ""}
+            </span>
+          </div>
+          <div style={{ marginTop: 10, fontSize: 13, opacity: 0.85 }}>Passenger</div>
+          <div style={{ fontSize: 20, fontWeight: 700 }}>{name || `Name to follow${seats > 1 ? ` · seat ${seat}` : ""}`}</div>
+          {client && client !== name ? <div style={{ fontSize: 12, opacity: 0.8 }}>{client}</div> : null}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 14, gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: ".02em", lineHeight: 1 }}>{f.from.code}</div>
+              <div style={{ fontSize: 12, overflowWrap: "anywhere" }}>{f.from.place}</div>
+            </div>
+            <div aria-hidden style={{ fontSize: 20 }}>✈</div>
+            <div style={{ textAlign: "right", minWidth: 0 }}>
+              <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: ".02em", lineHeight: 1 }}>{f.to.code}</div>
+              <div style={{ fontSize: 12, overflowWrap: "anywhere" }}>{f.to.place}</div>
+            </div>
+          </div>
+        </div>
+        <div style={{ background: "#16202b", color: "#fff", padding: "14px 18px", display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 12 }}>
+          {cell("DATE", day(f.date).split(" ").slice(0, 3).join(" "))}
+          {cell("AT TERMINAL", f.beAtTerminal ? `${f.beAtTerminal} LT` : "")}
+          {cell("DEPARTS", f.departs ? `${f.departs} LT` : "", "right")}
+          {cell("FBO", f.from.fbo || f.from.airport || "")}
+          {cell("AIRCRAFT", f.aircraft)}
+          {cell("REGISTRATION", f.registration || "To follow", "right")}
+        </div>
+      </div>
+      {passes.length > 1 ? (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 10 }}>
+          <button type="button" className="btn sm" disabled={idx === 0} onClick={() => setAt(idx - 1)}>
+            ‹ Previous
+          </button>
+          <span className="mu">
+            {idx + 1} of {passes.length}
+          </span>
+          <button type="button" className="btn sm" disabled={idx >= passes.length - 1} onClick={() => setAt(idx + 1)}>
+            Next ›
+          </button>
+        </div>
+      ) : null}
+      <p className="mu" style={{ marginTop: 8, marginBottom: 0 }}>
+        Show this pass and your passport at the FBO. Times are local.
+      </p>
+    </Section>
+  );
+}
+
 /** One flight at a time: tabs (and swipe on a phone) move between the legs; the map shows the departure terminal. */
 function FlightCards({ flights }: { flights: Flight[] }) {
   const [i, setI] = useState(0);
@@ -458,6 +537,8 @@ export default function ClientTripPage({ params }: { params: { token: string } }
       </div>
 
       {trip.flights.length > 0 && <FlightCards flights={trip.flights} />}
+
+      {trip.flights.length > 0 && <BoardingPasses flights={trip.flights} client={trip.client} />}
 
       {trip.ground.length > 0 && !trip.flights.some((f) => (f.services || []).length > 0) && (
         <Section title="Ground transport">

@@ -77,10 +77,27 @@ function servicesOf(b) {
       const name = `${base}${timing}${s.airport ? ` ${s.airport}` : ''}`.trim();
       names.set(name, Number(s.included ? 0 : s.clientPrice) || 0);
     });
+  // The same service can also be listed in manualServices under the builder's name ("Ground Transport
+  // (Arrival) · Leg 2"): when the Services tab already has that kind of service, it is not counted twice
+  const kindOf = (n) => {
+    const t = String(n || '').toLowerCase();
+    if (/ground|transfer|limo|sedan|chauffeur/.test(t) && !/heli/.test(t)) return 'ground';
+    if (/heli/.test(t)) return 'helicopter';
+    if (/cater/.test(t)) return 'catering';
+    return '';
+  };
+  const tabKinds = new Set(
+    (b.tripServices || [])
+      .filter((s) => s && s.status !== 'cancelled')
+      .map((s) => (s.type === 'limousine' ? 'ground' : s.type === 'helicopter' ? 'helicopter' : s.type === 'catering' ? 'catering' : kindOf(s.title || s.name)))
+      .filter(Boolean)
+  );
   (b.manualServices || []).forEach((s) => {
     if (!s || !s.name) return;
+    const k = kindOf(s.name);
+    if (k && tabKinds.has(k)) return;
     const short = String(s.name).split(' · ')[0];
-    if (![...names.keys()].some((k) => k.startsWith(short))) names.set(s.name, Number(s.price) || 0);
+    if (![...names.keys()].some((x) => x.startsWith(short))) names.set(s.name, Number(s.price) || 0);
   });
   return names;
 }
@@ -284,6 +301,8 @@ function buildRevisions(versions, names = new Map()) {
       },
       revisionInvoice,
       totalInvoice,
+      // Saved without a new charter agreement: the signed one named here stays in force
+      agreementCarriedFrom: booked ? String(v.agreementCarriedFrom || '') : '',
       quoteNumber: `QUO-${token}-${pad3(n)}`,
       tripNumber: `TRI-${token}-${pad3(n)}`
     };
